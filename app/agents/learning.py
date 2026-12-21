@@ -105,6 +105,32 @@ def parse_body(body: str) -> dict:
     return {"greeting": greeting, "sign_off": sign_off, "cta": cta, "sentences": middle, "all": sentences}
 
 
+def struct_from_text(subject: str, body: str) -> DraftStruct:
+    """Rebuild an editable structure from finished email text, so preferences can be applied to it for a preview.
+    The first sentence is the opening (kept); the rest are optional body sentences a length limit may trim."""
+    p = parse_body(body)
+    blocks = [b.strip() for b in re.split(r"\n\s*\n", body.strip()) if b.strip()]
+    if p["greeting"] and blocks and blocks[0].startswith(p["greeting"]):
+        rest = blocks[0][len(p["greeting"]):].strip()
+        blocks = ([rest] if rest else []) + blocks[1:]
+    if p["sign_off"] and blocks:
+        last, so = blocks[-1], p["sign_off"]
+        if last.endswith(so):
+            blocks = blocks[:-1] + ([last[: -len(so)].strip()] if last[: -len(so)].strip() else [])
+    paragraphs: list[list[Sentence]] = []
+    first = True
+    for b in blocks:
+        para = []
+        for s in split_sentences(b.replace("\n", " ")):
+            if s == p["cta"]:
+                continue
+            para.append(Sentence(s, role="opening" if first else "body", optional=not first))
+            first = False
+        if para:
+            paragraphs.append(para)
+    return DraftStruct(subject=subject, greeting=p["greeting"], paragraphs=paragraphs, cta=p["cta"], sign_off=p["sign_off"])
+
+
 def _similar(a: str, b: str) -> float:
     return difflib.SequenceMatcher(None, a.lower(), b.lower()).ratio()
 

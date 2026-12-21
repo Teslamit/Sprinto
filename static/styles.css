@@ -491,25 +491,20 @@ kbd { font-family: var(--font); font-size: 10.5px; color: var(--text-3); border:
 .path li .node, .journey-steps .dot { animation: pop .32s var(--ease) both; animation-delay: calc(.08s * var(--i) + .1s); }
 @keyframes pop { from { transform: scale(.4); opacity: 0; } }
 
-/* the email arrives like a card dealt onto the desk */
+/* Approvals is worked through dozens of times in a row, so its motion is short and never makes you wait:
+   the next draft appears instantly; a sent or rejected email only gets a brief exit so you see it left. */
 .email-card { transform-origin: 50% 0; }
-.deal-in { animation: deal-in .42s var(--ease) both; }
-@keyframes deal-in { from { opacity: 0; transform: perspective(1200px) rotateX(-9deg) translateY(14px); } }
-/* sent: it tilts back and lifts off the desk */
-.send-away { animation: send-away .52s cubic-bezier(.5, 0, .75, .2) forwards; pointer-events: none; }
-@keyframes send-away {
-  0% { transform: perspective(1200px) rotateX(0) translateY(0) scale(1); opacity: 1; }
-  30% { transform: perspective(1200px) rotateX(10deg) translateY(4px) scale(.985); opacity: 1; }
-  100% { transform: perspective(1200px) rotateX(24deg) translateY(-90px) scale(.9); opacity: 0; }
-}
+/* sent: it lifts away */
+.send-away { animation: send-away .16s cubic-bezier(.32, 0, .67, 0) forwards; pointer-events: none; }
+@keyframes send-away { to { transform: translateY(-12px); opacity: 0; } }
 /* rejected: it drops away */
-.discard { animation: discard .36s cubic-bezier(.5, 0, .75, .2) forwards; pointer-events: none; }
-@keyframes discard { to { transform: translateY(24px) scale(.97); opacity: 0; } }
+.discard { animation: discard .15s cubic-bezier(.32, 0, .67, 0) forwards; pointer-events: none; }
+@keyframes discard { to { transform: translateY(10px); opacity: 0; } }
 /* its queue row folds shut */
-.leaving { animation: leaving .4s var(--ease) forwards; overflow: hidden; }
+.leaving { animation: leaving .18s var(--ease) forwards; overflow: hidden; }
 @keyframes leaving { 0% { max-height: 120px; opacity: 1; } 100% { max-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; border-width: 0; } }
 
-body.quiet .anim, body.quiet .path li .node, body.quiet .journey-steps .dot, body.quiet .deal-in, body.quiet .page { animation: none; }
+body.quiet .anim, body.quiet .path li .node, body.quiet .journey-steps .dot, body.quiet .page { animation: none; }
 
 @media (max-width: 960px) {
   .lead-row .lead { width: auto; }

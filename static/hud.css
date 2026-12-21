@@ -280,10 +280,6 @@ body.quiet .ring .arc { animation: none; }
 }
 :root:not([data-theme="dark"]) .floor3d { background: linear-gradient(rgba(17, 106, 91, .12) 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, rgba(17, 106, 91, .12) 1px, transparent 1px) 0 0 / 32px 32px, #f1f1ee; box-shadow: 0 0 0 1px var(--border-strong); }
 .floor-edge { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; transform-origin: bottom; transform: rotateX(90deg) translateY(10px); background: linear-gradient(90deg, rgba(46, 211, 246, .08), rgba(46, 211, 246, .35), rgba(46, 211, 246, .08)); }
-.scan { position: absolute; inset: 0; pointer-events: none; transform: translateZ(.6px);
-  background: linear-gradient(90deg, transparent 0, rgba(46, 211, 246, .28) 50%, transparent 100%) no-repeat; background-size: 90px 100%;
-  animation: scan 5s linear infinite; }
-@keyframes scan { from { background-position: -90px 0; } to { background-position: calc(100% + 90px) 0; } }
 
 .tower { --c-top: linear-gradient(135deg, #ffd9a0, var(--data-2)); --c-front: linear-gradient(0deg, var(--data-3), var(--data)); --c-side: var(--data-3);
   --c-right: linear-gradient(90deg, #a24c05, var(--data-3)); --c-edge: rgba(255, 236, 205, .8); --c-glow: rgba(255, 170, 70, .9);
@@ -311,18 +307,13 @@ body.quiet .ring .arc { animation: none; }
 .bill-in { position: absolute; left: 0; bottom: 2px; transform: translateX(-50%); text-align: center; white-space: nowrap; display: grid; line-height: 1.05; pointer-events: none; }
 .bill-in b { font-family: var(--font-num); font-size: 22px; font-weight: 600; color: var(--text); text-shadow: 0 0 14px rgba(46, 211, 246, .45); }
 .bill-in span { font-size: 12px; color: var(--text-2); }
-.tower .spark { left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #ffd08a; box-shadow: 0 0 8px 2px rgba(255, 170, 70, .9);
-  transform: translateZ(calc(var(--H) + var(--sz))) rotateZ(calc(-1 * var(--RZ))) rotateX(calc(-1 * var(--RX)));
-  animation: spark 2.6s ease-out infinite; animation-delay: var(--d); opacity: 0; }
-@keyframes spark { 0% { --sz: 2px; opacity: 0; } 15% { opacity: 1; } 100% { --sz: 70px; opacity: 0; } }
-.tower.zero .spark { display: none; }
 
 .sky-hint { text-align: center; font-size: var(--fs-xs); color: var(--text-3); margin-top: -6px; }
 .sky3d.still .tower { animation: none; }
 body.quiet .tower { animation: none; }
 @media (hover: none) { .sky-hint { display: none; } }
 @media (max-width: 560px) { .sky3d { height: 270px; } .stage3d { top: 70%; } .bill-in b { font-size: 26px; } .bill-in span { font-size: 14px; } }
-@media (prefers-reduced-motion: reduce) { .stage3d, .tower, .tower .spark, .scan { animation: none !important; } .tower .spark { display: none; } }
+@media (prefers-reduced-motion: reduce) { .stage3d, .tower { animation: none !important; } }
 
 
 /* ---- staircase variant (company deal path) */
@@ -342,8 +333,6 @@ body.quiet .tower { animation: none; }
 .stairs3d .bill-in span { font-size: 11.5px; color: var(--text-3); }
 .stairs3d .tower.t-done .bill-in span { color: var(--text-2); }
 .stairs3d .tower.t-here .bill-in span { font-family: var(--font-display); font-size: 15px; font-weight: 600; color: var(--text); }
-.stairs3d .tower.t-here .spark { background: #fff; box-shadow: 0 0 8px 2px var(--t); }
-.stairs3d .scan { display: none; }
 .stairs3d .floor3d { background: linear-gradient(rgba(46, 211, 246, .12) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, rgba(46, 211, 246, .12) 1px, transparent 1px) 0 0 / 22px 22px, var(--surface-2); }
 .deal-visual { min-width: 0; }
 
@@ -362,8 +351,9 @@ body.quiet .tower { animation: none; }
 .week3d .tower.t-tent { --c-top: var(--amber); --c-front: color-mix(in srgb, var(--amber) 60%, #1a0e00); --c-side: color-mix(in srgb, var(--amber) 38%, #1a0e00); --c-right: color-mix(in srgb, var(--amber) 48%, #1a0e00); --c-edge: #fff2dc; --c-glow: rgba(255, 165, 58, .8); }
 .week3d .bill-in span { font-family: var(--font-display); font-size: 13px; font-weight: 600; color: var(--text); background: color-mix(in srgb, var(--surface) 85%, transparent); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-strong); }
 .day-lab, .hour-lab { position: absolute; transform: translateZ(1px); font-family: var(--font-display); font-weight: 600; color: var(--text-2); pointer-events: none; white-space: nowrap; }
-.day-lab { top: 3px; text-align: center; font-size: 12px; }
-.hour-lab { left: -2px; font-size: 10px; color: var(--text-3); transform: translateZ(1px) translateX(-100%); }
+/* day names sit on the front edge, nearest the viewer, so a meeting's label never hides them */
+.day-lab { top: 3px; text-align: center; font-size: 13px; }
+.hour-lab { left: -4px; font-size: 12px; color: var(--text-2); transform: translateZ(1px) translateX(-100%); }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .lg { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
@@ -402,8 +392,8 @@ body.quiet .tower { animation: none; }
 .sc > b { font-family: var(--font-display); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; text-align: right; color: var(--text); }
 .sc.tone-out > b { color: var(--text-2); }
 .sc-track { position: relative; height: 6px; border-radius: 99px; background: var(--grey-soft); box-shadow: inset 0 0 0 1px var(--border); transition: height .2s var(--ease); }
-.sc-fill { position: absolute; inset: 0 auto 0 0; width: calc(var(--v) * 1%); border-radius: inherit; background: var(--c);
-  transform-origin: left; animation: sc-in .7s var(--ease) both .1s; }
+/* no entrance animation: a score moves only when it changes (settleMotion in app.js) */
+.sc-fill { position: absolute; inset: 0 auto 0 0; width: calc(var(--v) * 1%); border-radius: inherit; background: var(--c); }
 [data-theme="dark"] .sc.tone-in .sc-fill { box-shadow: 0 0 8px color-mix(in srgb, var(--c) 55%, transparent); }
 /* the bar a company has to clear */
 .sc-th { position: absolute; left: calc(var(--th) * 1%); top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--text); opacity: .55; }
@@ -416,20 +406,26 @@ body.quiet .tower { animation: none; }
 .sc:hover .sc-track, .sc:focus-visible .sc-track { height: 9px; }
 .sc:hover .sc-th, .sc:focus-visible .sc-th { opacity: 1; }
 .sc:hover .sc-tip, .sc:focus-visible .sc-tip { opacity: 1; transform: none; }
-@keyframes sc-in { from { transform: scaleX(0); } }
 
 /* ---- flat KPI meter */
 .meter { --c: var(--data); position: relative; display: block; height: 8px; margin: 12px 0 10px; border-radius: 99px; background: var(--grey-soft); box-shadow: inset 0 0 0 1px var(--border); }
 .meter.tone-accent { --c: var(--accent); }
 .meter.tone-green { --c: var(--green); }
 .meter.tone-grey { --c: var(--text-3); }
-.mt-fill { position: absolute; inset: 0 auto 0 0; width: max(calc(var(--v) * 1%), 0px); border-radius: inherit; background: var(--c);
-  transform-origin: left; animation: sc-in .8s var(--ease) both .15s; }
+.mt-fill { position: absolute; inset: 0 auto 0 0; width: max(calc(var(--v) * 1%), 0px); border-radius: inherit; background: var(--c); }
 .mt-pct { position: absolute; right: 0; bottom: calc(100% + 4px); font-size: 11.5px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .15s; }
 .kpi:hover .mt-pct, .kpi:focus-within .mt-pct { opacity: 1; }
 .kpi:hover .meter { height: 10px; margin-top: 11px; margin-bottom: 9px; transition: height .2s var(--ease), margin .2s var(--ease); }
-body.quiet .sc-fill, body.quiet .mt-fill { animation: none; }
-@media (prefers-reduced-motion: reduce) { .sc-fill, .mt-fill { animation: none !important; } .sc-track, .sc-tip { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .sc-track, .sc-tip { transition: none; } }
+
+/* ---- "an agent is working on this": a pale bar where the value will appear, with a slow light sweep.
+   Rendered only while agents are running (isWorking in app.js), so it never loops over idle data. */
+.fill-pending { display: inline-block; vertical-align: middle; width: 104px; height: 14px; border-radius: 6px;
+  background: linear-gradient(90deg, rgba(12, 24, 43, .05) 0%, rgba(12, 24, 43, .11) 50%, rgba(12, 24, 43, .05) 100%) 0 0 / 200% 100%;
+  animation: fill-pending 1.1s linear infinite; }
+[data-theme="dark"] .fill-pending { background-image: linear-gradient(90deg, rgba(255, 255, 255, .05) 0%, rgba(255, 255, 255, .12) 50%, rgba(255, 255, 255, .05) 100%); }
+@keyframes fill-pending { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .fill-pending { animation: none; } }
 @media (hover: none) { .sc-tip { display: none; } }
 
 /* ---- column lines, edge lines and floor labels (stairs + funnel) */

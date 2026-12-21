@@ -63,6 +63,8 @@ async def no_cache_frontend(request, call_next):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     elif path == "/" or path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
+    elif path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"  # live data: never reuse a stale answer (browser or CDN)
     return response
 
 
@@ -145,6 +147,10 @@ def overview():
         "interested": count("SELECT COUNT(DISTINCT company_id) FROM messages WHERE direction = 'in' AND classification IN "
                             "('interested','meeting_requested','meeting_proposed','reschedule_requested')"),
         "meetings": count("SELECT COUNT(*) FROM meetings WHERE status = 'confirmed'"),
+        # outreach counted per company, so the step-to-step rates compare like with like
+        "reached": count("SELECT COUNT(DISTINCT company_id) FROM messages WHERE direction = 'out'"),
+        "replied_companies": count("SELECT COUNT(DISTINCT company_id) FROM messages WHERE direction = 'in'"),
+        "meeting_companies": count("SELECT COUNT(DISTINCT company_id) FROM meetings WHERE status = 'confirmed'"),
         "minutes_saved": minutes,
         "success_rate": round(succeeded / (succeeded + failed), 3) if succeeded + failed else None,
         "failed_tasks": failed,
@@ -152,7 +158,8 @@ def overview():
     }
     funnel = [{"key": k, "label": l, "value": metrics[k]} for k, l in (
         ("discovered", "Discovered"), ("researched", "Researched"), ("qualified", "Qualified"), ("contacts", "Contact found"),
-        ("sent", "Emails sent"), ("replies", "Replies"), ("meetings", "Meetings"))]
+        # every stage counts companies (not messages), so it matches the outreach strip beside it
+        ("reached", "Emailed"), ("replied_companies", "Replied"), ("meeting_companies", "Meeting booked"))]
     # Replies first (a prospect is waiting), then follow-ups, then first emails.
     pending = [_draft_row(d) for d in db.q(
         "SELECT * FROM drafts WHERE status = 'draft' ORDER BY CASE kind WHEN 'reply' THEN 0 WHEN 'follow_up' THEN 1 "
@@ -738,6 +745,31 @@ def delete_pref(pid: int):
     return {"ok": True}
 
 
+class LearningPreview(BaseModel):
+    draft_id: int
+    pref_ids: list[int] = Field(default_factory=list)
+
+
+@app.post("/api/learning/preview")
+def learning_preview(body: LearningPreview):
+    """What the chosen preferences would change in one draft (the agent's original text). Saves nothing."""
+    d = db.one("SELECT * FROM drafts WHERE id = ?", (body.draft_id,))
+    if not d:
+        raise LookupError("Draft not found")
+    if d["kind"] != "initial":
+        raise ValueError("Preview works on first emails; replies are written for one conversation")
+    chosen = set(body.pref_ids)
+    prefs = [p for p in db.q("SELECT * FROM preferences WHERE status != 'removed' ORDER BY kind, id") if p["id"] in chosen]
+    contact = db.one("SELECT name FROM contacts WHERE id = ?", (d["contact_id"],)) if d["contact_id"] else None
+    company = db.one("SELECT name FROM companies WHERE id = ?", (d["company_id"],)) or {"name": ""}
+    first = ((contact or {}).get("name") or "").split(" ")[0]
+    struct = learning.struct_from_text(d["original_subject"], d["original_body"])
+    struct, applied = learning.apply_preferences(struct, prefs)
+    subject, text = struct.render(first, company["name"], db.get_setting("sender_name", "Alex from Sprinto"))
+    return {"subject_before": d["original_subject"], "subject_after": subject, "before": d["original_body"], "after": text,
+            "applied": applied, "words_before": learning.word_count(d["original_body"]), "words_after": learning.word_count(text)}
+
+
 @app.post("/api/learning/reset")
 def reset_learning():
     learning.reset()
@@ -780,6 +812,32 @@ def put_settings(body: SettingsBody):
             raise ValueError("Follow-up settings out of range")
         db.set_setting("follow_ups", {k: int(v) for k, v in f.items()})
     return get_settings()
+
+
+class RubricPreview(BaseModel):
+    rubric: dict
+
+
+@app.post("/api/settings/rubric/preview")
+def preview_rubric(body: RubricPreview):
+    """What a draft rubric would decide for every researched company, from their stored evidence. Saves nothing.
+    Uses the deterministic rules engine, so it is fast and free; companies scored by Claude may differ slightly."""
+    import copy
+    rubric = qualification.validate_rubric(copy.deepcopy(body.rubric))
+    companies = db.q("SELECT * FROM companies WHERE business_model IS NOT NULL")
+    evidence: dict[int, list[dict]] = {}
+    for e in db.q("SELECT * FROM evidence WHERE company_id IN (SELECT id FROM companies WHERE business_model IS NOT NULL)"):
+        evidence.setdefault(e["company_id"], []).append(e)
+    counts = {"qualified": 0, "needs_review": 0, "disqualified": 0}
+    changes = []
+    for c in companies:
+        result = qualification.score(rubric, qualification.rule_verdicts(rubric, c, evidence.get(c["id"], [])))
+        counts[result["decision"]] += 1
+        if c["icp_decision"] and c["icp_decision"] != result["decision"]:
+            changes.append({"id": c["id"], "name": c["name"], "from": c["icp_decision"], "to": result["decision"], "score": result["score"]})
+    current = db.scalar("SELECT COUNT(*) FROM companies WHERE business_model IS NOT NULL AND icp_decision = 'qualified'") or 0
+    changes.sort(key=lambda x: (x["to"] != "qualified", -x["score"]))
+    return {"researched": len(companies), **counts, "current_qualified": current, "changes": len(changes), "examples": changes[:6]}
 
 
 @app.post("/api/settings/rubric/reset")

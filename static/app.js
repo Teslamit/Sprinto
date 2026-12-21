@@ -148,7 +148,7 @@ function motionOut(el, cls) {
   return new Promise((resolve) => {
     if (!el || reducedMotion()) return resolve();
     let done = false; const end = () => { if (!done) { done = true; resolve(); } };
-    el.addEventListener("animationend", end, { once: true }); setTimeout(end, 650);
+    el.addEventListener("animationend", end, { once: true }); setTimeout(end, 250);
     el.classList.add(cls);
   });
 }
@@ -242,24 +242,22 @@ function tween(ms, step) {
 let ringSeq = 0;
 function ring(v, label, cls = "", threshold = 65) {
   if (v == null) return "";
-  const val = Math.max(0, Math.min(100, v)), id = `rg${++ringSeq}`, R = 50, C = 2 * Math.PI * R;
-  const tone = val >= threshold ? "ok" : val >= 50 ? "mid" : "low";
-  const ticks = Array.from({ length: 50 }, (_, i) => {
-    const a = (i / 50) * 2 * Math.PI - Math.PI / 2, major = i % 5 === 0, r1 = major ? 55.5 : 57.5;
-    return `<line x1="${(60 + r1 * Math.cos(a)).toFixed(2)}" y1="${(60 + r1 * Math.sin(a)).toFixed(2)}" x2="${(60 + 60 * Math.cos(a)).toFixed(2)}" y2="${(60 + 60 * Math.sin(a)).toFixed(2)}" class="${major ? "mj" : ""}"/>`;
-  }).join("");
-  const ta = (threshold / 100) * 2 * Math.PI - Math.PI / 2;
-  return `<div class="ring tone-${tone} ${cls}" role="img" aria-label="${esc(label)} ${Math.round(val)} out of 100; qualifies at ${threshold}" title="Qualifies at ${threshold}">
-    <svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="g1"/><stop offset="1" class="g2"/></linearGradient></defs>
-      <g class="ticks">${ticks}</g>
+  // Same colour language as the score bars: green = qualifies, amber = within 15 of the bar, grey = below.
+  // The pass mark sits OUTSIDE the ring as a small notch labelled with its value, so nothing crosses the number.
+  const val = Math.max(0, Math.min(100, v)), id = `rg${++ringSeq}`, R = 50, C = 2 * Math.PI * R, gap = Math.round(val) - threshold;
+  const tone = gap >= 0 ? "in" : gap >= -15 ? "near" : "out";
+  const ta = (threshold / 100) * 2 * Math.PI - Math.PI / 2, pt = (r) => [(60 + r * Math.cos(ta)).toFixed(2), (60 + r * Math.sin(ta)).toFixed(2)];
+  const [x1, y1] = pt(56), [x2, y2] = pt(63), [lx, ly] = pt(72);
+  return `<div class="ring v2 tone-${tone} ${cls}" role="img" aria-label="${esc(label)} ${Math.round(val)} out of 100; qualifies at ${threshold}">
+    <svg viewBox="-14 -14 148 148" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="g1"/><stop offset="1" class="g2"/></linearGradient></defs>
       <circle class="track" cx="60" cy="60" r="${R}"/>
       <circle class="arc" cx="60" cy="60" r="${R}" stroke="url(#${id})" style="--c:${C.toFixed(2)};--off:${(C * (1 - val / 100)).toFixed(2)}" transform="rotate(-90 60 60)"/>
-      <line class="thr" x1="${(60 + 43 * Math.cos(ta)).toFixed(2)}" y1="${(60 + 43 * Math.sin(ta)).toFixed(2)}" x2="${(60 + 61 * Math.cos(ta)).toFixed(2)}" y2="${(60 + 61 * Math.sin(ta)).toFixed(2)}"/></svg>
+      <line class="thr" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><text class="thr-t" x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="middle">${threshold}</text></svg>
     <div class="ring-c"><div class="n" data-count="${Math.round(val)}">${Math.round(val)}</div><div class="k">${esc(label)}</div></div></div>`;
 }
 
 // ---- 3D scenes (real CSS 3D boxes): the pipeline funnel and the deal staircase share one engine.
-// Each scene turns a full 360° on its own; drag it (or use the arrow keys) to spin it yourself.
+// Each scene sways gently around its readable angle; drag it (or use the arrow keys) to turn it all the way round.
 // Labels are billboards: they undo the scene's rotation so they always face the viewer.
 function scene3d(items, { G, W, D, PAD = 26, cls = "", label, floorLabels = false, gap = 0 }) {
   const fw = (items.length - 1) * G + W + PAD * 2, fd = D + PAD * 2 + (floorLabels ? 34 : 0);
@@ -267,12 +265,11 @@ function scene3d(items, { G, W, D, PAD = 26, cls = "", label, floorLabels = fals
   const cols = Array.from({ length: items.length + 1 }, (_, i) => `<i class="col-line" style="left:${PAD + i * G - (G - W) / 2}px;top:${PAD - 8}px;height:${D + 16}px"></i>`).join("");
   const towers = items.map((it, i) => `<div class="tower ${it.cls || ""} ${it.h > 3 ? "" : "zero"}" style="left:${PAD + i * G}px;top:${PAD}px;width:${W}px;height:${D}px;--h:${it.h}px;--i:${i}">
       <i class="f-back"></i><i class="f-left"></i><i class="f-front"></i><i class="f-right"></i><i class="f-top"></i><i class="pool"></i>
-      ${it.spark ? `<i class="spark" style="--d:${(i * 0.37) % 1.6}s"></i><i class="spark" style="--d:${(i * 0.37 + 1.1) % 2.2}s"></i>` : ""}
       ${it.bill === false ? "" : `<i class="leader" style="--l:${it.lead}px"></i>
       <div class="bill" style="--l:${it.lead}px"><div class="bill-in">${it.value != null ? `<b data-count="${it.value}">${it.value}</b>` : ""}<span>${esc(it.billText ?? it.label)}</span></div></div>`}
       ${floorLabels ? `<div class="flab" style="top:${D + 26}px"><div class="bill-in"><span>${esc(it.label)}</span></div></div>` : ""}</div>`).join("");
   return `<div class="sky3d ${cls}" role="img" tabindex="0" aria-label="${esc(label)}. Drag or use the arrow keys to rotate.">
-    <div class="stage3d" style="--fw:${fw}px;--fd:${fd}px"><div class="floor3d" style="width:${fw}px;height:${fd}px"><i class="floor-edge"></i><i class="scan"></i>${cols}${towers}</div></div></div>`;
+    <div class="stage3d" style="--fw:${fw}px;--fd:${fd}px"><div class="floor3d" style="width:${fw}px;height:${fd}px"><i class="floor-edge"></i>${cols}${towers}</div></div></div>`;
 }
 
 function mount3d(host, html, { key, spin = 14, start = -28, rx = 62, natural = 520, tall = 330, maxH = null, lift = 50 }) {
@@ -305,14 +302,30 @@ function mount3d(host, html, { key, spin = 14, start = -28, rx = 62, natural = 5
   fit(); apply(); new ResizeObserver(fit).observe(sky);
   if (animateOK()) $$("[data-count]", host).forEach((b) => { const v = +b.dataset.count; tween(1100, (k) => { b.textContent = Math.round(v * k); }); });
   else sky.classList.add("still");
-  // continuous 360° turn (not with reduced motion); pauses while dragging and briefly after
+  // Idle motion: a slow sway of ±22° around the readable, face-on angle, so every label stays legible (a full 360°
+  // turn put labels edge-on half the time). Drag or the arrow keys still turn it all the way round; after you let go
+  // it eases back to sway around the face-on angle. Off with reduced motion.
+  let phase = 0;
   const tick = (t) => {
     if (!sky.isConnected) return;
     const dt = Math.min(64, t - last); last = t;
-    if (!dragging && t > idleUntil && spin && !reducedMotion() && document.visibilityState === "visible") { angle += (spin * dt) / 1000; apply(); }
+    if (!dragging && t > idleUntil && spin && !reducedMotion() && document.visibilityState === "visible") {
+      phase += (dt / 1000) * (spin / 60);                       // a full sway every ~30-60 s, scaled by the scene's speed
+      const target = start + Math.sin(phase * 2 * Math.PI) * 22;
+      let diff = ((target - angle) % 360 + 540) % 360 - 180;      // shortest way back after a drag
+      angle += diff * Math.min(1, dt / 400);
+      apply();
+    }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+  // a press that barely moves is a click on whatever is under the pointer (e.g. a free slot), not a drag
+  sky.addEventListener("pointerup", (e) => {
+    if (!dragging || Math.hypot(e.clientX - dragging.x, e.clientY - dragging.y) > 5) return;
+    sky.releasePointerCapture?.(e.pointerId);
+    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-pick]");
+    if (hit && sky.contains(hit)) sky.dispatchEvent(new CustomEvent("pick", { detail: hit.dataset.pick }));
+  });
   sky.addEventListener("pointerdown", (e) => { dragging = { x: e.clientX, y: e.clientY, a: angle, t: tilt }; sky.setPointerCapture(e.pointerId); sky.classList.add("grabbing"); });
   sky.addEventListener("pointermove", (e) => {
     if (!dragging) return;
@@ -334,32 +347,34 @@ function mount3d(host, html, { key, spin = 14, start = -28, rx = 62, natural = 5
 // Busy time is a low grey block, a meeting a tall glowing column, a tentative hold an amber one.
 const IST_PARTS = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 const istOf = (iso) => { const p = Object.fromEntries(IST_PARTS.formatToParts(new Date(iso)).map((x) => [x.type, x.value])); return { day: `${p.year}-${p.month}-${p.day}`, min: (+p.hour % 24) * 60 + +p.minute }; };
-function mountWeek(host, busy, meetings) {
+function mountWeek(host, busy, meetings, free = []) {
   if (!host) return;
   const days = []; const d = new Date();
   while (days.length < 5) { const k = istOf(d.toISOString()).day; const wd = new Date(`${k}T12:00:00+05:30`).getUTCDay(); if (wd >= 1 && wd <= 5 && !days.includes(k)) days.push(k); d.setTime(d.getTime() + 86400000); }
   const COL = 64, GAP = 14, ROW = 11, PAD = 22, START = 600, END = 1080, fw = days.length * (COL + GAP) - GAP + PAD * 2, fd = ((END - START) / 30) * ROW + PAD * 2;
-  const block = (iso, isoEnd, cls, h, label) => {
+  const block = (iso, isoEnd, cls, h, label, pick = "") => {
     const a = istOf(iso), b = istOf(isoEnd), col = days.indexOf(a.day); if (col < 0) return "";
     const top = Math.max(0, (a.min - START) / 30) * ROW, len = Math.max(ROW, ((Math.min(END, b.min) - Math.max(START, a.min)) / 30) * ROW - 2);
     if (a.min >= END || b.min <= START) return "";
-    return `<div class="tower ${cls}" style="left:${PAD + col * (COL + GAP) + 4}px;top:${PAD + top + 1}px;width:${COL - 8}px;height:${len}px;--h:${h}px;--i:${col}">
+    return `<div class="tower ${cls}"${pick ? ` data-pick="${esc(pick)}" title="Free: ${esc(pick)}"` : ""} style="left:${PAD + col * (COL + GAP) + 4}px;top:${PAD + top + 1}px;width:${COL - 8}px;height:${len}px;--h:${h}px;--i:${col}">
       <i class="f-back"></i><i class="f-left"></i><i class="f-front"></i><i class="f-right"></i><i class="f-top"></i>
       ${label ? `<i class="leader" style="--l:22px"></i><div class="bill" style="--l:22px"><div class="bill-in"><span>${label}</span></div></div>` : ""}</div>`;
   };
-  const dayLab = days.map((k, i) => { const dt = new Date(`${k}T12:00:00+05:30`); return `<span class="day-lab" style="left:${PAD + i * (COL + GAP)}px;width:${COL}px">${dt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", timeZone: "Asia/Kolkata" })}</span>`; }).join("");
+  const dayLab = days.map((k, i) => { const dt = new Date(`${k}T12:00:00+05:30`); return `<span class="day-lab" style="left:${PAD + i * (COL + GAP)}px;top:${fd - PAD + 6}px;width:${COL}px">${dt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", timeZone: "Asia/Kolkata" })}</span>`; }).join("");
   const hourLab = [600, 720, 840, 960, 1080].map((m) => `<span class="hour-lab" style="top:${PAD + ((m - START) / 30) * ROW - 7}px">${String(m / 60).padStart(2, "0")}:00</span>`).join("");
   const blocks = busy.map((b) => block(b.start, b.end, "t-busy", 10, "")).join("")
-    + meetings.map((m) => block(m.start_utc, m.end_utc, m.status === "tentative" ? "t-tent" : "t-meet", 46, `${esc(m.company)} ${new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }).format(new Date(m.start_utc))}`)).join("");
+    + meetings.map((m) => block(m.start_utc, m.end_utc, m.status === "tentative" ? "t-tent" : "t-meet", 46, `${esc(m.company)} ${new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }).format(new Date(m.start_utc))}`)).join("")
+    // free times that pass every rule: low ghost blocks you can click to pick
+    + free.map((s) => block(s.start, s.end || new Date(new Date(s.start).getTime() + 1800000).toISOString(), `t-free${s.on ? " on" : ""}`, s.on ? 22 : 8, s.on ? "Selected" : "", s.start)).join("");
   const html = `<div class="sky3d week3d" role="img" tabindex="0" aria-label="Next five working days: ${meetings.length} meetings booked, busy blocks shown in grey. Drag or use the arrow keys to rotate.">
-    <div class="stage3d" style="--fw:${fw}px;--fd:${fd}px"><div class="floor3d" style="width:${fw}px;height:${fd}px"><i class="floor-edge"></i><i class="scan"></i>${dayLab}${hourLab}${blocks}</div></div></div>`;
+    <div class="stage3d" style="--fw:${fw}px;--fd:${fd}px"><div class="floor3d" style="width:${fw}px;height:${fd}px"><i class="floor-edge"></i>${dayLab}${hourLab}${blocks}</div></div></div>`;
   mount3d(host, html, { key: "week", spin: 6, start: -20, rx: 56, maxH: 46, lift: 50 });
 }
 
 // Overview: the funnel — one amber tower per stage, height = count.
 function mountSkyline(host, funnel) {
   const max = Math.max(1, ...funnel.map((f) => f.value));
-  const items = funnel.map((f, i) => ({ h: Math.round(Math.max(f.value ? 8 : 3, (f.value / max) * 150)), value: f.value, label: f.label, lead: 24 + (i % 2) * 50, spark: !!f.value }));
+  const items = funnel.map((f, i) => ({ h: Math.round(Math.max(f.value ? 8 : 3, (f.value / max) * 150)), value: f.value, label: f.label, lead: 24 + (i % 3) * 44 })); // three label heights, so neighbours never share a line
   mount3d(host, scene3d(items, { G: 86, W: 44, D: 44, PAD: 30, label: `Pipeline funnel: ${funnel.map((f) => `${f.label} ${f.value}`).join(", ")}` }),
     { key: "funnel", spin: 12, start: -22, rx: 62, maxH: 150, lift: 96 });
 }
@@ -371,7 +386,7 @@ function mountStairs(host, c) {
   const items = PATH_STAGES.map((label, i) => {
     const st = p.mode === "done" || i < p.i ? "t-done" : i === p.i ? `t-here tone-${STEP_TONE[p.mode] || "accent"}` : "t-ghost";
     // only the current stage floats a label; every stage is named on the floor in front of its column
-    return { h: 16 + i * 20, label, billText: "Now", lead: 30, cls: st, spark: i === p.i && p.mode !== "done", bill: i === p.i && p.mode !== "done" };
+    return { h: 16 + i * 20, label, billText: "Now", lead: 30, cls: st, bill: i === p.i && p.mode !== "done" };
   });
   mount3d(host, scene3d(items, { G: 70, W: 70, D: 76, PAD: 22, cls: "stairs3d", floorLabels: true, label: `Deal stage ${p.i + 1} of ${PATH_STAGES.length}: ${PATH_STAGES[p.i]} — ${p.note}` }),
     { key: `stairs-${c.id}`, spin: 9, start: -24, rx: 60, maxH: 136, lift: 60 });
@@ -411,18 +426,44 @@ function miniPath(c) {
 
 // A 0–100 share as a flat, rounded meter (KPI progress). Point at it to read the percentage.
 const clamp100 = (v) => Math.max(0, Math.min(100, v || 0));
-const bar3d = (v, tone = "data", cls = "") => `<span class="meter tone-${tone} ${cls}" style="--v:${clamp100(v).toFixed(1)}" aria-hidden="true">
+// `key` (optional) names what the value measures, so it can animate from its old value when it changes (see settleMotion).
+const keyAttr = (key) => key ? ` data-k="${esc(key)}"` : "";
+const bar3d = (v, tone = "data", cls = "", key = "") => `<span class="meter tone-${tone} ${cls}"${keyAttr(key)} style="--v:${clamp100(v).toFixed(1)}" aria-hidden="true">
   <span class="mt-fill"></span><span class="mt-pct">${Math.round(clamp100(v))}%</span></span>`;
 // ICP score: a track with the qualify line marked on it, so a glance says "in" or "out" and by how much.
 // Point at it (or tab to it) and it opens up to say the gap in words.
-const scoreCell = (s) => {
+const scoreCell = (s, key = "") => {
   if (s == null) return '<span class="faint">—</span>';
   const th = +state.meta?.icp_threshold || 65, v = Math.round(s), gap = v - th;
   const tone = gap >= 0 ? "in" : gap >= -15 ? "near" : "out";
   const say = gap >= 0 ? `${gap ? `${gap} above` : "Right on"} the ${th} needed` : `${-gap} short of ${th}`;
-  return `<span class="sc tone-${tone}" tabindex="0" style="--v:${clamp100(s)};--th:${th}" role="img" aria-label="ICP score ${v} of 100, ${say}">
+  return `<span class="sc tone-${tone}" tabindex="0"${keyAttr(key)} style="--v:${clamp100(s)};--th:${th}" role="img" aria-label="ICP score ${v} of 100, ${say}">
     <span class="sc-track"><span class="sc-fill"></span><span class="sc-th"></span></span><b>${v}</b><span class="sc-tip">${say}</span></span>`;
 };
+// Overview: what outreach turned into, per company: emailed → replied → interested → meeting, with the rate between
+// each step and the biggest drop called out (where to look first). Doubles as the plain-text version of the funnel.
+function outreachStrip(m) {
+  const steps = [["Emailed", m.reached, "#/inbox"], ["Replied", m.replied_companies, "#/inbox?f=replied"],
+    ["Interested", m.interested, "#/inbox?f=replied"], ["Meeting booked", m.meeting_companies, "#/meetings"]];
+  if (!m.reached) {
+    return `<div class="reach"><div class="reach-head"><span class="k">Outreach</span></div>
+      <p class="reach-empty">No emails sent yet. Approve a draft and its company starts here.${m.awaiting_approval ? ` <a class="link" href="#/approvals">Review ${plural(m.awaiting_approval, "draft")}</a>` : ""}</p></div>`;
+  }
+  const rates = steps.map(([, n], i) => i && steps[i - 1][1] ? Math.round((100 * n) / steps[i - 1][1]) : null);
+  const real = rates.filter((r) => r != null);
+  const worst = real.length > 1 && Math.min(...real) < 100 ? rates.indexOf(Math.min(...real)) : -1;
+  return `<div class="reach" role="group" aria-label="Outreach results">
+    <div class="reach-head"><span class="k">Outreach</span><span class="small faint">Companies at each step, and how many moved on</span></div>
+    <ol class="reach-steps">${steps.map(([label, n, href], i) => `<li class="${i === worst ? "worst" : ""}">
+      ${rates[i] != null ? `<span class="reach-rate" title="${rates[i]}% of the step before"><span class="sr">${rates[i]}% moved on</span><span aria-hidden="true">${rates[i]}%</span>${i === worst ? '<em>Biggest drop</em>' : ""}</span>` : ""}
+      <a href="${href}"><b>${n}</b><span>${label}</span></a></li>`).join("")}</ol></div>`;
+}
+
+// Placeholder where an agent is still producing a value (Attio's enrichment pattern). Shown only while agents are
+// actually running, so the motion always means "an agent is working on this right now".
+const agentsRunning = () => (state.meta?.active_tasks || 0) > 0;
+const isWorking = (c) => WORKING.has(c.status) && agentsRunning();
+const pending = (label) => `<span class="fill-pending" role="img" aria-label="${esc(label)}" title="${esc(label)}"></span>`;
 const demoTag = (c) => c?.is_demo ? '<span class="tag demo" title="Fictional demo company">Demo</span>' : "";
 const emailStatus = (s) => {
   if (!s) return "";
@@ -550,11 +591,16 @@ async function route() {
   const page = PAGES[r.name] || PAGES.overview;
   renderNav(r.name === "company" ? "pipeline" : r.name);
   const main = $("#main");
-  main.innerHTML = `<div class="page">${skeleton(5)}</div>`;
+  // Moving within the same page (another draft, another filter) swaps the content in place: no loading skeleton
+  // and no page fade, so working through a queue never flashes. A new page gets both.
+  const samePage = state.lastPage === r.name && main.firstElementChild;
+  state.lastPage = r.name;
+  if (samePage) document.body.classList.add("quiet");
+  else main.innerHTML = `<div class="page">${skeleton(5)}</div>`;
   try {
     await page(main, r);
     // gauge numbers count up as their arcs sweep in (first render only, never on background refreshes)
-    if (animateOK()) $$(".ring .n[data-count]", main).forEach((n) => { const v = +n.dataset.count; tween(1100, (k) => { n.textContent = Math.round(v * k); }); });
+    if (!samePage && animateOK()) $$(".ring .n[data-count]", main).forEach((n) => { const v = +n.dataset.count; tween(1100, (k) => { n.textContent = Math.round(v * k); }); });
   }
   catch (e) {
     main.innerHTML = `<div class="page">${empty({ ic: "alert", title: e.status === 404 ? "Not found" : "Something went wrong", text: esc(e.message), actions: '<a class="btn" href="#/overview">Back to overview</a>' })}</div>`;
@@ -634,6 +680,34 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "/" && !typing && !$(".overlay")) { e.preventDefault(); openFinder(); }
 });
 document.addEventListener("click", (e) => { if (e.target.closest("#finder-btn")) openFinder(); });
+
+// Motion that means something changed. A score or meter (anything with data-k) moves from its old value to its new
+// one, 300 ms easing out, only when the value differs from the last time it was on screen: a plain visit or the
+// background refresh shows it still. The agent-working shimmers all run on the page clock, so re-rendered rows
+// keep sweeping in step instead of restarting.
+const lastValue = new Map();
+function settleMotion(root) {
+  const within = (sel) => [...(root.matches(sel) ? [root] : []), ...root.querySelectorAll(sel)];
+  const still = reducedMotion();
+  for (const el of within("[data-k]")) {
+    const v = parseFloat(el.style.getPropertyValue("--v")), prev = lastValue.get(el.dataset.k);
+    lastValue.set(el.dataset.k, v);
+    if (still || prev === undefined || Number.isNaN(v) || Math.abs(prev - v) < 0.5) continue;
+    el.querySelector(".sc-fill, .mt-fill, .w-fill")?.animate([{ width: `${prev}%` }, { width: `${v}%` }],
+      { duration: 300, easing: "cubic-bezier(.33, 1, .68, 1)" });
+  }
+  for (const el of within(".fill-pending")) el.getAnimations().forEach((a) => { a.startTime = 0; });
+  // two-line previews fade out at the bottom only when there is more text than fits (never on text shown in full)
+  requestAnimationFrame(() => { for (const el of within(".witem .sub")) el.classList.toggle("clipped", el.scrollHeight > el.clientHeight + 2); });
+  // counts that went up since they were last on screen roll up to the new value
+  for (const el of within("[data-cnt]")) {
+    const v = +el.textContent, prev = lastValue.get(el.dataset.cnt);
+    lastValue.set(el.dataset.cnt, v);
+    if (!still && prev !== undefined && v > prev) tween(450, (k) => { el.textContent = Math.round(prev + (v - prev) * k); });
+  }
+}
+new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach((n) => { if (n.nodeType === 1) settleMotion(n); })))
+  .observe(document.body, { childList: true, subtree: true });
 
 setInterval(async () => {
   if (document.visibilityState !== "visible") return;
@@ -724,21 +798,21 @@ async function pageOverview(main) {
     <div class="summary">
       <section class="card" aria-label="Key numbers"><div class="kpis">
         <div class="kpi"><div class="kpi-top"><span class="k">Waiting on you</span>${m.awaiting_approval ? '<a class="link small" href="#/approvals">Review</a>' : ""}</div>
-          <div class="v">${m.awaiting_approval}<small>${m.awaiting_approval === 1 ? "draft" : "drafts"}</small></div>${bar3d(pctOf(m.awaiting_approval, m.qualified), "accent", "kpi-bar")}
+          <div class="v">${m.awaiting_approval}<small>${m.awaiting_approval === 1 ? "draft" : "drafts"}</small></div>${bar3d(pctOf(m.awaiting_approval, m.qualified), "accent", "kpi-bar", "kpi-waiting")}
           <p class="kpi-note">${m.awaiting_approval ? `Ready to send to ${plural(g.waiting.length, "company")}` : "Nothing waiting. New drafts land here."}</p>${coins(g.waiting, "#/approvals", "No drafts waiting")}</div>
         <div class="kpi data"><div class="kpi-top"><span class="k">Qualified</span><a class="link small" href="#/pipeline?sort=score">View</a></div>
-          <div class="v">${m.qualified}<small>of ${m.researched}</small></div>${bar3d(pctOf(m.qualified, m.researched), "data", "kpi-bar")}
+          <div class="v">${m.qualified}<small>of ${m.researched}</small></div>${bar3d(pctOf(m.qualified, m.researched), "data", "kpi-bar", "kpi-qualified")}
           <p class="kpi-note">${m.researched ? `${Math.round((100 * m.qualified) / m.researched)}% of researched companies fit your ICP` : "Import companies to start"}</p>${coins(g.qualified, "#/pipeline?sort=score", "None qualified yet")}</div>
         <div class="kpi win"><div class="kpi-top"><span class="k">Meetings booked</span>${m.meetings ? '<a class="link small" href="#/meetings">See</a>' : ""}</div>
-          <div class="v">${m.meetings}<small>${m.meetings === 1 ? "intro call" : "intro calls"}</small></div>${bar3d(pctOf(m.meetings, m.qualified), "green", "kpi-bar")}
+          <div class="v">${m.meetings}<small>${m.meetings === 1 ? "intro call" : "intro calls"}</small></div>${bar3d(pctOf(m.meetings, m.qualified), "green", "kpi-bar", "kpi-meetings")}
           <p class="kpi-note">${m.qualified ? `${m.meetings} of ${m.qualified} qualified companies` : "Meetings appear once prospects reply"}</p>${coins(g.meetings, "#/meetings", "None booked yet")}</div>
-      </div><div class="kpi-foot"><span>Emails sent <b>${m.sent}</b></span><span>Replies <b>${m.replies}</b></span><span>Interested <b>${m.interested}</b></span>
+      </div>${outreachStrip(m)}<div class="kpi-foot">
         <span title="Estimated from completed agent tasks">Time saved <b>${hours ? `${hours}h ` : ""}${mins}m</b> <span class="faint">est.</span></span><span>Agent success <b>${pct(m.success_rate)}</b></span>
         ${m.failed_tasks ? `<a class="link" href="#/activity?tab=tasks&status=failed">Failed tasks <b style="color:var(--red)">${m.failed_tasks}</b></a>` : ""}</div></section>
       <section class="card feature hud skyline-wrap" aria-label="Pipeline funnel"><div class="feature-head"><div><div class="k">Companies in play</div><div class="v">${m.discovered}</div></div>
           <span class="status-chip"><span class="sdot ${m.active_tasks ? "live" : ""}"></span>${m.active_tasks ? `${m.active_tasks} running` : "Agents idle"}</span></div>
         <div id="skyline"></div>
-        <div class="feature-foot"><span class="small faint">Drag the funnel to spin it</span><a class="btn primary pill-cta" href="#/pipeline">Open pipeline</a></div></section>
+        <div class="feature-foot"><span class="small faint">Drag to turn it all the way round</span><a class="btn primary pill-cta" href="#/pipeline">Open pipeline</a></div></section>
     </div>
     <section class="card work" aria-label="Your work">
       <div class="work-tabs" role="tablist">
@@ -835,11 +909,19 @@ async function pageDiscovery(main, r) {
         : `<b>Found ${found} of ${target} after ${sm.rounds || 1} rounds.</b> <span class="muted">The feeds have no more matching companies right now. Run it again later for fresh headlines, or loosen the rubric in Settings.</span>`;
       const row = (c) => `<a class="witem find-row" href="#/company/${c.id}">${face({ name: c.name }, "avatar")}
           <div style="min-width:0"><div class="title">${esc(c.name)}</div><div class="sub">${esc(c.domain)}${c.source_detail ? ` · ${esc(c.source_detail.split(". Website")[0])}` : ""}</div></div>
-          <div class="fr-side">${c.icp_score != null ? scoreCell(c.icp_score) : '<span class="small faint">Scoring…</span>'}${c.icp_decision ? statusPill(c.icp_decision === "qualified" ? "sent" : c.icp_decision === "needs_review" ? "needs_review" : "disqualified", { qualified: "Qualified", disqualified: "Not a fit", needs_review: "Needs review" }[c.icp_decision]) : ""}</div></a>`;
+          <div class="fr-side">${c.icp_score != null ? scoreCell(c.icp_score, `co${c.id}`) : running ? pending("An agent is scoring this company") : '<span class="small faint">Not scored</span>'}${c.icp_decision ? statusPill(c.icp_decision === "qualified" ? "sent" : c.icp_decision === "needs_review" ? "needs_review" : "disqualified", { qualified: "Qualified", disqualified: "Not a fit", needs_review: "Needs review" }[c.icp_decision]) : ""}</div></a>`;
       const best = f.companies.filter((c) => c.icp_decision === "qualified").slice(0, f.limit);
       const bestIds = new Set(best.map((c) => c.id));
       const others = f.companies.filter((c) => !bestIds.has(c.id));
-      el.innerHTML = `<div class="card find-result"><div class="card-body">${head}
+      // the search as a live pipeline: each step's count, the step working right now marked and sweeping
+      const phase = (sm.phase || "").toLowerCase();
+      const nowAt = !running ? -1 : /email/.test(phase) ? 4 : /scor|research/.test(phase) ? 2 : /website/.test(phase) ? 1 : 0;
+      const scored = f.companies.filter((c) => c.icp_score != null).length;
+      const steps = [["Headlines read", sm.headlines || 0], ["Websites matched", sm.resolved || 0], ["Researched & scored", scored],
+        ["Qualified", found, `of ${target}`], ["Emails looked up", sm.shortlisted || 0]];
+      const strip = sm.headlines || running ? `<ol class="search-strip" aria-label="Search progress">${steps.map(([l, n, of], i) => `<li class="${i === nowAt ? "now" : i < nowAt || !running ? "done" : ""}">
+          <b data-cnt="fs-${runId}-${i}">${n}</b>${of ? `<small>${of}</small>` : ""}<span>${l}</span>${i === nowAt ? '<i class="fill-pending" aria-hidden="true"></i>' : ""}</li>`).join("")}</ol>` : "";
+      el.innerHTML = `<div class="card find-result"><div class="card-body">${head}${strip}
         ${sm.headlines ? `<div class="small faint" style="margin-top:8px">Read ${sm.headlines} funding headlines · matched ${sm.resolved ?? 0} to real websites${sk.outside_stage ? ` · ${sk.outside_stage} outside your funding stage` : ""}${sk.already_known ? ` · ${sk.already_known} already in your pipeline` : ""}${sk.unresolved ? ` · ${sk.unresolved} websites couldn't be verified` : ""}</div>` : ""}</div>
         ${best.length ? `<div class="find-h">Best matches <span class="faint">${best.length}</span></div><div class="wlist" style="padding:0 8px 8px">${best.map(row).join("")}</div>` : ""}
         ${others.length ? `<details class="find-others"${best.length ? "" : " open"}><summary>${best.length ? "Other companies checked" : "Companies checked"} <span class="faint">${others.length}</span></summary><div class="wlist" style="padding:0 8px 8px">${others.map(row).join("")}</div></details>` : ""}
@@ -966,8 +1048,9 @@ async function pagePipeline(main, r) {
       <div class="search">${icon("search")}<input id="q" class="input" placeholder="Search companies or domains" value="${esc(q.q)}" aria-label="Search"></div>
       <select id="sort" class="select inline" aria-label="Sort">${[["recent", "Recent activity"], ["score", "ICP score"], ["name", "Name"], ["status", "Stage"]].map(([v, l]) => `<option value="${v}" ${q.sort === v ? "selected" : ""}>Sort: ${l}</option>`).join("")}</select>
       <span class="count-note" id="count"></span></div>
+    <div class="stage-bar" id="stage-bar" role="group" aria-label="Companies by stage"></div>
     <section class="card work"><div class="work-tabs" role="tablist" id="stage-tabs"></div>
-      <div class="work-head"><h3 id="tab-title">All companies</h3></div><div class="table-wrap" id="table" style="padding:0 8px 8px">${skeleton(6)}</div></section>`);
+      <div class="work-head"><h3 id="tab-title">All companies</h3></div><div id="triage"></div><div class="table-wrap pipe-scroll" id="table" style="padding:0 8px 8px">${skeleton(6)}</div></section>`);
   const load = async () => {
     const params = new URLSearchParams({ sort: q.sort }); if (q.q) params.set("q", q.q);
     const all = await api("GET", `/api/companies?${params}`);
@@ -975,16 +1058,32 @@ async function pagePipeline(main, r) {
     const rows = all.filter((c) => inGroup(c, q.status));
     $("#stage-tabs").innerHTML = STATUS_FILTERS.map(([v, l]) => { const n = all.filter((c) => inGroup(c, v)).length;
       return `<button role="tab" data-st="${v}" class="${q.status === v ? "active" : ""}" aria-selected="${q.status === v}">${l} <span class="n">${n}</span></button>`; }).join("");
-    $$("[data-st]").forEach((b) => b.onclick = () => { q.status = b.dataset.st; sync(); });
+    // how the whole pipeline splits across stages; each segment filters to that stage
+    const TONES = ["var(--accent)", "var(--blue, #3653d1)", "var(--green)", "var(--green)", "var(--amber)", "var(--text-3)"];
+    const groups = STATUS_FILTERS.slice(1).map(([v, l], i) => ({ v, l, n: all.filter((c) => inGroup(c, v)).length, c: TONES[i] })).filter((g) => g.n);
+    $("#stage-bar").innerHTML = all.length ? groups.map((g) => `<button class="sb-seg ${q.status === g.v ? "on" : ""}" style="flex:${g.n};--c:${g.c}" data-st="${g.v}" title="${g.l}: ${g.n}" aria-label="${g.l}: ${g.n} companies">
+        <span class="sb-n">${g.n}</span><span class="sb-l">${g.l}</span></button>`).join("") : "";
+    // Needs attention: why, grouped, with the one bulk action that is free and safe (retry failed research)
+    const NEED = { contact_missing: ["No decision-maker found", "Add a contact by hand, or check the company on its page"], needs_review: ["Needs your call", "Not enough public information to score it"],
+      failed: ["A step failed", "Usually a website that blocked the research"], rejected: ["Draft rejected", "Regenerate or edit from the company page"], cancelled: ["Run cancelled", "Resume from the company page"] };
+    const attn = q.status === STATUS_FILTERS[5][0] ? Object.entries(NEED).map(([s, [t, why]]) => ({ s, t, why, n: rows.filter((c) => c.status === s).length })).filter((x) => x.n) : [];
+    $("#triage").innerHTML = attn.length ? `<div class="triage">${attn.map((x) => `<div class="tri"><b>${x.n}</b><div><div class="tri-t">${x.t}</div><div class="small faint">${x.why}</div></div>
+        ${x.s === "failed" ? `<button class="btn sm" id="retry-failed">Retry all ${x.n}</button>` : ""}</div>`).join("")}</div>` : "";
+    $("#retry-failed")?.addEventListener("click", (e) => withBusy(e.currentTarget, async () => {
+      const failed = rows.filter((c) => c.status === "failed"); let ok = 0;
+      for (const c of failed) { try { await api("POST", `/api/companies/${c.id}/resume`, {}); ok++; } catch { /* reported below */ } }
+      toast(`Retrying ${plural(ok, "company")}${ok < failed.length ? `; ${failed.length - ok} could not be retried` : ""}`); load();
+    }));
+    $$("[data-st]").forEach((b) => b.onclick = () => { q.status = q.status === b.dataset.st && b.classList.contains("sb-seg") ? "" : b.dataset.st; sync(); });
     $("#tab-title").textContent = q.status ? STATUS_FILTERS.find(([v]) => v === q.status)?.[1] || "Companies" : "All companies";
     $("#count").textContent = plural(rows.length, "company");
     $("#table").innerHTML = rows.length ? `<table class="table"><thead><tr>
       <th class="sortable" data-sort="name">Company</th><th class="sortable" data-sort="status">Stage · next action</th><th class="sortable" data-sort="score">ICP score</th><th class="col-opt">Funding</th><th>Decision-maker</th><th class="sortable" data-sort="recent">Last activity</th></tr></thead><tbody>
       ${rows.map((c) => `<tr class="click" data-id="${c.id}" tabindex="0">
-        <td><div class="primary-cell nowrap">${esc(c.name)} ${demoTag(c)}</div><div class="sub-cell">${esc(c.domain)}</div></td>
-        <td><div class="stage-cell">${statusPill(c.status, c.status_label)}${miniPath(c)}</div><div class="sub-cell truncate" style="max-width:260px;margin-top:4px" title="${esc(c.status === "failed" && c.last_error ? c.last_error : c.next_action || "")}">${c.status === "failed" && c.last_error ? `<span style="color:var(--red)">${esc(c.last_error)}</span>` : esc(c.next_action || "")}</div></td><td>${scoreCell(c.icp_score)}</td>
+        <td><div class="primary-cell co-name">${esc(c.name)} ${demoTag(c)}</div><div class="sub-cell">${esc(c.domain)}</div></td>
+        <td><div class="stage-cell">${statusPill(c.status, c.status_label)}${miniPath(c)}</div><div class="sub-cell truncate" style="max-width:260px;margin-top:4px" title="${esc(c.status === "failed" && c.last_error ? c.last_error : c.next_action || "")}">${c.status === "failed" && c.last_error ? `<span style="color:var(--red)">${esc(c.last_error)}</span>` : esc(c.next_action || "")}</div></td><td>${c.icp_score == null && isWorking(c) ? pending("An agent is scoring this company") : scoreCell(c.icp_score, `co${c.id}`)}</td>
         <td class="nowrap col-opt">${c.funding_stage ? esc(c.funding_stage) : '<span class="faint">—</span>'}</td>
-        <td>${c.contact ? `<div class="nowrap">${esc(c.contact.name)}</div><div class="sub-cell truncate" style="max-width:190px">${esc(c.contact.title)}</div>` : '<span class="faint">—</span>'}</td>
+        <td>${c.contact ? `<div class="nowrap">${esc(c.contact.name)}</div><div class="sub-cell truncate" style="max-width:190px">${esc(c.contact.title)}</div>` : c.status === "finding_contact" && agentsRunning() ? pending("An agent is finding the decision-maker") : '<span class="faint">—</span>'}</td>
         <td class="faint small nowrap">${relTime(c.last_activity_at)}</td></tr>`).join("")}
       </tbody></table>` : empty({ ic: "search", title: q.q || q.status ? "No matching companies" : "No companies yet", text: q.q || q.status ? "Try a different search or stage filter." : "Import company websites to start.", actions: q.q || q.status ? '<button class="btn" id="clear">Clear filters</button>' : `<a class="btn primary" href="#/discovery">Import companies</a>` });
     $$("tr[data-id]").forEach((tr) => { tr.onclick = () => location.hash = `#/company/${tr.dataset.id}`; tr.onkeydown = (e) => { if (e.key === "Enter") tr.click(); }; });
@@ -1042,7 +1141,9 @@ async function pageCompany(main, r) {
         ${c.next_action && !/^(wait|none)/i.test(c.next_action) && c.next_action !== pathState(c).note ? `<p class="deal-next">Next: ${esc(c.next_action)}</p>` : ""}
         ${mainAction ? `<div class="deal-cta">${mainAction}</div>` : ""}</div>
       ${whatNext(c, primary)}
-      ${q ? `<div class="deal-score">${ring(q.score, "ICP score", "", +((q.rationale || "").match(/(\d+) threshold/) || [])[1] || 65)}<div class="small faint">${esc({ qualified: "Qualified", disqualified: "Not a fit", needs_review: "Needs review" }[q.decision] || "")}</div></div>` : ""}</div></div>
+      ${q ? (() => { const thr = +((q.rationale || "").match(/(\d+) threshold/) || [])[1] || +state.meta?.icp_threshold || 65, g = Math.round(q.score) - thr;
+        return `<div class="deal-score">${ring(q.score, "ICP score", "", thr)}<div class="ring-verdict ${q.decision}">${esc({ qualified: "Qualified", disqualified: "Not a fit", needs_review: "Needs review" }[q.decision] || "")}</div>
+          <div class="small faint">${g >= 0 ? `${g ? `${g} above` : "Right on"} the ${thr} needed` : `${-g} short of ${thr}`}</div></div>`; })() : ""}</div></div>
      ${c.status === "failed" && c.last_error ? `<div class="notice error" style="margin-bottom:16px">${icon("alert")}<div><b>${esc(agentLabel(c.failed_stage))} failed:</b> ${esc(c.last_error)}</div></div>` : ""}
      ${c.opted_out ? `<div class="notice warn" style="margin-bottom:16px">${icon("shield")}<div>This prospect opted out. Sending, follow-ups and scheduling are blocked.</div></div>` : ""}
      <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab === k ? "active" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>
@@ -1091,11 +1192,14 @@ async function pageCompany(main, r) {
     const list = filter === "facts" ? facts : filter === "inferences" ? infs : d.evidence;
     tb.innerHTML = `<div class="row between" style="margin-bottom:12px"><div class="seg">${[["all", `All ${d.evidence.length}`], ["facts", `Facts ${facts.length}`], ["inferences", `Inferences ${infs.length}`]].map(([k, l]) => `<button class="${filter === k ? "active" : ""}" data-evf="${k}">${l}</button>`).join("")}</div>
       <span class="hint">Facts quote the company's own pages. Inferences are the agent's interpretation and cite the facts they rest on.</span></div>
-      <div class="card"><div class="evidence">${list.map((e) => `<div class="ev-item" id="ev-${e.id}"><div class="row between"><div class="row"><span class="tag ${e.kind}">${e.kind}</span><b>${esc(e.claim)}</b></div><span class="faint small">${esc(CAT_LABEL[e.category] || e.category)}</span></div>
+      <div class="ev-grid">${list.map((e) => `<article class="ev-card ${e.kind}" id="ev-${e.id}">
+        <header class="ev-src"><span class="tag ${e.kind}">${e.kind}</span><span class="ev-cat">${esc(CAT_LABEL[e.category] || e.category)}</span>
+          ${e.source_url ? `<a class="ev-page" href="${esc(e.source_url)}" target="_blank" rel="noopener" title="${esc(e.source_url)}">${icon("external", "sm")}${esc(pagePath(e.source_url))}</a>` : ""}</header>
+        <b class="ev-claim">${esc(e.claim)}</b>
         ${e.snippet ? `<blockquote>“${esc(e.snippet)}”</blockquote>` : ""}
-        <div class="meta">${e.source_url ? `<a class="link" href="${esc(e.source_url)}" target="_blank" rel="noopener">${esc(pagePath(e.source_url))} ${icon("external", "sm")}</a>` : ""}
-          <span>Confidence ${pct(e.confidence)}</span>${e.origin === "demo" ? '<span class="tag demo">Demo page</span>' : ""}<span>Observed ${fmtDateTime(e.observed_at)}</span>
-          ${e.basis?.length ? `<span>Based on ${e.basis.map((b) => `<button class="chip btnlike" data-ev="${b}">#${b}</button>`).join(" ")}</span>` : ""}</div></div>`).join("") || empty({ title: "No evidence yet", text: working ? "Research is in progress." : "Research has not produced evidence for this company." })}</div></div>`;
+        <footer class="ev-foot"><span class="ev-conf" title="Confidence ${pct(e.confidence)}"><i style="width:${Math.round((e.confidence || 0) * 100)}%"></i></span><span>${pct(e.confidence)} sure</span>
+          ${e.origin === "demo" ? '<span class="tag demo">Demo page</span>' : ""}<span class="faint">${fmtDateTime(e.observed_at)}</span>
+          ${e.basis?.length ? `<span>Based on ${e.basis.map((b) => `<button class="chip btnlike" data-ev="${b}">#${b}</button>`).join(" ")}</span>` : ""}</footer></article>`).join("") || `<div class="card">${empty({ title: "No evidence yet", text: working ? "Research is in progress." : "Research has not produced evidence for this company." })}</div>`}</div>`;
     $$("[data-evf]").forEach((b) => b.onclick = () => { history.replaceState(null, "", `#/company/${c.id}?tab=evidence&ev=${b.dataset.evf}`); pageCompany(main, { ...r, query: { tab: "evidence", ev: b.dataset.evf } }); });
   } else if (tab === "outreach") {
     tb.innerHTML = `<div class="grid-2"><div class="stack">
@@ -1196,6 +1300,10 @@ async function pageApprovals(main, r) {
   const shown = drafts.filter((x) => !kind || x.kind === kind);
   const list = shown.length ? shown : drafts;
   const selectedId = +(r.query.draft || 0) && list.some((x) => x.id === +r.query.draft) ? +r.query.draft : list[0].id;
+  // Switching drafts: keep the current email (and the queue's scroll) on screen until the next one has loaded,
+  // so moving through the queue never flashes a loading skeleton.
+  const oldEditor = $("#editor", main), prevScroll = $("#queue", main)?.scrollTop || 0;
+  const prevEditor = !oldEditor ? "" : $(".send-away, .discard", oldEditor) ? " " : oldEditor.innerHTML; // a sent/rejected email stays gone
   main.innerHTML = page(head("Approvals", `${plural(drafts.length, "email")} waiting. Nothing is sent without your approval; your edits teach the agent.`,
       `<span class="kbd-hint" title="J / K move through the queue · Ctrl+Enter approves and sends"><kbd>J</kbd><kbd>K</kbd><kbd>Ctrl</kbd><kbd>Enter</kbd></span>`),
     `<section class="card work"><div class="work-tabs" role="tablist">${KINDS.map(([k, l]) => { const n = drafts.filter((x) => !k || x.kind === k).length;
@@ -1207,7 +1315,8 @@ async function pageApprovals(main, r) {
         ${face({ name: x.company.name }, "avatar")}<div style="min-width:0"><div class="title">${esc(x.company.name)}</div><div class="sub">${esc(x.subject)}</div>
         <div class="row" style="margin-top:5px;gap:6px">${x.status === "approved" ? '<span class="pill accent">Approved · not sent</span>' : ""}${x.edited ? '<span class="pill plain">Edited</span>' : ""}${demoTag(x.company)}</div></div>
         <div style="display:grid;justify-items:end;gap:4px"><span class="pill ${x.kind === "reply" ? "blue" : "accent"} plain">${KIND_LABEL[x.kind]}</span><span class="faint small nowrap">${relTime(x.created_at)}</span></div></a>`).join("")}
-    </div><div id="editor">${skeleton(8)}</div><div id="why"></div></div></section>`);
+    </div><div id="editor">${prevEditor || skeleton(8)}</div><div id="why"></div></div></section>`);
+  if (prevScroll) $("#queue", main).scrollTop = prevScroll;
   $$("[data-q]").forEach((a) => a.onclick = (e) => {
     if (state.dirty && !confirm("Discard your unsaved edits?")) { e.preventDefault(); return; }
     state.dirty = false;
@@ -1215,17 +1324,59 @@ async function pageApprovals(main, r) {
   await renderEditor(selectedId, main, r);
 }
 
+// Approvals: tie each piece of evidence to the sentence in the email that relies on it. Point at (or tab to) a piece
+// of evidence and that sentence lights up behind the text; each item also says where it is used, or that it isn't.
+const STOP = new Set("the and for with that this from your you are was were have has had its our their they them about into over just also than then what when where which while will would could should been being very more most such only into onto".split(" "));
+const tokensOf = (s) => new Set((s.toLowerCase().match(/[a-z0-9]+/g) || []).filter((w) => (w.length > 2 || /\d/.test(w)) && !STOP.has(w)));
+function sentenceSpans(text) {
+  const out = []; const re = /[^.!?\n]+[.!?]*/g; let m;
+  while ((m = re.exec(text))) { const s = m[0]; const lead = s.length - s.trimStart().length; if (s.trim().length > 3) out.push({ start: m.index + lead, end: m.index + s.trimEnd().length, text: s.trim() }); }
+  return out;
+}
+function linkEvidence(textarea, evidence) {
+  const wrap = textarea.closest(".hl-wrap"), back = wrap && $(".hl-back", wrap);
+  const items = $$("#why .ev-item");
+  if (!back || !evidence?.length || !items.length) return { refresh() {} };
+  // the backdrop must lay text out exactly like the textarea
+  const cs = getComputedStyle(textarea);
+  for (const p of ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "tabSize"]) back.style[p] = cs[p];
+  let active = null;
+  const match = (ev) => {
+    const want = tokensOf(`${ev.claim} ${ev.snippet || ""}`);
+    let best = null;
+    for (const s of sentenceSpans(textarea.value)) {
+      let hit = 0; for (const w of tokensOf(s.text)) if (want.has(w)) hit++;
+      if (hit >= 2 && (!best || hit > best.hit)) best = { ...s, hit };
+    }
+    return best;
+  };
+  const paint = () => {
+    const t = textarea.value, span = active == null ? null : match(evidence[active]);
+    back.innerHTML = span ? `${esc(t.slice(0, span.start))}<mark>${esc(t.slice(span.start, span.end))}</mark>${esc(t.slice(span.end))}\n` : `${esc(t)}\n`;
+  };
+  const label = () => items.forEach((el) => {
+    const s = match(evidence[+el.dataset.ev]);
+    $(".ev-use", el).textContent = s ? `Used in: “${s.text.length > 60 ? `${s.text.slice(0, 57)}…` : s.text}”` : "Not used in this email";
+    el.classList.toggle("unused", !s);
+  });
+  const on = (el) => { active = +el.dataset.ev; items.forEach((x) => x.classList.toggle("lit", x === el)); paint(); };
+  const off = () => { active = null; items.forEach((x) => x.classList.remove("lit")); paint(); };
+  items.forEach((el) => { el.onmouseenter = () => on(el); el.onfocus = () => on(el); el.onmouseleave = off; el.onblur = off; });
+  label(); paint();
+  return { refresh() { label(); paint(); } };
+}
+
 async function renderEditor(id, main, r) {
   const d = await api("GET", `/api/drafts/${id}`);
   const ct = d.contact || {};
   const isApproved = d.status === "approved";
   const regenerating = { v: false };
-  $("#editor").innerHTML = `<div class="card email-card deal-in">
+  $("#editor").innerHTML = `<div class="card email-card">
     <div class="email-head"><span class="l">To</span><span class="row wrap">${ct.name ? `<b>${esc(ct.name)}</b> <span class="mono faint">&lt;${esc(ct.email)}&gt;</span> ${emailStatus(ct.email_status)}` : '<span class="error-text">No recipient — add a contact first</span>'}</span>
       <span class="l">Company</span><span><a class="link" href="#/company/${d.company.id}">${esc(d.company.name)}</a> ${demoTag(d.company)} <span class="faint">· ${esc(ct.title || "")}</span></span>
       <label class="l" for="subj">Subject</label><input id="subj" class="input email-subject" value="${esc(d.subject)}" aria-label="Subject"></div>
     ${d.inbound ? `<div style="padding:12px 18px;border-bottom:1px solid var(--border);background:var(--surface-2)"><div class="faint small" style="margin-bottom:4px">In reply to · ${classPill(d.inbound.classification)}</div><div class="small pre muted">${esc(d.inbound.body)}</div></div>` : ""}
-    <textarea id="body" class="textarea email-body" aria-label="Email body" spellcheck="true">${esc(d.body)}</textarea>
+    <div class="hl-wrap"><div class="hl-back" aria-hidden="true"></div><textarea id="body" class="textarea email-body" aria-label="Email body" spellcheck="true">${esc(d.body)}</textarea></div>
     ${d.preferences_applied?.length ? `<div style="padding:0 18px 12px" class="row wrap"><span class="faint small">From your preferences:</span>${d.preferences_applied.map((p) => `<span class="chip on">${esc(p)}</span>`).join("")}</div>` : ""}
     <div class="email-foot"><div class="row">
         ${d.kind === "initial" ? `<button class="btn" id="regen">${icon("wand")}Regenerate ${icon("chevron", "sm")}</button>` : ""}
@@ -1240,7 +1391,7 @@ async function renderEditor(id, main, r) {
     <div class="card"><div class="card-head"><h3>Why this email</h3><span class="row">${engineTag(d.engine)}${d.confidence != null ? `<span class="meta">${pct(d.confidence)}</span>` : ""}</span></div>
       <div class="card-body"><p class="muted small">${esc(d.rationale || "—")}</p>
       ${d.meeting ? `<div class="notice ${d.meeting.status === "tentative" ? "warn" : "ok"}" style="margin-top:10px">${icon("calendar")}<div>${fmtIST(d.meeting.start_utc)} is held as <b>${esc(d.meeting.status)}</b>${d.meeting.simulated ? " on the demo calendar" : ""}. Sending this confirms it.</div></div>` : ""}</div>
-      ${d.evidence.length ? `<div class="evidence" style="border-top:1px solid var(--border)">${d.evidence.map((e) => `<div class="ev-item"><div class="row"><span class="tag ${e.kind}">${e.kind}</span><span class="small"><b>${esc(e.claim)}</b></span></div>${e.snippet ? `<blockquote class="small">“${esc(e.snippet)}”</blockquote>` : ""}<div class="meta">${e.source_url ? `<a class="link" href="${esc(e.source_url)}" target="_blank" rel="noopener">${esc(pagePath(e.source_url))}</a>` : ""}${e.origin === "demo" ? '<span class="tag demo">Demo</span>' : ""}</div></div>`).join("")}</div>` : ""}</div>
+      ${d.evidence.length ? `<div class="evidence" style="border-top:1px solid var(--border)">${d.evidence.map((e, i) => `<div class="ev-item" tabindex="0" data-ev="${i}"><span class="ev-use small faint"></span><div class="row"><span class="tag ${e.kind}">${e.kind}</span><span class="small"><b>${esc(e.claim)}</b></span></div>${e.snippet ? `<blockquote class="small">“${esc(e.snippet)}”</blockquote>` : ""}<div class="meta">${e.source_url ? `<a class="link" href="${esc(e.source_url)}" target="_blank" rel="noopener">${esc(pagePath(e.source_url))}</a>` : ""}${e.origin === "demo" ? '<span class="tag demo">Demo</span>' : ""}</div></div>`).join("")}</div>` : ""}</div>
     ${qual ? `<div class="card"><div class="card-head"><h3>ICP fit</h3><span class="row">${scoreCell(qual.score)}</span></div><div class="card-body"><p class="small muted">${esc(qual.rationale.split(". ")[0])}.</p>
       <a class="link small" href="#/company/${d.company.id}" style="display:inline-block;margin-top:8px">See all ${qual.criteria.length} criteria</a></div></div>` : ""}
     <details class="card versions"><summary class="card-head"><h3>Versions</h3><span class="meta">${d.versions.length}</span></summary><div class="list">${d.versions.slice().reverse().map((v) => `<div class="list-item"><div class="grow"><div class="title small">v${v.version} · ${v.author === "human" ? "You" : "Agent"}</div><div class="sub">${esc(v.note || "")}</div></div><span class="faint small">${relTime(v.created_at)}</span></div>`).join("")}</div></details></div>`;
@@ -1251,10 +1402,11 @@ async function renderEditor(id, main, r) {
     body.style.height = "auto"; body.style.height = `${Math.max(320, body.scrollHeight + 4)}px`;
   };
   wc();
-  const markDirty = () => { state.dirty = subj.value !== d.subject || body.value !== d.body; save.disabled = !state.dirty; wc(); };
+  const evidenceLink = linkEvidence(body, d.evidence);
+  const markDirty = () => { state.dirty = subj.value !== d.subject || body.value !== d.body; save.disabled = !state.dirty; wc(); evidenceLink.refresh(); };
   subj.oninput = markDirty; body.oninput = markDirty;
-  // Sending answers the click visibly: the email tilts back and lifts out of the stack, its queue row folds away,
-  // and the next draft is dealt in. Rejecting drops the card instead.
+  // Sending answers the click with a brief exit (the email lifts away, its queue row folds shut) and the next draft
+  // appears at once. Rejecting drops the card instead. Kept short: this runs once per draft, dozens of times.
   const after = async (msg, how = "send", action = null) => {
     state.dirty = false;
     state.review = state.review || { done: 0 }; state.review.done += 1; // progress shown in the queue header
@@ -1329,7 +1481,7 @@ async function pageInbox(main, r) {
   const canFollow = ["sent", "follow_up_due", "nurture"].includes(c.status) && !sel.pending_drafts.length;
   $("#conv").innerHTML = `<div class="card"><div class="card-head"><div><h3><a href="#/company/${c.id}">${esc(c.name)}</a> ${demoTag(c)}</h3><div class="small muted">${c.contact ? `${esc(c.contact.name)} · ${esc(c.contact.title)}` : ""}</div></div>
       <div class="row">${statusPill(c.status, c.status_label)}</div></div>
-    <div class="card-body"><div class="row between wrap" style="margin-bottom:14px"><span class="muted small">Next: <b style="color:var(--text)">${esc(c.next_action || "—")}</b>${c.follow_up_due ? ` · follow-up due ${relTime(c.follow_up_due)}` : ""}</span>
+    <div class="card-body"><div class="row between wrap conv-next"><span class="muted small">Next: <b style="color:var(--text)">${esc(c.next_action || "—")}</b>${c.follow_up_due ? ` · follow-up due ${relTime(c.follow_up_due)}` : ""}</span>
       <div class="actions">${sel.pending_drafts.map((p) => `<a class="btn primary sm" href="#/approvals?draft=${p.id}">${icon("mailcheck", "sm")}Review ${KIND_LABEL[p.kind].toLowerCase()}</a>`).join("")}
         ${canFollow ? '<button class="btn sm" id="fu">Draft follow-up</button>' : ""}${c.opted_out ? "" : `<button class="btn sm" id="sim">${icon("inbox", "sm")}Simulate reply</button>`}</div></div>
       ${thread(sel.messages)}</div></div>`;
@@ -1390,7 +1542,13 @@ async function pageMeetings(main) {
     $("#bk-slots").innerHTML = slots.map((s) => { const [day, time] = s.label.split(", ");
       return `<button class="slot" data-slot="${esc(s.start)}" data-label="${esc(s.label)}"><span class="sd">${esc(day)}</span><span class="st">${esc(time || "")}</span><span class="sl">30 min</span></button>`; }).join("")
       || '<span class="hint">No free slots in the next two weeks. Pick a time below or change your rules in Settings.</span>';
-    $$("[data-slot]").forEach((b) => b.onclick = () => { $$("[data-slot]").forEach((x) => x.classList.remove("on")); b.classList.add("on"); $("#bk-custom").value = ""; state.bkLabel = b.dataset.label; check(b.dataset.slot); });
+    // the same free times stand on the 3D board as ghost blocks; clicking one there picks it here, and back
+    const board = (sel = null) => {
+      mountWeek($("#week3d"), busy, upcoming, slots.map((s) => ({ ...s, on: s.start === sel })));
+      $("#week3d .sky3d")?.addEventListener("pick", (e) => $(`[data-slot="${CSS.escape(e.detail)}"]`)?.click());
+    };
+    $$("[data-slot]").forEach((b) => b.onclick = () => { $$("[data-slot]").forEach((x) => x.classList.remove("on")); b.classList.add("on"); $("#bk-custom").value = ""; state.bkLabel = b.dataset.label; check(b.dataset.slot); board(b.dataset.slot); });
+    board();
   };
   if ($("#bk-co")) {
     $("#bk-co").onchange = () => { $("#bk-check").innerHTML = ""; loadSlots(); };
@@ -1436,20 +1594,29 @@ async function pageActivity(main, r) {
   const setQ = () => history.replaceState(null, "", `#/activity?${new URLSearchParams({ tab, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) })}`);
   if (tab === "timeline") {
     const agents = Object.entries(state.meta?.agent_labels || {});
-    el.innerHTML = `<div class="row wrap" style="margin-bottom:14px"><select id="fa" class="select inline"><option value="">All agents</option>${agents.map(([k, l]) => `<option value="${k}" ${f.agent === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
-      <select id="fk" class="select inline"><option value="">All event types</option>${[["decision", "Decisions"], ["tool", "Tool calls"], ["transition", "State changes"], ["approval", "Approvals"], ["gate", "Blocked actions"], ["learning", "Learning"], ["retry", "Retries"], ["warning", "Warnings"], ["error", "Errors"], ["run", "Runs"]].map(([k, l]) => `<option value="${k}" ${f.kind === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    const KINDS = [["", "Everything"], ["decision", "Decisions"], ["tool", "Tool calls"], ["transition", "State changes"], ["approval", "Approvals"], ["gate", "Blocked actions"], ["learning", "Learning"], ["retry", "Retries"], ["warning", "Warnings"], ["error", "Errors"], ["run", "Runs"]];
+    let stats = []; try { stats = await api("GET", "/api/agents"); } catch { /* cards just won't show numbers */ }
+    const byAgent = Object.fromEntries(stats.map((a) => [a.agent, a]));
+    // one card per agent: how much it did and how often it succeeded; clicking one narrows the timeline to it
+    el.innerHTML = `<div class="agent-cards" role="group" aria-label="Filter by agent">${[["", "All agents"], ...agents].map(([k, l]) => { const a = byAgent[k] || {}, s = a.succeeded || 0, fl = a.failed || 0, done = s + fl;
+        return `<button class="agc ${f.agent === k ? "on" : ""}" data-ag="${k}" aria-pressed="${f.agent === k}"><span class="agc-l">${esc(l)}</span>${k ? `<span class="agc-n">${done}</span><span class="agc-bar" title="${done ? `${Math.round((100 * s) / done)}% succeeded` : "No runs yet"}"><i style="width:${done ? (100 * s) / done : 0}%"></i></span>` : `<span class="agc-n">${stats.reduce((t, a) => t + (a.succeeded || 0) + (a.failed || 0), 0)}</span><span class="agc-sub">tasks run</span>`}</button>`; }).join("")}</div>
+      <div class="kind-chips" role="group" aria-label="Filter by event type">${KINDS.map(([k, l]) => `<button class="chip btnlike ${f.kind === k ? "on" : ""}" data-kd="${k}" aria-pressed="${f.kind === k}">${l}</button>`).join("")}</div>
       <div class="card"><div class="timeline" id="tl"></div><div class="card-body hide" id="more-wrap" style="text-align:center"><button class="btn sm" id="more">Load older</button></div></div>`;
     let last = null;
+    // consecutive events about the same company fold into one group, so a company's run reads as one story
+    const grouped = (rows) => { const out = []; for (const e of rows) { const g = out[out.length - 1]; if (g && e.company && g.company === e.company) g.items.push(e); else out.push({ company: e.company, items: [e] }); } return out; };
+    const render = (rows) => grouped(rows).map((g) => g.items.length < 3 || !g.company ? g.items.map((e) => eventRow(e)).join("")
+      : `<details class="tl-group" open><summary><b>${esc(g.company)}</b><span class="faint small">${plural(g.items.length, "event")} · ${relTime(g.items[g.items.length - 1].ts)} to ${relTime(g.items[0].ts)}</span></summary>${g.items.map((e) => eventRow(e)).join("")}</details>`).join("");
     const load = async (append) => {
       const p = new URLSearchParams({ limit: 60 }); if (f.agent) p.set("agent", f.agent); if (f.kind) p.set("kind", f.kind); if (append && last) p.set("before", last);
       const rows = await api("GET", `/api/activity?${p}`);
       if (rows.length) last = rows[rows.length - 1].id;
-      const html = rows.map((e) => eventRow(e)).join("");
-      if (append) $("#tl").insertAdjacentHTML("beforeend", html); else $("#tl").innerHTML = html || empty({ ic: "activity", title: "No activity", text: "Agent actions will appear here as they happen." });
+      const html = render(rows);
+      if (append) $("#tl").insertAdjacentHTML("beforeend", html); else $("#tl").innerHTML = html || empty({ ic: "activity", title: "Nothing here", text: f.agent || f.kind ? "No events match these filters. Try another agent or type." : "Agent actions will appear here as they happen." });
       $("#more-wrap").classList.toggle("hide", rows.length < 60);
     };
-    $("#fa").onchange = (e) => { f.agent = e.target.value; setQ(); last = null; load(false); };
-    $("#fk").onchange = (e) => { f.kind = e.target.value; setQ(); last = null; load(false); };
+    $$("[data-ag]", el).forEach((b) => b.onclick = () => { f.agent = b.dataset.ag; $$("[data-ag]", el).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); setQ(); last = null; load(false); });
+    $$("[data-kd]", el).forEach((b) => b.onclick = () => { f.kind = b.dataset.kd; $$("[data-kd]", el).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); setQ(); last = null; load(false); });
     $("#more").onclick = (e) => withBusy(e.currentTarget, () => load(true));
     await load(false);
     state.live = async () => { if (window.scrollY < 200 && agentsBusy()) { last = null; await load(false); } };
@@ -1475,28 +1642,101 @@ async function pageActivity(main, r) {
 }
 
 // ------------------------------------------------------------------ Learning
+// A row of steps on one line (same look as the Overview outreach strip), each with a one-line explanation on hover.
+function flowStrip(title, sub, steps) {
+  return `<div class="reach loop-strip" role="group" aria-label="${esc(title)}"><div class="reach-head"><span class="k">${esc(title)}</span><span class="small faint">${esc(sub)}</span></div>
+    <ol class="reach-steps">${steps.map(([label, n, hint]) => `<li><span class="flow-step" title="${esc(hint || "")}"><b>${n}</b><span>${esc(label)}</span>${hint ? `<em>${esc(hint)}</em>` : ""}</span></li>`).join("")}</ol></div>`;
+}
+
+// Word-level changes between two texts: removed words struck through, added words highlighted.
+function wordDiff(a, b) {
+  const A = String(a).split(/(\s+)/), B = String(b).split(/(\s+)/), n = A.length, m = B.length;
+  if (n * m > 400000) return esc(b);
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  let i = 0, j = 0, out = "";
+  while (i < n && j < m) {
+    if (A[i] === B[j]) { out += esc(A[i]); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) out += `<del>${esc(A[i++])}</del>`;
+    else out += `<ins>${esc(B[j++])}</ins>`;
+  }
+  while (i < n) out += `<del>${esc(A[i++])}</del>`;
+  while (j < m) out += `<ins>${esc(B[j++])}</ins>`;
+  return out.replace(/<\/del>(\s*)<del>/g, "$1").replace(/<\/ins>(\s*)<ins>/g, "$1");
+}
+
+// Learning: pick a waiting first email and switch preferences on or off; the email shows exactly what they change.
+async function learnPreview(box, prefs) {
+  if (!box) return;
+  const usable = prefs.filter((p) => p.status !== "removed");
+  if (!usable.length) { box.innerHTML = `<p class="muted small" style="margin:0">Add or learn a preference, then preview here what it would change in a real draft.</p>`; return; }
+  let drafts = [];
+  try { drafts = (await api("GET", "/api/drafts?status=draft")).filter((x) => x.kind === "initial"); } catch { /* shown below */ }
+  if (!drafts.length) { box.innerHTML = `<p class="muted small" style="margin:0">No first emails are waiting right now. The preview uses a real draft, so it appears once the agent writes one.</p>`; return; }
+  const on = new Set(usable.filter((p) => p.status !== "disabled").map((p) => p.id));
+  box.innerHTML = `<div class="field"><label for="lp-d">Draft</label><select id="lp-d" class="select">${drafts.slice(0, 40).map((x) => `<option value="${x.id}">${esc(x.company.name)}: ${esc(x.subject)}</option>`).join("")}</select></div>
+    <div class="lp-toggles" role="group" aria-label="Preferences to apply">${usable.map((p) => `<button class="chip btnlike ${on.has(p.id) ? "on" : ""}" data-lp="${p.id}" aria-pressed="${on.has(p.id)}">${esc(p.label)}: ${esc(p.kind === "max_words" ? `≤ ${p.value} words` : p.value)}</button>`).join("")}</div>
+    <div id="lp-out" class="lp-out" aria-live="polite"></div>`;
+  let seq = 0;
+  const run = async () => {
+    const mine = ++seq, out = $("#lp-out", box);
+    try {
+      const r = await api("POST", "/api/learning/preview", { draft_id: +$("#lp-d", box).value, pref_ids: [...on] });
+      if (mine !== seq) return;
+      const changed = r.after.trim() !== r.before.trim() || r.subject_after !== r.subject_before;
+      out.innerHTML = `<div class="lp-meta"><span>${changed ? `<b>${r.words_before} → ${r.words_after}</b> words` : "<b>No change</b> to this draft"}</span>${r.applied.map((a) => `<span class="chip on">${esc(a)}</span>`).join("")}</div>
+        ${r.subject_after !== r.subject_before ? `<div class="lp-subj small"><span class="faint">Subject</span> ${wordDiff(r.subject_before, r.subject_after)}</div>` : ""}
+        <div class="diff-body lp-body">${changed ? wordDiff(r.before, r.after) : esc(r.before)}</div>
+        <div class="diff-key small"><span><del>removed by a preference</del></span><span><ins>added by a preference</ins></span></div>`;
+    } catch (e) { if (mine === seq) out.innerHTML = `<p class="error-text small">${esc(e.message)}</p>`; }
+  };
+  $("#lp-d", box).onchange = run;
+  $$("[data-lp]", box).forEach((b) => b.onclick = () => { const id = +b.dataset.lp; on.has(id) ? on.delete(id) : on.add(id); b.classList.toggle("on", on.has(id)); b.setAttribute("aria-pressed", on.has(id)); run(); });
+  run();
+}
+
 async function pageLearning(main) {
   const d = await api("GET", "/api/learning");
   const st = d.stats;
-  const statusPillP = (p) => p.status === "active" ? '<span class="pill green">Active</span>' : p.status === "candidate" ? `<span class="pill amber" title="Becomes active after ${d.min_support} matching edits">Candidate ${p.support}/${d.min_support}</span>` : '<span class="pill">Disabled</span>';
-  main.innerHTML = page(head("Learning & memory", `What the agent has learned from your edits. A correction becomes an active preference only after you make it ${d.min_support} times, so one-off edits don't become rules.`,
+  const need = d.min_support, prefs = d.preferences;
+  const active = prefs.filter((p) => p.status === "active").length, candidates = prefs.filter((p) => p.status === "candidate").length;
+  const companyOf = Object.fromEntries(d.history.map((h) => [h.id, h.company]));
+  // the loop the page is about: your approvals → your edits → patterns → rules
+  const loop = flowStrip("How the agent learns", `An edit becomes a rule after you make it ${need} times, so one-off changes never stick`, [
+    ["Drafts you approved", st.approved, "Every approved first email is compared with the agent's version"],
+    ["Edited before approving", st.edited, "The edits are where the agent learns"],
+    ["Patterns spotted", st.observations, "Changes the agent could describe, like a removed phrase"],
+    ["Rules in use", active, candidates ? `${plural(candidates, "candidate")} waiting for one more matching edit` : "Applied to every new first email"]]);
+  const dots = (p) => p.status === "active" ? `<span class="pdots done" aria-label="Active rule">${"<i></i>".repeat(need)}</span>`
+    : `<span class="pdots" aria-label="${p.support} of ${need} matching edits">${Array.from({ length: need }, (_, k) => `<i class="${k < p.support ? "on" : ""}"></i>`).join("")}</span>`;
+  const stateLine = (p) => p.status === "active" ? (p.source === "manual" ? "Added by you · applied to every new first email" : "Active · applied to every new first email")
+    : p.status === "candidate" ? `${need - p.support === 1 ? "One more edit like this" : `${need - p.support} more edits like this`} and it becomes a rule` : "Switched off · not applied";
+  const prefCard = (p) => `<div class="pref ${p.status}" data-pref="${p.id}">
+      <div class="pref-top"><span class="pref-kind">${esc(p.label)}</span>${dots(p)}</div>
+      <div class="pref-val">${esc(p.kind === "max_words" ? `Keep emails under ${p.value} words` : p.kind === "subject_case" ? "Lowercase subject lines" : `“${p.value}”`)}</div>
+      <div class="pref-state">${stateLine(p)}</div>
+      ${p.evidence?.draft_ids?.length ? `<div class="pref-ev small faint">Seen in: ${p.evidence.draft_ids.map((id) => esc(companyOf[id] || `draft #${id}`)).join(", ")}</div>` : p.source === "manual" ? '<div class="pref-ev small faint">Added manually</div>' : ""}
+      <div class="pref-act"><button class="btn sm ghost icon" data-edit="${p.id}" aria-label="Edit">${icon("edit", "sm")}</button>
+        ${p.status === "disabled" ? `<button class="btn sm" data-st="${p.id}" data-v="active">Switch on</button>` : `<button class="btn sm" data-st="${p.id}" data-v="disabled">Switch off</button>`}
+        <button class="btn sm ghost icon danger" data-del="${p.id}" aria-label="Remove">${icon("trash", "sm")}</button></div></div>`;
+  main.innerHTML = page(head("Learning & memory", "What the agent has learned from the edits you make before approving.",
     `<button class="btn" id="add-pref">${icon("plus")}Add preference</button><button class="btn danger" id="reset">Reset memory</button>`),
-    `<div class="card"><div class="metrics four">${[["Approved drafts", st.approved], ["Edited before approval", st.edited], ["Approved unchanged", st.unchanged], ["Edit observations", st.observations]].map(([k, v]) => `<div class="metric"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("")}</div></div>
-    <div class="card" style="margin-top:16px"><div class="card-head"><h3>Preferences</h3><span class="meta">Applied to every new draft</span></div>
-      ${d.preferences.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Type</th><th>Preference</th><th>Status</th><th>Why</th><th></th></tr></thead><tbody>
-      ${d.preferences.map((p) => `<tr><td class="nowrap">${esc(p.label)}</td><td style="max-width:360px"><span class="pre">${esc(p.kind === "max_words" ? `≈ ${p.value} words` : p.value)}</span></td><td>${statusPillP(p)}</td>
-        <td class="small muted" style="max-width:300px">${esc(p.explanation || "")}${p.source === "manual" ? ' <span class="tag">Manual</span>' : ""}</td>
-        <td class="nowrap right"><button class="btn sm ghost icon" data-edit="${p.id}" aria-label="Edit">${icon("edit", "sm")}</button>
-          ${p.status === "disabled" ? `<button class="btn sm" data-st="${p.id}" data-v="active">Enable</button>` : `<button class="btn sm" data-st="${p.id}" data-v="disabled">Disable</button>`}
-          <button class="btn sm ghost icon danger" data-del="${p.id}" aria-label="Remove">${icon("trash", "sm")}</button></td></tr>`).join("")}</tbody></table></div>`
-        : empty({ ic: "memory", title: "Nothing learned yet", text: "Edit drafts before approving them. When you make the same kind of change twice — shorter emails, a different greeting or call to action, removing a sentence — it becomes a preference here." })}</div>
-    <div class="card" style="margin-top:16px"><div class="card-head"><h3>Edit history</h3><span class="meta">Most recent approvals</span></div>
+    `<div class="card">${loop}</div>
+    <div class="learn-grid">
+      <section class="card" aria-label="Preferences"><div class="card-head"><h3>What it remembers</h3><span class="meta">${plural(prefs.length, "preference")}</span></div>
+        ${prefs.length ? `<div class="pref-list">${prefs.map(prefCard).join("")}</div>`
+          : empty({ ic: "memory", title: "Nothing learned yet", text: `Edit drafts before approving them. When you make the same kind of change ${need} times (shorter emails, a different greeting, a removed sentence) it becomes a rule here. Or add one yourself.` })}</section>
+      <section class="card" aria-label="Try it on a draft"><div class="card-head"><h3>Try it on a draft</h3><span class="meta">Preview only · nothing is saved</span></div>
+        <div class="card-body" id="lp"></div></section>
+    </div>
+    <div class="card" style="margin-top:16px"><div class="card-head"><h3>Your recent edits</h3><span class="meta">Latest approvals</span></div>
       <div class="list">${d.history.map((h, i) => `<div class="list-item" style="display:block"><div class="row between"><div><b>${esc(h.company)}</b> <span class="faint small">· ${relTime(h.approved_at)}</span></div>
-        <div class="row">${h.edited ? `<span class="small muted">${h.words_before} → ${h.words_after} words</span><button class="btn sm ghost" data-diff="${i}">Compare</button>` : '<span class="pill plain">Approved unchanged</span>'}</div></div>
+        <div class="row">${h.edited ? `<span class="small muted">${h.words_before} → ${h.words_after} words</span><button class="btn sm" data-diff="${i}" aria-expanded="false">Show changes</button>` : '<span class="pill plain">Approved unchanged</span>'}</div></div>
         ${h.observations.length ? `<div class="row wrap" style="margin-top:8px;gap:6px">${h.observations.map((o) => `<span class="chip" title="${esc(o.value)}">${esc(d.kinds[o.kind] || o.kind)}${o.kind === "max_words" ? `: ${esc(o.value)} words` : o.kind === "avoid_phrase" ? `: “${esc(o.value)}”` : ""}</span>`).join("")}</div>` : ""}
-        <div class="grid-2 even hide" id="diff-${i}" style="margin-top:12px"><div><div class="faint small" style="margin-bottom:4px">Agent's draft</div><div class="msg"><div class="msg-body small">${esc(h.original_body)}</div></div></div><div><div class="faint small" style="margin-bottom:4px">What you approved</div><div class="msg in"><div class="msg-body small">${esc(h.body)}</div></div></div></div></div>`).join("") || '<div class="card-body muted">No approved drafts yet.</div>'}</div></div>`);
-  $$("[data-diff]").forEach((b) => b.onclick = () => $(`#diff-${b.dataset.diff}`).classList.toggle("hide"));
-  $$("[data-st]").forEach((b) => b.onclick = () => withBusy(b, async () => { await api("PUT", `/api/preferences/${b.dataset.st}`, { status: b.dataset.v }); toast(b.dataset.v === "active" ? "Preference enabled" : "Preference disabled"); pageLearning(main); }));
+        <div class="diff hide" id="diff-${i}"><div class="diff-key small"><span><del>removed</del></span><span><ins>added</ins></span></div><div class="diff-body">${h.edited ? wordDiff(h.original_body, h.body) : ""}</div></div></div>`).join("") || '<div class="card-body muted">No approved drafts yet.</div>'}</div></div>`);
+  $$("[data-diff]").forEach((b) => b.onclick = () => { const open = $(`#diff-${b.dataset.diff}`).classList.toggle("hide") === false; b.setAttribute("aria-expanded", open); b.textContent = open ? "Hide changes" : "Show changes"; });
+  learnPreview($("#lp"), prefs);
+  $$("[data-st]").forEach((b) => b.onclick = () => withBusy(b, async () => { await api("PUT", `/api/preferences/${b.dataset.st}`, { status: b.dataset.v }); toast(b.dataset.v === "active" ? "Preference switched on" : "Preference switched off"); pageLearning(main); }));
   $$("[data-del]").forEach((b) => b.onclick = () => modal({ title: "Remove this preference?", desc: "The agent stops applying it and won't re-learn it from past edits. Reset memory to start fresh.", danger: true, confirm: "Remove",
     onConfirm: async () => { await api("DELETE", `/api/preferences/${b.dataset.del}`); toast("Preference removed"); pageLearning(main); } }));
   $$("[data-edit]").forEach((b) => b.onclick = () => {
@@ -1520,10 +1760,12 @@ async function pageIntegrations(main) {
   const tone = { connected: ["green", "Connected"], simulated: ["blue", "Simulated"], local_only: ["", "Local only"], not_configured: ["", "Not configured"], disabled: ["amber", "Disabled"] };
   main.innerHTML = page(head("Integrations", "Which services the agent is using right now. Anything not connected runs in a clearly labelled demo or local mode — never presented as a real external action."),
     `<div class="notice info" style="margin-bottom:16px">${icon("shield")}<div>Credentials are read from environment variables (or a <span class="mono">.env</span> file) on the server. They are never sent to the browser. Restart the server after changing them.</div></div>
-    <div class="card"><div class="list">${d.items.map((it) => `<div class="list-item" style="padding:16px 18px"><div class="grow"><div class="row"><b>${esc(it.name)}</b><span class="pill ${tone[it.status]?.[0] || ""}">${tone[it.status]?.[1] || it.status}</span></div>
-      <div class="sub" style="margin-top:2px">${esc(it.purpose)}</div><div class="small" style="margin-top:6px"><span class="faint">Mode:</span> ${esc(it.mode)}</div>
-      <div class="small muted" style="margin-top:4px">${esc(it.note)}</div>${it.failure ? `<div class="notice error" style="margin-top:8px">${icon("alert")}<div>Last failure ${relTime(it.failure.at)}: ${esc(it.failure.detail)}</div></div>` : ""}
-      ${it.env.length ? `<div class="row wrap" style="margin-top:8px;gap:6px">${it.env.map((e) => `<span class="chip mono">${esc(e)}</span>`).join("")}</div>` : ""}</div></div>`).join("")}</div></div>
+    <div class="int-grid">${(() => { const live = d.items.filter((it) => it.status === "connected").length, sim = d.items.filter((it) => it.status === "simulated").length;
+      return `<div class="int-sum int-card"><div class="int-ring" style="--p:${(100 * live) / d.items.length}"><b>${live}</b><span>of ${d.items.length}</span></div>
+        <div><div class="int-sum-t">${live} of ${d.items.length} services connected live</div><div class="small muted">${sim ? `${sim} run in a labelled simulated mode, ` : ""}${d.items.length - live - sim} not connected. Nothing simulated is ever shown as a real external action.</div></div></div>`; })()}${d.items.map((it) => `<article class="int-card s-${it.status}"><header><b>${esc(it.name)}</b><span class="pill ${tone[it.status]?.[0] || ""}">${tone[it.status]?.[1] || it.status}</span></header>
+      <p class="int-purpose">${esc(it.purpose)}</p><div class="int-mode small"><span class="faint">Now:</span> ${esc(it.mode)}</div>
+      <p class="small muted int-note">${esc(it.note)}</p>${it.failure ? `<div class="notice error">${icon("alert")}<div>Last failure ${relTime(it.failure.at)}: ${esc(it.failure.detail)}</div></div>` : ""}
+      ${it.env.length ? `<footer>${it.env.map((e) => `<span class="chip mono">${esc(e)}</span>`).join("")}</footer>` : ""}</article>`).join("")}</div>
     <div class="card" style="margin-top:16px"><div class="card-head"><h3>Recent errors</h3></div><div class="timeline">${d.recent_errors.map((e) => eventRow({ ...e, kind: "error" }, { showCompany: false })).join("") || '<div class="card-body muted small">No errors recorded.</div>'}</div></div>`);
   state.live = null;
 }
@@ -1533,14 +1775,50 @@ async function pageSettings(main) {
   const s = await api("GET", "/api/settings");
   const rubric = JSON.parse(JSON.stringify(s.rubric));
   const cats = s.signal_categories;
+  // Live impact: a bar of how the weight is shared, and what this draft rubric would decide for the companies
+  // already researched (rules engine, nothing saved). Redrawn as you type; the server call waits for a pause.
+  let impactTimer = null, impactSeq = 0;
+  const impact = () => {
+    const box = $("#rb-impact"); if (!box) return;
+    const crit = rubric.criteria.filter((c) => +c.weight > 0), total = crit.reduce((a, c) => a + +c.weight, 0) || 1;
+    // One row per criterion, in the table's order: name, a bar on a shared baseline, and its share in plain text.
+    // The heaviest criterion is green, the lightest blue, the rest neutral grey (dataviz: emphasise, grey the rest);
+    // a "Highest" / "Lowest" tag says it in words too, so colour is never the only cue. Ties share the tag; if every
+    // weight is equal nothing is highlighted. Bars glide to their new length when a weight changes (settleMotion).
+    const share = (c) => Math.round((100 * c.weight) / total), shares = crit.map(share), top = Math.max(1, ...shares);
+    const hi = Math.max(...shares), lo = Math.min(...shares), spread = hi !== lo;
+    const bar = `<div class="wbars" role="list" aria-label="How the score is shared between criteria">${crit.map((c) => { const s = share(c), k = spread && s === hi ? "hi" : spread && s === lo ? "lo" : "";
+        return `<div class="wrow ${k}" role="listitem" title="${esc(c.label)}: ${s}% of the score${c.required ? " · required" : ""}${k === "hi" ? " · highest weight" : k === "lo" ? " · lowest weight" : ""}">
+        <span class="wname">${esc(c.label)}${c.required ? '<em>required</em>' : ""}</span>
+        <span class="wtrack" aria-hidden="true" data-k="w-${esc(c.id)}" style="--v:${((100 * s) / top).toFixed(1)}"><i class="w-fill"></i></span>
+        <span class="wpct">${k ? `<span class="wtag">${k === "hi" ? "Highest" : "Lowest"}</span>` : ""}<b>${s}%</b></span></div>`; }).join("")}</div>`;
+    const prev = $(".rb-verdict", box)?.outerHTML || `<div class="rb-verdict"><span class="faint small">Working out what this rubric would decide…</span></div>`;
+    box.innerHTML = bar + prev;
+    clearTimeout(impactTimer);
+    impactTimer = setTimeout(async () => {
+      const seq = ++impactSeq;
+      const draft = { ...rubric, threshold: +$("#thr").value, review_unknown_share: +$("#unk").value };
+      let out = "";
+      try {
+        const p = await api("POST", "/api/settings/rubric/preview", { rubric: draft });
+        const diff = p.qualified - p.current_qualified;
+        out = `<div class="rb-verdict"><div class="rb-big"><b>${p.qualified}</b> of ${p.researched} researched companies would qualify
+            <span class="rb-delta ${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${diff === 0 ? "same as now" : `${diff > 0 ? "+" : ""}${diff} vs now (${p.current_qualified})`}</span></div>
+          <div class="small muted">${p.needs_review} would go to review · ${p.disqualified} not a fit${p.changes ? ` · ${plural(p.changes, "company")} would change decision` : ""}. Estimated with the rules engine; nothing is saved until you press Save.</div>
+          ${p.examples.length ? `<div class="rb-ex">${p.examples.map((x) => `<a href="#/company/${x.id}">${esc(x.name)} <span class="faint">${esc({ qualified: "Qualified", disqualified: "Not a fit", needs_review: "Review" }[x.from])} → </span><b>${esc({ qualified: "Qualified", disqualified: "Not a fit", needs_review: "Review" }[x.to])}</b></a>`).join("")}</div>` : ""}</div>`;
+      } catch (err) { out = `<div class="rb-verdict"><span class="error-text small">${esc(err.message)}</span></div>`; }
+      if (seq === impactSeq && $(".rb-verdict", box)) $(".rb-verdict", box).outerHTML = out;
+    }, 300);
+  };
   main.innerHTML = page(head("Settings", "Tune the ICP rubric, your sender name and the scheduling rules the agent must follow."),
     `<div class="card"><div class="card-head"><h3>ICP rubric</h3><div class="actions"><button class="btn sm" id="rb-reset">Reset to default</button></div></div><div class="card-body">
       <div class="form-row" style="max-width:520px"><div class="field"><label for="thr">Qualify at score ≥</label><input id="thr" class="input" type="number" min="0" max="100" value="${rubric.threshold}"></div>
         <div class="field"><label for="unk">Send to review when unknown weight ≥</label><input id="unk" class="input" type="number" min="0" max="1" step="0.05" value="${rubric.review_unknown_share ?? 0.4}"></div></div>
+      <div id="rb-impact" class="rb-impact" aria-live="polite"></div>
       <div id="crit" style="margin-top:16px"></div><button class="btn sm" id="add-crit" style="margin-top:10px">${icon("plus", "sm")}Add criterion</button>
       <div class="hint" style="margin-top:12px">Each criterion is scored from the evidence categories you tick. "Required" criteria that are clearly not met disqualify a company regardless of score. Re-qualify a company to apply changes.</div>
       <div class="row" style="margin-top:16px"><button class="btn primary" id="rb-save">Save rubric</button><span class="error-text" id="rb-err"></span></div></div></div>
-    <div class="grid-3" style="margin-top:16px">
+    <div class="grid-3 fit" style="margin-top:16px">
       <div class="card"><div class="card-head"><h3>Sender</h3></div><div class="card-body"><div class="field"><label for="sn">Name used in sign-offs</label><input id="sn" class="input" value="${esc(s.sender_name)}"></div><button class="btn" style="margin-top:12px" data-save="sender">Save</button></div></div>
       <div class="card"><div class="card-head"><h3>Scheduling</h3></div><div class="card-body" style="display:grid;gap:10px">
         <div class="field"><label for="buf">Minimum gap between meetings (min)</label><input id="buf" class="input" type="number" min="0" max="120" value="${s.scheduling.buffer_minutes}"></div>
@@ -1559,10 +1837,12 @@ async function pageSettings(main) {
         <td><div class="row wrap" style="gap:4px">${(c.signals || []).filter((k) => cats[k]).map((k) => `<button class="chip btnlike on" data-i="${i}" data-sig="${k}" title="Remove">${esc(cats[k])} <span aria-hidden="true">×</span></button>`).join("")}
           ${c.stages ? '<span class="faint small">Uses the funding stage found by research</span>' : `<button class="chip btnlike add" data-i="${i}" data-add-sig>${icon("plus", "sm")}Add signal</button>`}</div></td>
         <td><button class="btn sm ghost icon" data-rm="${i}" aria-label="Remove criterion">${icon("trash", "sm")}</button></td></tr>`).join("")}</tbody></table></div>`;
-    $$("#crit input[data-k]").forEach((inp) => inp.onchange = () => {
+    $$("#crit input[data-k]").forEach((inp) => inp.oninput = inp.onchange = () => {
       const c = rubric.criteria[+inp.dataset.i], k = inp.dataset.k;
       c[k] = k === "weight" ? +inp.value : k === "required" ? inp.checked : k === "stages" ? inp.value.split(",").map((x) => x.trim()).filter(Boolean) : inp.value;
+      impact();
     });
+    impact();
     $$("#crit [data-sig]").forEach((b) => b.onclick = () => { const c = rubric.criteria[+b.dataset.i]; c.signals = c.signals || []; const k = b.dataset.sig; c.signals = c.signals.includes(k) ? c.signals.filter((x) => x !== k) : [...c.signals, k]; renderCrit(); });
     $$("#crit [data-add-sig]").forEach((b) => b.onclick = () => {
       const c = rubric.criteria[+b.dataset.i]; c.signals = c.signals || [];
@@ -1571,6 +1851,7 @@ async function pageSettings(main) {
     });
     $$("#crit [data-rm]").forEach((b) => b.onclick = () => { rubric.criteria.splice(+b.dataset.rm, 1); renderCrit(); });
   };
+  $("#thr").oninput = $("#unk").oninput = () => impact();
   renderCrit();
   $("#add-crit").onclick = () => { rubric.criteria.push({ id: `custom_${Date.now() % 100000}`, label: "New criterion", weight: 10, required: false, signals: [] }); renderCrit(); };
   $("#rb-save").onclick = (e) => withBusy(e.currentTarget, async () => {
