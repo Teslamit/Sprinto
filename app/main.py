@@ -197,11 +197,11 @@ def overview():
         "SELECT source, COUNT(*) n FROM companies GROUP BY source ORDER BY n DESC")]
     pick = lambda sql: [dict(r) for r in db.q(sql)]  # noqa: E731
     groups = {
-        "waiting": pick("SELECT DISTINCT c.id, c.name FROM companies c JOIN drafts d ON d.company_id = c.id "
-                        "WHERE d.status = 'draft' ORDER BY c.updated_at DESC"),
+        "waiting": pick("SELECT c.id, c.name FROM companies c JOIN drafts d ON d.company_id = c.id "
+                        "WHERE d.status = 'draft' GROUP BY c.id, c.name, c.updated_at ORDER BY c.updated_at DESC"),
         "qualified": pick("SELECT id, name FROM companies WHERE icp_decision = 'qualified' ORDER BY icp_score DESC"),
-        "meetings": pick("SELECT DISTINCT c.id, c.name FROM companies c JOIN meetings m ON m.company_id = c.id "
-                         "WHERE m.status = 'confirmed' ORDER BY m.start_utc"),
+        "meetings": pick("SELECT c.id, c.name FROM companies c JOIN meetings m ON m.company_id = c.id "
+                         "WHERE m.status = 'confirmed' GROUP BY c.id, c.name ORDER BY MIN(m.start_utc)"),
     }
     return {"metrics": metrics, "funnel": funnel, "attention": attention, "pending_drafts": pending, "activity": activity,
             "sources": sources, "groups": groups,
@@ -383,7 +383,7 @@ def retry_task(task_id: int):
 # ---------------------------------------------------------------- companies
 
 SORTS = {"recent": "COALESCE(last_activity_at, updated_at) DESC", "score": "icp_score IS NULL, icp_score DESC",
-         "name": "name COLLATE NOCASE", "status": "status"}
+         "name": "LOWER(name)", "status": "status"}
 
 
 @app.get("/api/companies")
@@ -873,16 +873,20 @@ def reset_rubric():
 def integrations():
     s = config.settings
     llm = get_llm()
-    failures = {r["target"]: r for r in db.q("SELECT target, detail, MAX(created_at) AS at FROM crm_syncs WHERE status = 'failed' GROUP BY target")}
+    failures = {r["target"]: r for r in db.q(
+        "SELECT s.target, s.detail, s.created_at AS at FROM crm_syncs s WHERE s.status = 'failed' AND s.id = "
+        "(SELECT MAX(x.id) FROM crm_syncs x WHERE x.status = 'failed' AND x.target = s.target)")}
     last_errors = db.q("SELECT agent, summary, ts FROM events WHERE kind = 'error' ORDER BY id DESC LIMIT 5")
     shared = s.shared_db
     return {"items": [
         {"key": "db", "name": "Database", "purpose": "Where every company, draft, reply and meeting is stored",
          "status": "connected" if shared else ("local_only" if not s.serverless else "disabled"),
-         "mode": "Turso, shared by every server instance" if shared else ("Local SQLite file" if not s.serverless
+         "mode": {"postgres": "Postgres (Neon), shared by every server instance",
+                  "turso": "Turso, shared by every server instance"}.get(db.backend()) if shared else (
+                 "Local SQLite file" if not s.serverless
                  else "Temporary file per server instance: data can differ between visits and resets"),
-         "env": ["TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN"],
-         "note": "On Vercel, connect a Turso database so all visitors see the same data and it is kept."},
+         "env": ["DATABASE_URL"],
+         "note": "On Vercel, connect a Neon Postgres database (Storage tab) so all visitors see the same data and it is kept."},
         {"key": "llm", "name": "Claude (Anthropic)", "purpose": "Research interpretation, qualification, drafting, reply triage",
          "status": "connected" if llm.available else "not_configured", "mode": llm.name if llm.available else "Rules engine",
          "env": ["ANTHROPIC_API_KEY", "SPRINTO_LLM_MODEL"],

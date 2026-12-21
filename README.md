@@ -46,11 +46,12 @@ How it behaves on Vercel (detected from the `VERCEL` variable Vercel sets):
 - **Agents keep working while the page is open.** Vercel pauses an instance between requests, so while agents
   have work the page holds one request open (`/api/worker/keepalive`). Close the tab mid-run and the work
   resumes the next time the page is open.
-- **Connect a Turso database for lasting, shared data.** Without one, each server instance keeps its own
-  temporary file in `/tmp`, so visitors can see different data and it resets when Vercel recycles an instance.
-  Add Turso from Vercel's Marketplace (Storage → Turso), or set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`
-  yourself, then redeploy. The app creates its tables on first start; Integrations shows which database is in use.
-  Locally nothing changes: with no Turso variables the app uses `data/sprinto.db`.
+- **Connect a database for lasting, shared data.** Without one, each server instance keeps its own temporary
+  file in `/tmp`, so visitors can see different data and it resets when Vercel recycles an instance. In Vercel,
+  open the project → Storage → your Neon (Postgres) database → Connect Project, then redeploy. That sets
+  `DATABASE_URL`, which the app picks up; it creates its tables on first start. Turso also works
+  (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`). Integrations shows which database is in use. Locally nothing
+  changes: with neither set, the app uses `data/sprinto.db`.
 
 Measure accuracy on the held-out cases, and per-agent latency (no network needed):
 

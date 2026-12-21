@@ -52,9 +52,14 @@ class Settings:
     turso_url: str | None = field(default_factory=lambda: os.environ.get("TURSO_DATABASE_URL") or os.environ.get("LIBSQL_URL") or None)
     turso_token: str | None = field(default_factory=lambda: os.environ.get("TURSO_AUTH_TOKEN") or os.environ.get("LIBSQL_AUTH_TOKEN") or None)
 
+    # Postgres (e.g. Neon via Vercel's Storage tab, which sets DATABASE_URL / POSTGRES_URL). Only postgres:// URLs count.
+    pg_url: str | None = field(default_factory=lambda: next(
+        (v for v in (os.environ.get(k, "").strip() for k in ("DATABASE_URL", "POSTGRES_URL", "NEON_DATABASE_URL"))
+         if v.startswith(("postgres://", "postgresql://"))), None))
+
     @property
     def shared_db(self) -> bool:
-        return bool(self.turso_url and self.turso_token)
+        return bool(self.pg_url) or bool(self.turso_url and self.turso_token)
     # LLM
     anthropic_api_key: str | None = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY") or None)
     llm_model: str = field(default_factory=lambda: os.environ.get("SPRINTO_LLM_MODEL", "claude-opus-5-5"))

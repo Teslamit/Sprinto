@@ -13,8 +13,19 @@ os.environ["SPRINTO_DISABLE_WEB"] = "1"
 os.environ.pop("HUNTER_API_KEY", None)
 os.environ.pop("HUBSPOT_ACCESS_TOKEN", None)
 os.environ.pop("OUTREACH_LIVE_SEND", None)
-for _k in ("TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN", "LIBSQL_URL", "LIBSQL_AUTH_TOKEN"):  # tests never touch a shared database
+for _k in ("TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN", "LIBSQL_URL", "LIBSQL_AUTH_TOKEN",
+           "DATABASE_URL", "POSTGRES_URL", "NEON_DATABASE_URL"):  # tests never touch a real shared database
     os.environ.pop(_k, None)
+# SPRINTO_TEST_PG_URL points the whole suite at a throwaway local Postgres, wiped before every test.
+_TEST_PG = os.environ.get("SPRINTO_TEST_PG_URL")
+if _TEST_PG:
+    os.environ["DATABASE_URL"] = _TEST_PG
+
+
+def _wipe_test_pg():
+    import psycopg
+    with psycopg.connect(_TEST_PG, autocommit=True) as c:
+        c.execute("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public")
 
 
 @pytest.fixture()
@@ -23,6 +34,11 @@ def client(tmp_path, monkeypatch):
     from app import config, db, llm
     from app.integrations import calendar, crm
     config.reload_settings()
+    if _TEST_PG:
+        db.close_thread_connection()
+        _wipe_test_pg()
+        # The suite models one server instance; shared-mode restart recovery has its own tests in test_shared_db.py.
+        monkeypatch.setattr(type(config.settings), "shared_db", property(lambda self: False))
     db.init(str(tmp_path / "test.db"))
     llm.set_llm(None)
     calendar.set_calendar(None)
