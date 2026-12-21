@@ -1,0 +1,402 @@
+"""Agent orchestration: a persistent task queue with a deterministic state machine.
+
+* Every unit of agent work is a row in `tasks`; workers claim rows atomically.
+* Agents return structured results that name the next agent(s) to enqueue.
+* Failures retry with backoff, then park the company in `failed` with the
+  failing stage recorded so it can be retried from the UI.
+* Tasks left `running` by a crash/restart are re-queued on startup (resume).
+* Cancellation is cooperative: queued tasks are cancelled immediately and
+  running ones stop at their next checkpoint.
+* Company status changes go through `transition()`, which enforces the rules
+  that matter (nothing reaches `sent` without `approved`; `opted_out` is final).
+"""
+from __future__ import annotations
+
+import threading
+import time
+import traceback
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable
+
+from app import db
+
+# ---------------------------------------------------------------- state machine
+
+PRE_OUTREACH = {"new", "researching", "qualifying", "qualified", "needs_review", "disqualified", "finding_contact",
+                "contact_missing", "drafting", "awaiting_approval", "rejected", "approved", "failed", "cancelled"}
+POST_OUTREACH = {"sent", "replied", "meeting_pending", "meeting_booked", "nurture", "closed_lost", "follow_up_due"}
+TERMINAL = {"opted_out"}
+ALL_STATUSES = PRE_OUTREACH | POST_OUTREACH | TERMINAL
+
+STATUS_LABELS = {
+    "new": "Queued", "researching": "Researching", "qualifying": "Qualifying", "qualified": "Qualified, no email yet",
+    "needs_review": "Needs review",
+    "disqualified": "Not a fit", "finding_contact": "Finding contact", "contact_missing": "No contact found",
+    "drafting": "Drafting", "awaiting_approval": "Awaiting approval", "rejected": "Draft rejected",
+    "approved": "Approved", "failed": "Failed", "cancelled": "Cancelled", "sent": "Contacted",
+    "replied": "Replied", "meeting_pending": "Scheduling", "meeting_booked": "Meeting booked",
+    "nurture": "Nurture", "closed_lost": "Closed lost", "follow_up_due": "Follow-up due", "opted_out": "Opted out",
+}
+
+# Estimated manual minutes each agent saves (shown as an estimate in the UI).
+MINUTES_SAVED = {"research": 7, "qualify": 3, "contacts": 4, "personalize": 5, "reply": 2, "schedule": 3, "crm": 1}
+
+
+class TransitionError(Exception):
+    pass
+
+
+def check_transition(current: str, new: str) -> None:
+    if new not in ALL_STATUSES:
+        raise TransitionError(f"Unknown status '{new}'")
+    if current == new:
+        return
+    if current in TERMINAL:
+        raise TransitionError(f"Company has opted out; status cannot change to '{new}'")
+    if new == "sent" and current != "approved" and current not in POST_OUTREACH:
+        raise TransitionError("Cannot mark as sent: email has not been approved")
+    if new == "approved" and current not in {"awaiting_approval", "approved"}:
+        raise TransitionError(f"Cannot approve from status '{current}'")
+    if current in POST_OUTREACH and new in PRE_OUTREACH and new not in {"awaiting_approval", "failed"}:
+        raise TransitionError(f"Cannot move a contacted company back to '{new}'")
+
+
+def transition(company_id: int, new: str, reason: str, *, agent: str = "orchestrator",
+               run_id: int | None = None, task_id: int | None = None, next_action: str | None = None) -> None:
+    company = db.one("SELECT status FROM companies WHERE id = ?", (company_id,))
+    if not company:
+        raise TransitionError("Company not found")
+    current = company["status"]
+    check_transition(current, new)
+    fields: dict[str, Any] = {"status": new, "updated_at": db.now_iso()}
+    if next_action is not None:
+        fields["next_action"] = next_action
+    if new != "failed":
+        fields["failed_stage"] = None
+        fields["last_error"] = None
+    db.update("companies", company_id, fields)
+    if current != new:
+        db.log_event(agent, "transition", f"{STATUS_LABELS.get(current, current)} → {STATUS_LABELS.get(new, new)}: {reason}",
+                     company_id=company_id, run_id=run_id, task_id=task_id, detail={"from": current, "to": new})
+
+
+# ---------------------------------------------------------------- agents API
+
+class Cancelled(Exception):
+    pass
+
+
+class AgentFailure(Exception):
+    def __init__(self, message: str, retryable: bool = True):
+        super().__init__(message)
+        self.retryable = retryable
+
+
+@dataclass
+class AgentResult:
+    summary: str
+    output: dict = field(default_factory=dict)
+    next: list[tuple[str, dict]] = field(default_factory=list)
+
+
+class AgentContext:
+    def __init__(self, task: dict):
+        self.task = task
+        self.task_id: int = task["id"]
+        self.run_id: int | None = task["run_id"]
+        self.company_id: int | None = task["company_id"]
+        self.agent: str = task["agent"]
+        self.input: dict = db.loads(task["input_json"], {}) or {}
+
+    def log(self, kind: str, summary: str, detail: Any = None) -> None:
+        db.log_event(self.agent, kind, summary, company_id=self.company_id, run_id=self.run_id,
+                     task_id=self.task_id, detail=detail)
+
+    def tool(self, name: str, fn: Callable[[], Any], describe: Callable[[Any], str] | None = None) -> Any:
+        """Run a tool call and record it (and its result) in the activity log."""
+        self.check_cancel()
+        started = time.perf_counter()
+        try:
+            result = fn()
+        except Exception as exc:
+            self.log("tool", f"{name} failed: {exc}", {"tool": name, "ok": False})
+            raise
+        ms = int((time.perf_counter() - started) * 1000)
+        text = describe(result) if describe else "ok"
+        self.log("tool", f"{name} → {text}", {"tool": name, "ok": True, "ms": ms})
+        return result
+
+    def check_cancel(self) -> None:
+        if db.scalar("SELECT cancel_requested FROM tasks WHERE id = ?", (self.task_id,)):
+            raise Cancelled()
+
+    def company(self) -> dict:
+        row = db.one("SELECT * FROM companies WHERE id = ?", (self.company_id,))
+        if not row:
+            raise AgentFailure("Company no longer exists", retryable=False)
+        return row
+
+    def transition(self, status: str, reason: str, next_action: str | None = None) -> None:
+        transition(self.company_id, status, reason, agent=self.agent, run_id=self.run_id,
+                   task_id=self.task_id, next_action=next_action)
+
+
+AgentFn = Callable[[AgentContext], AgentResult]
+AGENTS: dict[str, AgentFn] = {}
+
+AGENT_LABELS = {
+    "discovery": "Discovery", "research": "Company Research", "qualify": "ICP Qualification",
+    "contacts": "Contact Discovery", "personalize": "Personalization", "approval": "Human Approval",
+    "outreach": "Outreach", "reply": "Reply Intelligence", "schedule": "Scheduling", "crm": "CRM",
+    "learning": "Learning & Memory", "orchestrator": "Orchestrator",
+}
+
+# Status a company is put in while an agent works on it, and the stage to retry from.
+WORKING_STATUS = {"research": "researching", "qualify": "qualifying", "contacts": "finding_contact", "personalize": "drafting"}
+
+
+def register(name: str):
+    def deco(fn: AgentFn) -> AgentFn:
+        AGENTS[name] = fn
+        return fn
+    return deco
+
+
+# ---------------------------------------------------------------- queue
+
+ACTIVE = ("queued", "running")
+
+
+def enqueue(agent: str, company_id: int | None = None, run_id: int | None = None, input: dict | None = None,
+            max_attempts: int = 3, dedupe: bool = True) -> int:
+    """Queue agent work. Idempotent: an identical active task is reused."""
+    if dedupe and company_id is not None:
+        existing = db.one(
+            "SELECT id FROM tasks WHERE company_id = ? AND agent = ? AND status IN ('queued','running') "
+            "AND COALESCE(input_json,'') = COALESCE(?, '')",
+            (company_id, agent, db.dumps(input) if input else None))
+        if existing:
+            return existing["id"]
+    return db.insert("tasks", {
+        "run_id": run_id, "company_id": company_id, "agent": agent, "status": "queued", "attempts": 0,
+        "max_attempts": max_attempts, "input_json": db.dumps(input) if input else None, "created_at": db.now_iso(),
+    })
+
+
+def claim_next(ignore_backoff: bool = False) -> dict | None:
+    now = db.now_iso()
+    with db.transaction() as c:
+        if ignore_backoff:
+            row = c.execute("SELECT * FROM tasks WHERE status = 'queued' ORDER BY id LIMIT 1").fetchone()
+        else:
+            row = c.execute(
+                "SELECT * FROM tasks WHERE status = 'queued' AND (next_attempt_at IS NULL OR next_attempt_at <= ?) "
+                "ORDER BY id LIMIT 1", (now,)).fetchone()
+        if not row:
+            return None
+        c.execute("UPDATE tasks SET status = 'running', attempts = attempts + 1, started_at = ?, error = NULL WHERE id = ?",
+                  (now, row["id"]))
+    return db.one("SELECT * FROM tasks WHERE id = ?", (row["id"],))
+
+
+def execute(task: dict) -> None:
+    ctx = AgentContext(task)
+    fn = AGENTS.get(task["agent"])
+    t0 = time.perf_counter()
+
+    def elapsed() -> int:
+        return int((time.perf_counter() - t0) * 1000)
+    try:
+        if fn is None:
+            raise AgentFailure(f"No agent registered for '{task['agent']}'", retryable=False)
+        result = fn(ctx)
+        ctx.check_cancel()
+    except Cancelled:
+        db.update("tasks", task["id"], {"status": "cancelled", "finished_at": db.now_iso(), "summary": "Cancelled",
+                                        "duration_ms": elapsed()})
+        ctx.log("run", "Task cancelled by user")
+        if task["company_id"] and task["agent"] in WORKING_STATUS:
+            try:
+                transition(task["company_id"], "cancelled", "run cancelled", agent=task["agent"], run_id=task["run_id"],
+                           next_action="Resume pipeline")
+            except TransitionError:
+                pass
+        _refresh_run(task["run_id"])
+        return
+    except Exception as exc:  # noqa: BLE001 - every failure must be recorded, never lost
+        db.update("tasks", task["id"], {"duration_ms": elapsed()})
+        _handle_failure(task, ctx, exc)
+        _refresh_run(task["run_id"])
+        return
+
+    db.update("tasks", task["id"], {"status": "succeeded", "finished_at": db.now_iso(), "duration_ms": elapsed(),
+                                    "summary": result.summary[:500], "output_json": db.dumps(result.output)})
+    for agent, payload in result.next:
+        enqueue(agent, company_id=task["company_id"], run_id=task["run_id"], input=payload or None)
+    _refresh_run(task["run_id"])
+
+
+def _handle_failure(task: dict, ctx: AgentContext, exc: Exception) -> None:
+    retryable = getattr(exc, "retryable", True)
+    attempts = task["attempts"]
+    message = str(exc) or exc.__class__.__name__
+    if retryable and attempts < task["max_attempts"]:
+        delay = 2 ** attempts
+        next_at = (datetime.now(timezone.utc) + timedelta(seconds=delay)).replace(microsecond=0).isoformat()
+        db.update("tasks", task["id"], {"status": "queued", "error": message, "next_attempt_at": next_at})
+        ctx.log("retry", f"Attempt {attempts} failed ({message}); retrying in {delay}s",
+                {"attempt": attempts, "error": message})
+        return
+    db.update("tasks", task["id"], {"status": "failed", "error": message, "finished_at": db.now_iso(),
+                                    "summary": f"Failed: {message}"[:500]})
+    ctx.log("error", f"Failed after {attempts} attempt(s): {message}",
+            {"error": message, "trace": traceback.format_exception_only(type(exc), exc)[-1].strip()})
+    if task["company_id"]:
+        company = db.one("SELECT status FROM companies WHERE id = ?", (task["company_id"],))
+        if company and company["status"] in PRE_OUTREACH and task["agent"] in WORKING_STATUS:
+            try:
+                transition(task["company_id"], "failed", f"{AGENT_LABELS.get(task['agent'], task['agent'])} failed",
+                           agent=task["agent"], run_id=task["run_id"], next_action="Retry")
+                db.update("companies", task["company_id"], {"failed_stage": task["agent"], "last_error": message})
+            except TransitionError:
+                pass
+        else:
+            db.update("companies", task["company_id"], {"last_error": message})
+
+
+def _refresh_run(run_id: int | None) -> None:
+    if not run_id:
+        return
+    run = db.one("SELECT status FROM runs WHERE id = ?", (run_id,))
+    if not run or run["status"] not in ("running",):
+        return
+    active = db.scalar("SELECT COUNT(*) FROM tasks WHERE run_id = ? AND status IN ('queued','running')", (run_id,))
+    if active:
+        return
+    failed = db.scalar("SELECT COUNT(*) FROM tasks WHERE run_id = ? AND status = 'failed'", (run_id,))
+    db.update("runs", run_id, {"status": "completed_with_errors" if failed else "completed", "finished_at": db.now_iso()})
+    db.log_event("orchestrator", "run", f"Run #{run_id} finished" + (f" with {failed} failed task(s)" if failed else ""),
+                 run_id=run_id)
+
+
+def create_run(kind: str, source: str, summary: dict | None = None) -> int:
+    run_id = db.insert("runs", {"kind": kind, "source": source, "status": "running",
+                                "summary_json": db.dumps(summary or {}), "created_at": db.now_iso()})
+    return run_id
+
+
+def cancel_run(run_id: int) -> dict:
+    run = db.one("SELECT * FROM runs WHERE id = ?", (run_id,))
+    if not run:
+        raise LookupError("Run not found")
+    if run["status"] != "running":
+        return {"cancelled_tasks": 0, "status": run["status"]}
+    queued = db.q("SELECT id, company_id, agent FROM tasks WHERE run_id = ? AND status = 'queued'", (run_id,))
+    for t in queued:
+        db.update("tasks", t["id"], {"status": "cancelled", "finished_at": db.now_iso(), "summary": "Cancelled before start"})
+        if t["company_id"] and t["agent"] in WORKING_STATUS:
+            try:
+                transition(t["company_id"], "cancelled", "run cancelled", run_id=run_id, next_action="Resume pipeline")
+            except TransitionError:
+                pass
+    db.execute("UPDATE tasks SET cancel_requested = 1 WHERE run_id = ? AND status = 'running'", (run_id,))
+    db.update("runs", run_id, {"status": "cancelled", "finished_at": db.now_iso()})
+    db.log_event("orchestrator", "run", f"Run #{run_id} cancelled ({len(queued)} queued task(s) stopped)", run_id=run_id)
+    return {"cancelled_tasks": len(queued), "status": "cancelled"}
+
+
+def retry_task(task_id: int) -> int:
+    task = db.one("SELECT * FROM tasks WHERE id = ?", (task_id,))
+    if not task:
+        raise LookupError("Task not found")
+    if task["status"] not in ("failed", "cancelled"):
+        raise TransitionError("Only failed or cancelled tasks can be retried")
+    if task["company_id"]:
+        resume_company(task["company_id"], stage=task["agent"], input=db.loads(task["input_json"], None))
+        return task["company_id"]
+    new_id = enqueue(task["agent"], None, task["run_id"], db.loads(task["input_json"], None))
+    return new_id
+
+
+def resume_company(company_id: int, stage: str | None = None, input: dict | None = None) -> int:
+    """Re-queue the pipeline for a company from a stage (default: where it stopped)."""
+    company = db.one("SELECT * FROM companies WHERE id = ?", (company_id,))
+    if not company:
+        raise LookupError("Company not found")
+    if company["opted_out"]:
+        raise TransitionError("Company has opted out")
+    if stage is None:
+        stage = company["failed_stage"] or _stage_for_status(company["status"])
+    if stage in WORKING_STATUS and company["status"] in POST_OUTREACH:
+        raise TransitionError("Outreach already sent; research stages cannot be re-run")
+    run_id = create_run("pipeline", "resume", {"company_id": company_id, "stage": stage})
+    db.log_event("orchestrator", "run", f"Pipeline resumed at {AGENT_LABELS.get(stage, stage)}",
+                 company_id=company_id, run_id=run_id)
+    return enqueue(stage, company_id=company_id, run_id=run_id, input=input)
+
+
+def _stage_for_status(status: str) -> str:
+    return {"new": "research", "researching": "research", "qualifying": "qualify", "needs_review": "research",
+            "finding_contact": "contacts", "contact_missing": "contacts", "qualified": "contacts", "drafting": "personalize",
+            "rejected": "personalize", "cancelled": "research", "failed": "research", "disqualified": "research"
+            }.get(status, "research")
+
+
+def recover_interrupted() -> int:
+    """Re-queue tasks that were running when the process stopped."""
+    rows = db.q("SELECT id, company_id, run_id, agent FROM tasks WHERE status = 'running'")
+    for r in rows:
+        db.update("tasks", r["id"], {"status": "queued", "next_attempt_at": None})
+        db.log_event(r["agent"], "retry", "Task re-queued after restart (resumed)", company_id=r["company_id"],
+                     run_id=r["run_id"], task_id=r["id"])
+    return len(rows)
+
+
+def run_until_idle(max_tasks: int = 1000, ignore_backoff: bool = True) -> int:
+    """Process the queue synchronously (used by tests and the CLI)."""
+    done = 0
+    while done < max_tasks:
+        task = claim_next(ignore_backoff=ignore_backoff)
+        if not task:
+            break
+        execute(task)
+        done += 1
+    return done
+
+
+# ---------------------------------------------------------------- background worker
+
+class Worker:
+    def __init__(self, threads: int = 2):
+        self.threads = max(1, threads)
+        self._stop = threading.Event()
+        self._pool: list[threading.Thread] = []
+        self._last_sweep = 0.0
+
+    def start(self) -> None:
+        recover_interrupted()
+        for i in range(self.threads):
+            t = threading.Thread(target=self._loop, name=f"agent-worker-{i}", daemon=True)
+            t.start()
+            self._pool.append(t)
+
+    def stop(self) -> None:
+        self._stop.set()
+        for t in self._pool:
+            t.join(timeout=5)
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                task = claim_next()
+                if task:
+                    execute(task)
+                    continue
+                if threading.current_thread().name.endswith("-0") and time.time() - self._last_sweep > 30:
+                    self._last_sweep = time.time()
+                    from app.agents import followups
+                    followups.sweep()
+            except Exception:  # keep the worker alive; errors are recorded per task
+                traceback.print_exc()
+            self._stop.wait(0.4)

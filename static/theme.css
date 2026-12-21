@@ -1,0 +1,152 @@
+/* Sprinto Growth — one identity, two lights.
+   The dark theme is the command center at night; the light theme is the same room by day: an audit blueprint
+   on cool paper. Both speak one colour language, so switching never changes what anything means:
+     cobalt-cyan = what you can act on, and the agent's live flow
+     amber       = measured data (scores, funnel volumes)
+     mint/green  = wins only (qualified, sent, booked)
+     red         = blocked, failed, opt-out
+   The old light theme was white + forest green with flat cards: a different product. This replaces it. */
+
+/* ---------------------------------------------------------------- daylight tokens */
+:root:not([data-theme="dark"]) {
+  color-scheme: light;
+  --bg: #e9eef6;
+  --surface: #ffffff;
+  --surface-2: #f4f7fb;
+  --hover: #e4ebf5;
+  --border: #d3dcea;
+  --border-strong: #b6c3d7;
+  --text: #0c182b;
+  --text-2: #42506a;
+  --text-3: #707e96;
+  --accent: #0a6fb5;
+  --accent-hover: #085d99;
+  --accent-soft: rgba(10, 111, 181, .10);
+  --accent-text: #075a93;
+  --on-accent: #ffffff;
+  --green: #0c8559;  --green-soft: rgba(12, 133, 89, .11);
+  --amber: #b25b00;  --amber-soft: rgba(224, 112, 10, .12);
+  --red: #c4273a;    --red-soft: rgba(196, 39, 58, .10);
+  --blue: #3653d1;   --blue-soft: rgba(54, 83, 209, .10);
+  --grey-soft: #e2e8f2;
+  --data: #e2680a; --data-2: #f6a046; --data-3: #ad4c04;
+  --glow: 0 0 0 1px rgba(10, 111, 181, .06), 0 14px 34px -18px rgba(10, 111, 181, .45);
+  --shadow-sm: 0 1px 2px rgba(12, 24, 43, .06);
+  --shadow: 0 1px 2px rgba(12, 24, 43, .05), 0 10px 26px -14px rgba(12, 24, 43, .22);
+  --shadow-lg: 0 28px 60px -20px rgba(12, 24, 43, .35), 0 0 0 1px var(--border-strong);
+}
+
+/* ---------------------------------------------------------------- daylight shell: paper, light wash, blueprint floor */
+:root:not([data-theme="dark"]) body {
+  background:
+    radial-gradient(900px 520px at 80% -12%, rgba(10, 111, 181, .10), transparent 60%),
+    radial-gradient(700px 420px at 8% 112%, rgba(226, 104, 10, .07), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+}
+:root:not([data-theme="dark"]) body::before { /* the same perspective floor as the dark theme, drawn in blueprint ink */
+  content: ""; position: fixed; left: -20%; right: -20%; bottom: -8vh; height: 46vh; pointer-events: none; z-index: 0;
+  background-image: linear-gradient(rgba(10, 111, 181, .10) 1px, transparent 1px), linear-gradient(90deg, rgba(10, 111, 181, .10) 1px, transparent 1px);
+  background-size: 64px 64px; transform: perspective(600px) rotateX(62deg); transform-origin: 50% 100%;
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, .8), transparent 85%); -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, .8), transparent 85%);
+}
+:root:not([data-theme="dark"]) .app { position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce), (max-width: 560px) { :root:not([data-theme="dark"]) body::before { display: none; } }
+
+:root:not([data-theme="dark"]) .topbar { background: rgba(250, 252, 255, .78); backdrop-filter: blur(14px); }
+:root:not([data-theme="dark"]) .brand-mark { background: var(--accent); color: #fff; box-shadow: 0 6px 16px -6px rgba(10, 111, 181, .7); }
+:root:not([data-theme="dark"]) .topnav a.active { box-shadow: 0 8px 18px -10px rgba(10, 111, 181, .9); }
+:root:not([data-theme="dark"]) .next-step { box-shadow: 0 10px 22px -12px rgba(10, 111, 181, .9); }
+
+/* ---------------------------------------------------------------- panels: white sheets on paper, ink shadow */
+:root:not([data-theme="dark"]) .card {
+  background: linear-gradient(180deg, #ffffff, #f8fafd);
+  border-color: var(--border); box-shadow: var(--shadow);
+}
+:root:not([data-theme="dark"]) .card-head { border-bottom-color: var(--border); }
+:root:not([data-theme="dark"]) .detail { background: var(--surface-2); }
+:root:not([data-theme="dark"]) .deal-card, :root:not([data-theme="dark"]) .journey, :root:not([data-theme="dark"]) .hero { box-shadow: var(--shadow), var(--glow); }
+:root:not([data-theme="dark"]) .tile, :root:not([data-theme="dark"]) .actionbar { background: #fff; }
+
+/* type: identical scale and faces in both themes */
+h1, .metric .v, .card-head h3 { font-family: var(--font-display); letter-spacing: 0; }
+:root:not([data-theme="dark"]) .metric .v { color: var(--text); font-weight: 500; }
+
+/* ---------------------------------------------------------------- controls */
+:root:not([data-theme="dark"]) .btn { background: #fff; border-color: var(--border-strong); }
+:root:not([data-theme="dark"]) .btn:hover { background: var(--surface-2); border-color: rgba(10, 111, 181, .45); }
+:root:not([data-theme="dark"]) .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .25) inset, 0 8px 18px -10px rgba(10, 111, 181, .95); }
+:root:not([data-theme="dark"]) .btn.primary:hover { background: var(--accent-hover); }
+:root:not([data-theme="dark"]) .btn.ghost { background: transparent; border-color: transparent; }
+:root:not([data-theme="dark"]) .btn.danger:hover { border-color: rgba(196, 39, 58, .45); }
+:root:not([data-theme="dark"]) .input, :root:not([data-theme="dark"]) .textarea { background: #fff; border-color: var(--border-strong); }
+:root:not([data-theme="dark"]) .input:focus, :root:not([data-theme="dark"]) .textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+:root:not([data-theme="dark"]) .select {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%230a6fb5' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 13px center / 12px 12px padding-box,
+    linear-gradient(180deg, #ffffff, #f2f6fb) padding-box,
+    linear-gradient(180deg, rgba(10, 111, 181, .45), rgba(10, 111, 181, .12)) border-box;
+  border: 1px solid transparent; border-radius: 999px; padding: 0 34px 0 14px; color: var(--text); font-weight: 500;
+  box-shadow: 0 6px 16px -12px rgba(10, 111, 181, .7);
+}
+:root:not([data-theme="dark"]) .select:hover { box-shadow: 0 0 0 1px rgba(10, 111, 181, .2), 0 8px 20px -10px rgba(10, 111, 181, .8); }
+:root:not([data-theme="dark"]) .select:focus { box-shadow: 0 0 0 3px var(--accent-soft); }
+:root:not([data-theme="dark"]) .search .input { border-radius: 999px; padding-left: 34px; }
+:root:not([data-theme="dark"]) .search .svg { color: var(--accent); }
+:root:not([data-theme="dark"]) .seg { background: var(--grey-soft); }
+:root:not([data-theme="dark"]) .seg button.active { background: #fff; color: var(--accent-text); box-shadow: var(--shadow-sm); }
+:root:not([data-theme="dark"]) .work-tabs { background: var(--bg); }
+:root:not([data-theme="dark"]) .work-tabs button:not(.active), :root:not([data-theme="dark"]) .work-tabs a:not(.active) { background: #fff; }
+
+/* ---------------------------------------------------------------- tables, lists */
+:root:not([data-theme="dark"]) .table th { background: #f1f5fa; color: var(--text-3); }
+:root:not([data-theme="dark"]) .table tbody tr.click:hover, :root:not([data-theme="dark"]) .list-item.click:hover { background: rgba(10, 111, 181, .05); }
+:root:not([data-theme="dark"]) .list-item.selected, :root:not([data-theme="dark"]) .witem.selected { background: rgba(10, 111, 181, .08); border-color: rgba(10, 111, 181, .35); }
+
+/* ---------------------------------------------------------------- status: the same outlined tint as the dark theme */
+:root:not([data-theme="dark"]) .pill { background: rgba(12, 24, 43, .05); }
+:root:not([data-theme="dark"]) .pill.green, :root:not([data-theme="dark"]) .pill.amber, :root:not([data-theme="dark"]) .pill.red,
+:root:not([data-theme="dark"]) .pill.blue, :root:not([data-theme="dark"]) .pill.accent { box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 40%, transparent); }
+:root:not([data-theme="dark"]) .pill.green { background: var(--green-soft); }
+:root:not([data-theme="dark"]) .pill.accent { color: var(--accent-text); background: var(--accent-soft); }
+:root:not([data-theme="dark"]) .tag { background: transparent; border-color: var(--border-strong); }
+:root:not([data-theme="dark"]) .tag.demo { border-color: rgba(178, 91, 0, .4); color: var(--amber); background: var(--amber-soft); }
+:root:not([data-theme="dark"]) .tag.sim { border-color: rgba(54, 83, 209, .35); background: var(--blue-soft); }
+:root:not([data-theme="dark"]) .notice { background: #fff; }
+:root:not([data-theme="dark"]) .notice.warn { border-color: rgba(178, 91, 0, .35); color: var(--amber); background: var(--amber-soft); }
+:root:not([data-theme="dark"]) .notice.error { border-color: rgba(196, 39, 58, .35); background: var(--red-soft); }
+:root:not([data-theme="dark"]) .notice.info { border-color: rgba(54, 83, 209, .3); color: var(--blue); background: var(--blue-soft); }
+:root:not([data-theme="dark"]) .notice.ok { border-color: rgba(12, 133, 89, .3); background: var(--green-soft); }
+:root:not([data-theme="dark"]) .run-outcome { background: var(--accent-soft); }
+:root:not([data-theme="dark"]) .skeleton { background: linear-gradient(90deg, var(--grey-soft) 25%, #eef2f8 50%, var(--grey-soft) 75%); background-size: 200% 100%; }
+
+/* toasts, menus, dialogs: toasts stay ink-dark in daylight, so an alert reads as the same object in both themes */
+:root:not([data-theme="dark"]) .toast { background: #0f1d33; color: #eaf1fb; border: 1px solid rgba(10, 111, 181, .5); box-shadow: var(--shadow-lg); }
+:root:not([data-theme="dark"]) .toast.error { background: #3a0f18; border-color: rgba(255, 77, 94, .5); }
+:root:not([data-theme="dark"]) .overlay { background: rgba(12, 24, 43, .35); backdrop-filter: blur(3px); }
+:root:not([data-theme="dark"]) .modal, :root:not([data-theme="dark"]) .menu, :root:not([data-theme="dark"]) .finder { background: #fff; border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); }
+:root:not([data-theme="dark"]) .email-card { border-color: rgba(10, 111, 181, .22); box-shadow: var(--shadow), 0 30px 60px -34px rgba(10, 111, 181, .4); }
+:root:not([data-theme="dark"]) .email-head { background: var(--surface-2); }
+:root:not([data-theme="dark"]) .email-foot { background: rgba(255, 255, 255, .96); box-shadow: 0 -10px 20px -14px rgba(12, 24, 43, .25); }
+:root:not([data-theme="dark"]) ::selection { background: rgba(10, 111, 181, .2); }
+
+/* ---------------------------------------------------------------- 3D scenes by day: blueprint floors, soft light */
+:root:not([data-theme="dark"]) .floor3d {
+  background: linear-gradient(rgba(10, 111, 181, .14) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(10, 111, 181, .14) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(180deg, #eef3fa, #dfe7f2);
+}
+:root:not([data-theme="dark"]) .week3d .floor3d { background: linear-gradient(rgba(10, 111, 181, .12) 1px, transparent 1px) 0 22px / 100% 44px, linear-gradient(180deg, #eef3fa, #e1e9f3); }
+:root:not([data-theme="dark"]) .tower .f-top { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55), 0 10px 24px -8px rgba(226, 104, 10, .55); }
+:root:not([data-theme="dark"]) .tower .pool { opacity: .5; }
+:root:not([data-theme="dark"]) .sc.tone-in .sc-fill, :root:not([data-theme="dark"]) .p7 i.here { box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--c, var(--t)) 70%, transparent); }
+:root:not([data-theme="dark"]) .progress span { box-shadow: 0 2px 8px -2px rgba(10, 111, 181, .7); }
+:root:not([data-theme="dark"]) .coin { box-shadow: 0 3px 0 color-mix(in srgb, var(--c) 50%, #000), 0 8px 14px -6px rgba(12, 24, 43, .45), 0 0 0 2px #fff; }
+
+/* ================================================================ switching themes
+   The new theme spreads out from the switch you pressed (View Transitions where supported);
+   elsewhere colours cross-fade. Reduced motion: instant. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { z-index: 2; }
+html.theme-fade, html.theme-fade * { transition: background-color .35s var(--ease), border-color .35s var(--ease), color .35s var(--ease), box-shadow .35s var(--ease) !important; }

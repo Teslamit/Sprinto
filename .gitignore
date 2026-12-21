@@ -1,0 +1,13 @@
+.env
+data/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local tooling and secrets
+.claude/
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal

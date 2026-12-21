@@ -1,0 +1,85 @@
+"""Runtime configuration, read from environment variables (and an optional .env file).
+
+Secrets never leave the backend: the frontend only ever sees whether an
+integration is configured, never the credential itself.
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv() -> None:
+    env_file = ROOT / ".env"
+    if not env_file.exists():
+        return
+    for raw in env_file.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip().strip('"').strip("'")
+        os.environ.setdefault(key, value)
+
+
+_load_dotenv()
+
+
+def _flag(name: str, default: bool = False) -> bool:
+    return os.environ.get(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass
+class Settings:
+    db_path: str = field(default_factory=lambda: os.environ.get("SPRINTO_DB_PATH", str(ROOT / "data" / "sprinto.db")))
+    # LLM
+    anthropic_api_key: str | None = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY") or None)
+    llm_model: str = field(default_factory=lambda: os.environ.get("SPRINTO_LLM_MODEL", "claude-opus-5-5"))
+    llm_disabled: bool = field(default_factory=lambda: _flag("SPRINTO_DISABLE_LLM"))
+    llm_timeout: float = field(default_factory=lambda: float(os.environ.get("SPRINTO_LLM_TIMEOUT", "90")))
+    # Contact discovery
+    hunter_api_key: str | None = field(default_factory=lambda: os.environ.get("HUNTER_API_KEY") or None)
+    # Email delivery (live sending requires an explicit opt-in on top of SMTP credentials)
+    smtp_host: str | None = field(default_factory=lambda: os.environ.get("SMTP_HOST") or None)
+    smtp_port: int = field(default_factory=lambda: int(os.environ.get("SMTP_PORT", "587")))
+    smtp_user: str | None = field(default_factory=lambda: os.environ.get("SMTP_USER") or None)
+    smtp_password: str | None = field(default_factory=lambda: os.environ.get("SMTP_PASSWORD") or None)
+    smtp_from: str | None = field(default_factory=lambda: os.environ.get("SMTP_FROM") or None)
+    live_send: bool = field(default_factory=lambda: _flag("OUTREACH_LIVE_SEND"))
+    # Google Calendar (OAuth refresh-token flow)
+    google_client_id: str | None = field(default_factory=lambda: os.environ.get("GOOGLE_CLIENT_ID") or None)
+    google_client_secret: str | None = field(default_factory=lambda: os.environ.get("GOOGLE_CLIENT_SECRET") or None)
+    google_refresh_token: str | None = field(default_factory=lambda: os.environ.get("GOOGLE_REFRESH_TOKEN") or None)
+    google_calendar_id: str = field(default_factory=lambda: os.environ.get("GOOGLE_CALENDAR_ID", "primary"))
+    # CRM
+    hubspot_token: str | None = field(default_factory=lambda: os.environ.get("HUBSPOT_ACCESS_TOKEN") or None)
+    # Research
+    web_research_enabled: bool = field(default_factory=lambda: not _flag("SPRINTO_DISABLE_WEB"))
+    # Worker
+    worker_threads: int = field(default_factory=lambda: int(os.environ.get("SPRINTO_WORKERS", "4")))
+    disable_worker: bool = field(default_factory=lambda: _flag("SPRINTO_DISABLE_WORKER"))
+
+    @property
+    def llm_enabled(self) -> bool:
+        return bool(self.anthropic_api_key) and not self.llm_disabled
+
+    @property
+    def google_calendar_enabled(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret and self.google_refresh_token)
+
+    @property
+    def smtp_enabled(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from and self.live_send)
+
+
+settings = Settings()
+
+
+def reload_settings() -> Settings:
+    """Re-read the environment (used by tests)."""
+    global settings
+    settings = Settings()
+    return settings

@@ -1,0 +1,406 @@
+"""SQLite persistence layer: schema, migrations, and small query helpers.
+
+SQLite in WAL mode is enough for a single-team tool and needs no server. All
+state the agents produce lives here, so a restart resumes exactly where it
+stopped.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable
+
+from app import config
+
+_local = threading.local()
+_init_lock = threading.Lock()
+_db_path: str | None = None
+
+SCHEMA_VERSION = 1
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+
+CREATE TABLE IF NOT EXISTS companies (
+    id INTEGER PRIMARY KEY,
+    domain TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    website TEXT NOT NULL,
+    source TEXT NOT NULL,
+    source_detail TEXT,
+    is_demo INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'new',
+    failed_stage TEXT,
+    last_error TEXT,
+    funding_stage TEXT,
+    business_model TEXT,
+    is_saas INTEGER,
+    is_b2b INTEGER,
+    product TEXT,
+    summary TEXT,
+    icp_score REAL,
+    icp_decision TEXT,
+    icp_confidence REAL,
+    next_action TEXT,
+    follow_up_due TEXT,
+    opted_out INTEGER NOT NULL DEFAULT 0,
+    last_activity_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS runs (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    source TEXT NOT NULL,
+    status TEXT NOT NULL,
+    summary_json TEXT,
+    created_at TEXT NOT NULL,
+    finished_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY,
+    run_id INTEGER,
+    company_id INTEGER,
+    agent TEXT NOT NULL,
+    status TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 3,
+    next_attempt_at TEXT,
+    cancel_requested INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    input_json TEXT,
+    output_json TEXT,
+    summary TEXT,
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, next_attempt_at);
+CREATE INDEX IF NOT EXISTS idx_tasks_company ON tasks(company_id);
+
+CREATE TABLE IF NOT EXISTS evidence (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL,
+    category TEXT NOT NULL,
+    claim TEXT NOT NULL,
+    snippet TEXT,
+    source_url TEXT,
+    confidence REAL NOT NULL,
+    kind TEXT NOT NULL,          -- fact | inference
+    origin TEXT NOT NULL,        -- live | demo | manual
+    basis_json TEXT,             -- evidence ids an inference rests on
+    observed_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_company ON evidence(company_id);
+
+CREATE TABLE IF NOT EXISTS qualifications (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL,
+    score REAL NOT NULL,
+    decision TEXT NOT NULL,
+    confidence REAL NOT NULL,
+    criteria_json TEXT NOT NULL,
+    missing_json TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    engine TEXT NOT NULL,
+    overridden INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS contacts (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    first_name TEXT,
+    title TEXT,
+    email TEXT,
+    email_status TEXT NOT NULL DEFAULT 'unverified',
+    profile_url TEXT,
+    source TEXT NOT NULL,
+    confidence REAL NOT NULL DEFAULT 0,
+    rationale TEXT,
+    rank_score REAL NOT NULL DEFAULT 0,
+    is_primary INTEGER NOT NULL DEFAULT 0,
+    opted_out INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_contacts_company ON contacts(company_id);
+
+CREATE TABLE IF NOT EXISTS drafts (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL,
+    contact_id INTEGER,
+    kind TEXT NOT NULL,            -- initial | follow_up | reply
+    status TEXT NOT NULL,          -- draft | approved | rejected | sent | superseded
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    original_subject TEXT NOT NULL,
+    original_body TEXT NOT NULL,
+    rationale TEXT,
+    evidence_ids_json TEXT,
+    confidence REAL,
+    engine TEXT,
+    preferences_applied_json TEXT,
+    in_reply_to INTEGER,
+    meeting_id INTEGER,
+    approved_at TEXT,
+    approved_hash TEXT,
+    rejected_reason TEXT,
+    sent_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS draft_versions (
+    id INTEGER PRIMARY KEY,
+    draft_id INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    author TEXT NOT NULL,          -- agent | human
+    note TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL,
+    contact_id INTEGER,
+    draft_id INTEGER,
+    direction TEXT NOT NULL,       -- out | in
+    subject TEXT,
+    body TEXT NOT NULL,
+    delivery TEXT,                 -- simulated | smtp | inbound-simulated | inbound
+    body_hash TEXT,
+    classification TEXT,
+    confidence REAL,
+    intent TEXT,
+    next_action TEXT,
+    needs_human INTEGER NOT NULL DEFAULT 0,
+    engine TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_dedupe ON messages(company_id, direction, body_hash);
+
+CREATE TABLE IF NOT EXISTS meetings (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL,
+    contact_id INTEGER,
+    start_utc TEXT NOT NULL,
+    end_utc TEXT NOT NULL,
+    status TEXT NOT NULL,          -- confirmed | cancelled
+    provider TEXT NOT NULL,        -- demo | google
+    simulated INTEGER NOT NULL,
+    external_id TEXT,
+    notes TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS calendar_busy (
+    id INTEGER PRIMARY KEY,
+    start_utc TEXT NOT NULL,
+    end_utc TEXT NOT NULL,
+    title TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS crm_syncs (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL,
+    target TEXT NOT NULL,          -- local | hubspot
+    status TEXT NOT NULL,          -- ok | failed | skipped
+    detail TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS edit_observations (
+    id INTEGER PRIMARY KEY,
+    draft_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    value TEXT NOT NULL,
+    detail_json TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS preferences (
+    id INTEGER PRIMARY KEY,
+    key TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL,
+    value TEXT NOT NULL,
+    status TEXT NOT NULL,          -- active | candidate | disabled | removed
+    support INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL,          -- learned | manual
+    explanation TEXT,
+    evidence_json TEXT,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY,
+    ts TEXT NOT NULL,
+    company_id INTEGER,
+    run_id INTEGER,
+    task_id INTEGER,
+    agent TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    detail_json TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_events_company ON events(company_id);
+
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS discovery_candidates (
+    id INTEGER PRIMARY KEY,
+    name TEXT,
+    headline TEXT NOT NULL,
+    url TEXT NOT NULL UNIQUE,
+    source TEXT NOT NULL,
+    published TEXT,
+    status TEXT NOT NULL DEFAULT 'new',
+    company_id INTEGER,
+    created_at TEXT NOT NULL
+);
+"""
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def init(path: str | None = None) -> str:
+    """Create (or migrate) the database. Safe to call repeatedly."""
+    global _db_path
+    with _init_lock:
+        _db_path = path or config.settings.db_path
+        Path(_db_path).parent.mkdir(parents=True, exist_ok=True)
+        close_thread_connection()
+        conn = _connect(_db_path)
+        conn.executescript(SCHEMA)
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}
+        if "duration_ms" not in cols:  # added after v1: per-task agent latency
+            conn.execute("ALTER TABLE tasks ADD COLUMN duration_ms INTEGER")
+        conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
+        conn.commit()
+        conn.close()
+    return _db_path
+
+
+def _connect(path: str) -> sqlite3.Connection:
+    conn = sqlite3.connect(path, timeout=30, check_same_thread=False, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA busy_timeout=30000")
+    return conn
+
+
+def conn() -> sqlite3.Connection:
+    if _db_path is None:
+        init()
+    c = getattr(_local, "conn", None)
+    if c is None or getattr(_local, "path", None) != _db_path:
+        c = _connect(_db_path)  # type: ignore[arg-type]
+        _local.conn, _local.path = c, _db_path
+    return c
+
+
+def close_thread_connection() -> None:
+    c = getattr(_local, "conn", None)
+    if c is not None:
+        try:
+            c.close()
+        except Exception:
+            pass
+        _local.conn = None
+
+
+@contextmanager
+def transaction():
+    c = conn()
+    c.execute("BEGIN IMMEDIATE")
+    try:
+        yield c
+        c.execute("COMMIT")
+    except Exception:
+        c.execute("ROLLBACK")
+        raise
+
+
+def q(sql: str, params: Iterable[Any] = ()) -> list[dict]:
+    return [dict(r) for r in conn().execute(sql, tuple(params)).fetchall()]
+
+
+def one(sql: str, params: Iterable[Any] = ()) -> dict | None:
+    r = conn().execute(sql, tuple(params)).fetchone()
+    return dict(r) if r else None
+
+
+def scalar(sql: str, params: Iterable[Any] = ()) -> Any:
+    r = conn().execute(sql, tuple(params)).fetchone()
+    return r[0] if r else None
+
+
+def execute(sql: str, params: Iterable[Any] = ()) -> int:
+    cur = conn().execute(sql, tuple(params))
+    return cur.lastrowid
+
+
+def insert(table: str, row: dict) -> int:
+    cols = ", ".join(row.keys())
+    marks = ", ".join("?" for _ in row)
+    return execute(f"INSERT INTO {table} ({cols}) VALUES ({marks})", row.values())
+
+
+def update(table: str, row_id: int, fields: dict) -> None:
+    if not fields:
+        return
+    sets = ", ".join(f"{k} = ?" for k in fields)
+    execute(f"UPDATE {table} SET {sets} WHERE id = ?", [*fields.values(), row_id])
+
+
+def dumps(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+def loads(value: str | None, default: Any = None) -> Any:
+    if not value:
+        return default
+    try:
+        return json.loads(value)
+    except (TypeError, ValueError):
+        return default
+
+
+# ---------------------------------------------------------------- settings
+
+def get_setting(key: str, default: Any = None) -> Any:
+    row = one("SELECT value_json FROM settings WHERE key = ?", (key,))
+    return loads(row["value_json"], default) if row else default
+
+
+def set_setting(key: str, value: Any) -> None:
+    execute(
+        "INSERT INTO settings(key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
+        (key, dumps(value)),
+    )
+
+
+# ---------------------------------------------------------------- events
+
+def log_event(agent: str, kind: str, summary: str, *, company_id: int | None = None, run_id: int | None = None,
+              task_id: int | None = None, detail: Any = None) -> int:
+    event_id = insert("events", {
+        "ts": now_iso(), "company_id": company_id, "run_id": run_id, "task_id": task_id,
+        "agent": agent, "kind": kind, "summary": summary[:500],
+        "detail_json": dumps(detail) if detail is not None else None,
+    })
+    if company_id:
+        execute("UPDATE companies SET last_activity_at = ? WHERE id = ?", (now_iso(), company_id))
+    return event_id
