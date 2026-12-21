@@ -68,7 +68,20 @@ async function api(method, path, body, opts = {}) {
     if (!opts.quiet) throw err;
     throw err;
   }
+  if (method !== "GET" && !path.startsWith("/api/worker/")) pump();
   return data;
+}
+
+// On a serverless host (Vercel) an instance is paused between requests, and the agents with it. While there is
+// work, keep one long request open so the agents keep running. Local servers never need this.
+let pumping = false;
+function pump() {
+  const m = state.meta;
+  if (pumping || !m?.serverless) return;
+  pumping = true;
+  fetch("/api/worker/keepalive?seconds=25", { method: "POST" })
+    .then((r) => r.ok ? r.json() : { busy: false }).catch(() => ({ busy: false }))
+    .then((r) => { pumping = false; if (r.busy && document.visibilityState === "visible") pump(); });
 }
 
 // Confirmations say what happened and, where useful, offer the obvious next place to go.
@@ -514,6 +527,7 @@ function parseRoute() {
 
 async function refreshMeta() {
   try { state.meta = await api("GET", "/api/meta"); } catch { /* keep last */ }
+  if (state.meta?.serverless && (state.meta.active_tasks || state.meta.finder_running)) pump();
   // The app was updated on the server: reload so this tab never keeps running an old version.
   const loaded = document.documentElement.dataset.assetVersion, latest = state.meta?.asset_version;
   if (loaded && latest && loaded !== latest) {

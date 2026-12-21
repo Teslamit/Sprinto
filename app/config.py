@@ -32,9 +32,20 @@ def _flag(name: str, default: bool = False) -> bool:
     return os.environ.get(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _serverless() -> bool:
+    """True on Vercel (which sets VERCEL=1) or when forced with SPRINTO_SERVERLESS. There the code directory is
+    read-only, only /tmp is writable, and an instance is paused between requests."""
+    return bool(os.environ.get("VERCEL")) or _flag("SPRINTO_SERVERLESS")
+
+
+def _default_db() -> str:
+    return "/tmp/sprinto.db" if _serverless() else str(ROOT / "data" / "sprinto.db")
+
+
 @dataclass
 class Settings:
-    db_path: str = field(default_factory=lambda: os.environ.get("SPRINTO_DB_PATH", str(ROOT / "data" / "sprinto.db")))
+    serverless: bool = field(default_factory=_serverless)
+    db_path: str = field(default_factory=lambda: os.environ.get("SPRINTO_DB_PATH") or _default_db())
     # LLM
     anthropic_api_key: str | None = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY") or None)
     llm_model: str = field(default_factory=lambda: os.environ.get("SPRINTO_LLM_MODEL", "claude-opus-5-5"))

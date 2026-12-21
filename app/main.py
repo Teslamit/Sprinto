@@ -1,6 +1,8 @@
 """HTTP API and static frontend for the Sprinto AI Growth Agent."""
 from __future__ import annotations
 
+import hashlib
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -189,6 +191,8 @@ def meta():
             "companies": db.scalar("SELECT COUNT(*) FROM companies") or 0,
             "icp_threshold": qualification.get_rubric().get("threshold", 65),
             "hunter_live": bool(config.settings.hunter_api_key),
+            "serverless": config.settings.serverless,
+            "finder_running": bool(db.scalar("SELECT COUNT(*) FROM runs WHERE source = 'finder' AND status = 'running'")),
             "pending_replies": db.scalar("SELECT COUNT(*) FROM drafts WHERE status = 'draft' AND kind = 'reply'") or 0,
             "needs_fixing": db.scalar("SELECT COUNT(*) FROM companies WHERE status IN "
                                       "('failed','needs_review','contact_missing','cancelled')") or 0}
@@ -828,9 +832,38 @@ def integrations():
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+_asset_cache: tuple[float, str] = (-1.0, "")
+
+
 def asset_version() -> str:
-    """Changes whenever a frontend file changes; used to bust caches and to tell open tabs to reload."""
-    return str(int(max(f.stat().st_mtime for f in STATIC.iterdir() if f.is_file())))
+    """A hash of the frontend files: changes exactly when their content changes, so it busts caches after an edit
+    or a redeploy (deploy platforms can reset file times, which made a time-based version unreliable)."""
+    global _asset_cache
+    files = sorted(f for f in STATIC.iterdir() if f.is_file())
+    stamp = max(f.stat().st_mtime for f in files)
+    if stamp != _asset_cache[0]:
+        h = hashlib.sha1()
+        for f in files:
+            h.update(f.name.encode())
+            h.update(f.read_bytes())
+        _asset_cache = (stamp, h.hexdigest()[:12])
+    return _asset_cache[1]
+
+
+def _busy() -> bool:
+    return bool(db.scalar("SELECT COUNT(*) FROM tasks WHERE status IN ('queued','running')")
+                or db.scalar("SELECT COUNT(*) FROM runs WHERE source = 'finder' AND status = 'running'"))
+
+
+@app.post("/api/worker/keepalive")
+def keepalive(seconds: float = Query(25, ge=0, le=50)):
+    """Serverless hosts (Vercel) pause an instance between requests, which would also pause the agent threads.
+    While agents have work, the page keeps one of these requests open so the work runs to completion.
+    Returns as soon as the queue is empty; costs almost nothing while it waits."""
+    end = time.monotonic() + seconds
+    while _busy() and time.monotonic() < end:
+        time.sleep(0.5)
+    return {"busy": _busy()}
 
 
 @app.get("/")

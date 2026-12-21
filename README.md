@@ -27,8 +27,28 @@ as real.
 Run the tests:
 
 ```powershell
+pip install -r requirements-dev.txt
 python -m pytest -q
 ```
+
+## Deploy to Vercel
+
+The repo deploys as-is: Vercel finds the FastAPI app in `app/main.py`, installs `requirements.txt`, uses Python
+from `.python-version`, and serves `static/` from its CDN. `vercel.json` sets a 60 s function limit.
+
+1. Import the GitHub repo in Vercel (no build settings to change).
+2. Add the keys you use under **Settings → Environment Variables**: `HUNTER_API_KEY`, `ANTHROPIC_API_KEY`,
+   and the SMTP, Google Calendar and HubSpot values from `.env.example`. `.env` is never uploaded.
+3. Deploy and open the site. Click **Load demo companies** or import your own list.
+
+How it behaves on Vercel (detected from the `VERCEL` variable Vercel sets):
+
+- **Agents keep working while the page is open.** Vercel pauses an instance between requests, so while agents
+  have work the page holds one request open (`/api/worker/keepalive`). Close the tab mid-run and the work
+  resumes the next time the page is open.
+- **Data is temporary.** The database lives in `/tmp`, which Vercel wipes when an instance is recycled
+  (typically after some idle time), and separate instances don't share it. Fine for demos; for lasting data,
+  point the app at a hosted database.
 
 Measure accuracy on the held-out cases, and per-agent latency (no network needed):
 

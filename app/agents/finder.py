@@ -274,7 +274,7 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
     feeder = ThreadPoolExecutor(max_workers=1)
     prefetch: dict = {}  # round number -> future: the next round's feeds are read while this round is being scored
     try:
-        _note(run_id, phase="Starting", limit=limit, sources=SOURCES, skipped=skipped, rounds=0, max_rounds=max_rounds, qualified=0, **totals)
+        _note(run_id, searching=True, phase="Starting", limit=limit, sources=SOURCES, skipped=skipped, rounds=0, max_rounds=max_rounds, qualified=0, **totals)
         for rnd in range(max_rounds):
             if (db.one("SELECT status FROM runs WHERE id = ?", (run_id,)) or {}).get("status") != "running":
                 stopped = "cancelled"
@@ -360,14 +360,14 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
             shortlist = release_shortlist(run_id, limit)
         if not totals["created"]:
             raise RuntimeError("No company website could be matched to its headline name. " + ("; ".join(errors) if errors else "Try again later or upload a CSV."))
-        _note(run_id, phase="Done" if have >= limit else f"Stopped after {rounds} rounds", qualified=have, rounds=rounds, stopped=stopped,
+        _note(run_id, searching=False, phase="Done" if have >= limit else f"Stopped after {rounds} rounds", qualified=have, rounds=rounds, stopped=stopped,
               reached=have >= limit, shortlisted=len(shortlist))
         if (db.one("SELECT status FROM runs WHERE id = ?", (run_id,)) or {}).get("status") == "running" and not db.scalar(
                 "SELECT COUNT(*) FROM tasks WHERE run_id = ? AND status IN ('queued','running')", (run_id,)):
             db.update("runs", run_id, {"status": "completed", "finished_at": db.now_iso()})
         return {**totals, "qualified": have, "rounds": rounds, "stopped": stopped, "shortlisted": len(shortlist)}
     except Exception as exc:  # noqa: BLE001 - the run must record why it stopped, never hang as "running"
-        _note(run_id, phase="Stopped", error=str(exc)[:300])
+        _note(run_id, searching=False, phase="Stopped", error=str(exc)[:300])
         db.update("runs", run_id, {"status": "completed_with_errors", "finished_at": db.now_iso()})
         db.log_event("discovery", "error", f"Company finder stopped: {exc}", run_id=run_id)
         return {"error": str(exc)}

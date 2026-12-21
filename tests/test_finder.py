@@ -121,6 +121,34 @@ def test_feed_outage_is_reported(client):
     assert db.one("SELECT status FROM runs WHERE id = ?", (run_id,))["status"] == "completed_with_errors"
 
 
+def test_finished_scoring_tasks_do_not_end_the_search_between_rounds(client):
+    """Regression: when a round's research tasks all finished, the task queue closed the run as 'completed', so the
+    search stopped after round 1 (and a serverless keep-alive let the instance sleep mid-search)."""
+    from app import orchestrator as orch
+    feeds = {"techcrunch.com": rss("Acme Pay raises $20M Series A to automate invoices")}
+    web = fake_web(feeds, {"acmepay.com": page("Acme Pay - Invoice automation", "automate invoices for finance teams")})
+    run_id = orch.create_run("discovery", "finder", {"limit": 5})
+    seen = []
+
+    def wait(rid):
+        drain()  # really run the round's research + scoring tasks, as the worker would
+        seen.append(db.one("SELECT status FROM runs WHERE id = ?", (rid,))["status"])
+
+    out = finder.find_companies(5, run_id=run_id, http=web, wait=wait, max_rounds=3)
+    assert seen and set(seen) == {"running"}            # still searching after its tasks finished
+    assert out["rounds"] == 3 and out["stopped"] == "searched every round"
+    run = db.one("SELECT status, summary_json FROM runs WHERE id = ?", (run_id,))
+    assert run["status"].startswith("completed") and db.loads(run["summary_json"])["searching"] is False
+
+
+def test_a_search_cut_off_by_a_restart_is_closed_not_left_spinning(client):
+    from app import orchestrator as orch
+    run_id = orch.create_run("discovery", "finder", {"limit": 5, "searching": True})
+    orch.recover_interrupted()
+    run = db.one("SELECT status, summary_json FROM runs WHERE id = ?", (run_id,))
+    assert run["status"] == "completed_with_errors" and "restarted" in db.loads(run["summary_json"])["error"]
+
+
 def mark_qualified(run_id):
     """Stand-in for research + scoring (the worker does that in the real app): every company qualifies and rests in
     'qualified', exactly as the qualify agent leaves finder companies."""

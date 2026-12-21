@@ -268,9 +268,11 @@ def _handle_failure(task: dict, ctx: AgentContext, exc: Exception) -> None:
 def _refresh_run(run_id: int | None) -> None:
     if not run_id:
         return
-    run = db.one("SELECT status FROM runs WHERE id = ?", (run_id,))
+    run = db.one("SELECT status, source, summary_json FROM runs WHERE id = ?", (run_id,))
     if not run or run["status"] not in ("running",):
         return
+    if run["source"] == "finder" and (db.loads(run["summary_json"], {}) or {}).get("searching"):
+        return  # the company search is between rounds; it closes its own run when it stops searching
     active = db.scalar("SELECT COUNT(*) FROM tasks WHERE run_id = ? AND status IN ('queued','running')", (run_id,))
     if active:
         return
@@ -345,6 +347,12 @@ def _stage_for_status(status: str) -> str:
 
 def recover_interrupted() -> int:
     """Re-queue tasks that were running when the process stopped."""
+    for run in db.q("SELECT id, summary_json FROM runs WHERE source = 'finder' AND status = 'running'"):
+        summary = db.loads(run["summary_json"], {}) or {}
+        if summary.get("searching"):  # its search thread died with the old process: close it instead of hanging
+            summary.update(searching=False, phase="Stopped: the server restarted", error="The server restarted mid-search. Start a new search.")
+            db.update("runs", run["id"], {"status": "completed_with_errors", "finished_at": db.now_iso(),
+                                          "summary_json": db.dumps(summary)})
     rows = db.q("SELECT id, company_id, run_id, agent FROM tasks WHERE status = 'running'")
     for r in rows:
         db.update("tasks", r["id"], {"status": "queued", "next_attempt_at": None})
