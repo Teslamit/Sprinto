@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from app import db
+from app import config, db
 
 # ---------------------------------------------------------------- state machine
 
@@ -185,19 +185,16 @@ def enqueue(agent: str, company_id: int | None = None, run_id: int | None = None
 
 
 def claim_next(ignore_backoff: bool = False) -> dict | None:
+    # One atomic statement: pick the oldest eligible queued task and mark it running only if it is still queued.
+    # Safe across threads and across server instances sharing one database (no read-then-write gap).
     now = db.now_iso()
-    with db.transaction() as c:
-        if ignore_backoff:
-            row = c.execute("SELECT * FROM tasks WHERE status = 'queued' ORDER BY id LIMIT 1").fetchone()
-        else:
-            row = c.execute(
-                "SELECT * FROM tasks WHERE status = 'queued' AND (next_attempt_at IS NULL OR next_attempt_at <= ?) "
-                "ORDER BY id LIMIT 1", (now,)).fetchone()
-        if not row:
-            return None
-        c.execute("UPDATE tasks SET status = 'running', attempts = attempts + 1, started_at = ?, error = NULL WHERE id = ?",
-                  (now, row["id"]))
-    return db.one("SELECT * FROM tasks WHERE id = ?", (row["id"],))
+    due = "" if ignore_backoff else " AND (next_attempt_at IS NULL OR next_attempt_at <= ?)"
+    params = (now,) if ignore_backoff else (now, now)
+    rows = db.q(
+        "UPDATE tasks SET status = 'running', attempts = attempts + 1, started_at = ?, error = NULL "
+        f"WHERE id = (SELECT id FROM tasks WHERE status = 'queued'{due} ORDER BY id LIMIT 1) AND status = 'queued' "
+        "RETURNING id", params)  # read every row so the statement always completes and releases its lock
+    return db.one("SELECT * FROM tasks WHERE id = ?", (rows[0]["id"],)) if rows else None
 
 
 def execute(task: dict) -> None:
@@ -346,14 +343,25 @@ def _stage_for_status(status: str) -> str:
 
 
 def recover_interrupted() -> int:
-    """Re-queue tasks that were running when the process stopped."""
-    for run in db.q("SELECT id, summary_json FROM runs WHERE source = 'finder' AND status = 'running'"):
+    """Re-queue tasks that were running when the process stopped.
+
+    With one local database, anything still 'running' at startup belonged to the process that died, so all of it
+    is recovered. With a shared database (several server instances), another instance may be running those tasks
+    right now, so only work that has been stuck long enough to be clearly abandoned is recovered."""
+    from datetime import datetime, timedelta, timezone
+    shared = config.settings.shared_db
+    task_cut = (datetime.now(timezone.utc) - timedelta(minutes=10)).replace(microsecond=0).isoformat() if shared else None
+    run_cut = (datetime.now(timezone.utc) - timedelta(minutes=15)).replace(microsecond=0).isoformat() if shared else None
+    for run in db.q("SELECT id, summary_json, created_at FROM runs WHERE source = 'finder' AND status = 'running'"):
+        if run_cut and (run["created_at"] or "") > run_cut:
+            continue  # recent: probably still searching on another instance
         summary = db.loads(run["summary_json"], {}) or {}
         if summary.get("searching"):  # its search thread died with the old process: close it instead of hanging
             summary.update(searching=False, phase="Stopped: the server restarted", error="The server restarted mid-search. Start a new search.")
             db.update("runs", run["id"], {"status": "completed_with_errors", "finished_at": db.now_iso(),
                                           "summary_json": db.dumps(summary)})
-    rows = db.q("SELECT id, company_id, run_id, agent FROM tasks WHERE status = 'running'")
+    rows = db.q("SELECT id, company_id, run_id, agent, started_at FROM tasks WHERE status = 'running'")
+    rows = [r for r in rows if not task_cut or (r["started_at"] or "") <= task_cut]
     for r in rows:
         db.update("tasks", r["id"], {"status": "queued", "next_attempt_at": None})
         db.log_event(r["agent"], "retry", "Task re-queued after restart (resumed)", company_id=r["company_id"],

@@ -274,12 +274,107 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
+# ---------------------------------------------------------------- shared database (Turso / libSQL)
+# On Vercel every server instance has its own /tmp, so a local SQLite file is not shared. With TURSO_DATABASE_URL and
+# TURSO_AUTH_TOKEN set, every instance uses one Turso database instead. The libsql driver returns plain tuples and
+# expects explicit commits, so a thin adapter makes it behave like the sqlite3 connection the rest of the app uses:
+# rows answer both row["col"] and row[0], and every write outside an explicit transaction is committed at once.
+# SPRINTO_LIBSQL_LOCAL=1 runs the same adapter on the local file, so the whole test suite exercises this code path.
+
+class Row(dict):
+    __slots__ = ("_vals",)
+
+    def __init__(self, cols, vals):
+        super().__init__(zip(cols, vals))
+        self._vals = tuple(vals)
+
+    def __getitem__(self, key):
+        return self._vals[key] if isinstance(key, int) else super().__getitem__(key)
+
+
+class _Cursor:
+    """Reads every row up front, so a write (including UPDATE ... RETURNING) is finished before it is committed."""
+
+    def __init__(self, cur):
+        cols = [d[0] for d in (cur.description or [])]
+        self._rows = [Row(cols, r) for r in cur.fetchall()] if cols else []
+        self.lastrowid, self.rowcount = cur.lastrowid, cur.rowcount
+
+    def fetchone(self):
+        return self._rows.pop(0) if self._rows else None
+
+    def fetchall(self):
+        rows, self._rows = self._rows, []
+        return rows
+
+    def __iter__(self):
+        return iter(self.fetchall())
+
+
+_libsql_lock = threading.Lock()  # the libsql driver does not support concurrent writers: run statements one at a time per process
+
+
+class _LibsqlConnection:
+    _READ = ("SELECT", "PRAGMA", "WITH", "EXPLAIN")
+
+    def __init__(self, raw):
+        self._raw, self._in_tx = raw, False
+
+    def execute(self, sql: str, params: Iterable[Any] = ()):
+        head = sql.lstrip().split(None, 1)[0].upper() if sql.strip() else ""
+        if head == "BEGIN":
+            self._in_tx = True
+        # The driver fails at once with "database is locked" when another writer holds the lock (sqlite3 waits instead).
+        # A standalone statement is retried with short backoff, so concurrent agent workers queue rather than crash.
+        for attempt in range(40):
+            try:
+                with _libsql_lock:  # one statement at a time in this process; other instances are serialised by the server
+                    cur = _Cursor(self._raw.execute(sql, tuple(params)))
+                    if head in ("COMMIT", "END", "ROLLBACK"):
+                        self._in_tx = False
+                    elif not self._in_tx and head not in self._READ:
+                        self._raw.commit()
+                return cur
+            except ValueError as exc:
+                if "locked" not in str(exc).lower() or self._in_tx or attempt == 39:
+                    raise
+                try:
+                    self._raw.rollback()
+                except Exception:
+                    pass
+                import time as _t
+                _t.sleep(min(0.25, 0.01 * (attempt + 1)))
+
+    def executescript(self, script: str):
+        with _libsql_lock:
+            self._raw.executescript(script)
+            self._raw.commit()
+
+    def commit(self):
+        self._raw.commit()
+
+    def close(self):
+        self._raw.close()
+
+
+def _use_libsql() -> bool:
+    import os
+    return config.settings.shared_db or os.environ.get("SPRINTO_LIBSQL_LOCAL") == "1"
+
+
+def backend() -> str:
+    """'turso' (shared, remote), 'libsql-local' (test mode) or 'sqlite' (local file)."""
+    import os
+    return "turso" if config.settings.shared_db else "libsql-local" if os.environ.get("SPRINTO_LIBSQL_LOCAL") == "1" else "sqlite"
+
+
 def init(path: str | None = None) -> str:
     """Create (or migrate) the database. Safe to call repeatedly."""
     global _db_path
     with _init_lock:
         _db_path = path or config.settings.db_path
-        Path(_db_path).parent.mkdir(parents=True, exist_ok=True)
+        if not config.settings.shared_db:
+            Path(_db_path).parent.mkdir(parents=True, exist_ok=True)
         close_thread_connection()
         conn = _connect(_db_path)
         conn.executescript(SCHEMA)
@@ -292,7 +387,19 @@ def init(path: str | None = None) -> str:
     return _db_path
 
 
-def _connect(path: str) -> sqlite3.Connection:
+def _connect(path: str):
+    if _use_libsql():
+        import libsql
+        if config.settings.shared_db:
+            raw = libsql.connect(database=config.settings.turso_url, auth_token=config.settings.turso_token)
+        else:
+            raw = libsql.connect(database=path)
+        c = _LibsqlConnection(raw)
+        try:
+            c.execute("PRAGMA foreign_keys=ON")
+        except Exception:  # a remote database may not accept every PRAGMA; foreign keys are a safety net only
+            pass
+        return c
     conn = sqlite3.connect(path, timeout=30, check_same_thread=False, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
@@ -324,7 +431,7 @@ def close_thread_connection() -> None:
 @contextmanager
 def transaction():
     c = conn()
-    c.execute("BEGIN IMMEDIATE")
+    c.execute("BEGIN" if _use_libsql() else "BEGIN IMMEDIATE")
     try:
         yield c
         c.execute("COMMIT")

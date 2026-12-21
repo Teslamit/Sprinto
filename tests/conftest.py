@@ -13,6 +13,8 @@ os.environ["SPRINTO_DISABLE_WEB"] = "1"
 os.environ.pop("HUNTER_API_KEY", None)
 os.environ.pop("HUBSPOT_ACCESS_TOKEN", None)
 os.environ.pop("OUTREACH_LIVE_SEND", None)
+for _k in ("TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN", "LIBSQL_URL", "LIBSQL_AUTH_TOKEN"):  # tests never touch a shared database
+    os.environ.pop(_k, None)
 
 
 @pytest.fixture()

@@ -98,19 +98,42 @@ async def _bad_value(_, exc: ValueError):
 
 # ---------------------------------------------------------------- helpers
 
+# List endpoints build their rows in a few batched queries rather than one query per row: with a shared hosted
+# database every query is a network round trip, so 140 companies must not mean 140 extra queries.
+
+def _in(ids) -> tuple[str, list]:
+    ids = list(dict.fromkeys(i for i in ids if i is not None))
+    return (",".join("?" for _ in ids) or "NULL"), ids
+
+
+def _company_rows(rows: list[dict]) -> list[dict]:
+    marks, ids = _in(c["id"] for c in rows)
+    contacts = {r["company_id"]: {k: r[k] for k in ("id", "name", "title", "email", "email_status")} for r in db.q(
+        f"SELECT company_id, id, name, title, email, email_status FROM contacts WHERE is_primary = 1 AND company_id IN ({marks})", ids)}
+    return [{**c, "status_label": orch.STATUS_LABELS.get(c["status"], c["status"]), "contact": contacts.get(c["id"])} for c in rows]
+
+
 def _company_row(c: dict) -> dict:
-    contact = db.one("SELECT id, name, title, email, email_status FROM contacts WHERE company_id = ? AND is_primary = 1", (c["id"],))
-    return {**c, "status_label": orch.STATUS_LABELS.get(c["status"], c["status"]), "contact": contact}
+    return _company_rows([c])[0]
+
+
+def _draft_rows(rows: list[dict]) -> list[dict]:
+    cm, cids = _in(d["company_id"] for d in rows)
+    companies = {c["id"]: c for c in db.q(f"SELECT id, name, domain, status, icp_score, is_demo FROM companies WHERE id IN ({cm})", cids)}
+    km, kids = _in(d["contact_id"] for d in rows)
+    contacts = {c["id"]: c for c in db.q(f"SELECT * FROM contacts WHERE id IN ({km})", kids)}
+    ev_ids = {d["id"]: (db.loads(d["evidence_ids_json"], []) or []) for d in rows}
+    em, eids = _in(i for ids in ev_ids.values() for i in ids)
+    evidence = {e["id"]: e for e in db.q(f"SELECT * FROM evidence WHERE id IN ({em})", eids)}
+    return [{**d, "company": companies.get(d["company_id"]), "contact": contacts.get(d["contact_id"]),
+             "evidence": [evidence[i] for i in ev_ids[d["id"]] if i in evidence],
+             "preferences_applied": db.loads(d["preferences_applied_json"], []),
+             "edited": d["body"].strip() != d["original_body"].strip() or d["subject"].strip() != d["original_subject"].strip()}
+            for d in rows]
 
 
 def _draft_row(d: dict) -> dict:
-    company = db.one("SELECT id, name, domain, status, icp_score, is_demo FROM companies WHERE id = ?", (d["company_id"],))
-    contact = db.one("SELECT * FROM contacts WHERE id = ?", (d["contact_id"],)) if d["contact_id"] else None
-    ids = db.loads(d["evidence_ids_json"], []) or []
-    evidence = [db.one("SELECT * FROM evidence WHERE id = ?", (i,)) for i in ids]
-    return {**d, "company": company, "contact": contact, "evidence": [e for e in evidence if e],
-            "preferences_applied": db.loads(d["preferences_applied_json"], []),
-            "edited": d["body"].strip() != d["original_body"].strip() or d["subject"].strip() != d["original_subject"].strip()}
+    return _draft_rows([d])[0]
 
 
 def _run_row(r: dict) -> dict:
@@ -161,13 +184,13 @@ def overview():
         # every stage counts companies (not messages), so it matches the outreach strip beside it
         ("reached", "Emailed"), ("replied_companies", "Replied"), ("meeting_companies", "Meeting booked"))]
     # Replies first (a prospect is waiting), then follow-ups, then first emails.
-    pending = [_draft_row(d) for d in db.q(
+    pending = _draft_rows(db.q(
         "SELECT * FROM drafts WHERE status = 'draft' ORDER BY CASE kind WHEN 'reply' THEN 0 WHEN 'follow_up' THEN 1 "
-        "ELSE 2 END, created_at LIMIT 6")]
+        "ELSE 2 END, created_at LIMIT 6"))
     drafted = {d["company_id"] for d in db.q("SELECT company_id FROM drafts WHERE status = 'draft'")}
-    attention = [_company_row(c) for c in db.q(
+    attention = _company_rows([c for c in db.q(
         "SELECT * FROM companies WHERE status IN ('failed','needs_review','contact_missing','follow_up_due','replied') "
-        "ORDER BY updated_at DESC LIMIT 12") if c["id"] not in drafted][:8]
+        "ORDER BY updated_at DESC LIMIT 12") if c["id"] not in drafted][:8])
     activity = db.q("SELECT e.*, c.name AS company FROM events e LEFT JOIN companies c ON c.id = e.company_id "
                     "WHERE e.kind IN ('decision','approval','gate','learning','error','run') ORDER BY e.id DESC LIMIT 12")
     sources = [{"source": r["source"], "n": r["n"]} for r in db.q(
@@ -380,7 +403,7 @@ def companies(q: str | None = None, status: str | None = None, decision: str | N
         sql += " AND is_demo = ?"
         params.append(1 if demo else 0)
     sql += f" ORDER BY {SORTS.get(sort, SORTS['recent'])}"
-    return [_company_row(c) for c in db.q(sql, params)]
+    return _company_rows(db.q(sql, params))
 
 
 @app.get("/api/companies/{cid}")
@@ -397,7 +420,7 @@ def company_detail(cid: int):
     return {
         "company": _company_row(c), "qualification": qual, "evidence": evidence,
         "contacts": db.q("SELECT * FROM contacts WHERE company_id = ? ORDER BY is_primary DESC, rank_score DESC", (cid,)),
-        "drafts": [_draft_row(d) for d in db.q("SELECT * FROM drafts WHERE company_id = ? AND status != 'superseded' ORDER BY id DESC", (cid,))],
+        "drafts": _draft_rows(db.q("SELECT * FROM drafts WHERE company_id = ? AND status != 'superseded' ORDER BY id DESC", (cid,))),
         "messages": db.q("SELECT * FROM messages WHERE company_id = ? ORDER BY id", (cid,)),
         "meetings": db.q("SELECT * FROM meetings WHERE company_id = ? ORDER BY start_utc", (cid,)),
         "events": db.q("SELECT * FROM events WHERE company_id = ? ORDER BY id DESC LIMIT 200", (cid,)),
@@ -486,7 +509,7 @@ def drafts(status: str = "draft"):
     statuses = status.split(",")
     rows = db.q(f"SELECT * FROM drafts WHERE status IN ({','.join('?' for _ in statuses)}) ORDER BY "
                 "CASE kind WHEN 'reply' THEN 0 WHEN 'follow_up' THEN 1 ELSE 2 END, created_at", statuses)
-    return [_draft_row(d) for d in rows]
+    return _draft_rows(rows)
 
 
 @app.get("/api/drafts/{draft_id}")
@@ -852,7 +875,14 @@ def integrations():
     llm = get_llm()
     failures = {r["target"]: r for r in db.q("SELECT target, detail, MAX(created_at) AS at FROM crm_syncs WHERE status = 'failed' GROUP BY target")}
     last_errors = db.q("SELECT agent, summary, ts FROM events WHERE kind = 'error' ORDER BY id DESC LIMIT 5")
+    shared = s.shared_db
     return {"items": [
+        {"key": "db", "name": "Database", "purpose": "Where every company, draft, reply and meeting is stored",
+         "status": "connected" if shared else ("local_only" if not s.serverless else "disabled"),
+         "mode": "Turso, shared by every server instance" if shared else ("Local SQLite file" if not s.serverless
+                 else "Temporary file per server instance: data can differ between visits and resets"),
+         "env": ["TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN"],
+         "note": "On Vercel, connect a Turso database so all visitors see the same data and it is kept."},
         {"key": "llm", "name": "Claude (Anthropic)", "purpose": "Research interpretation, qualification, drafting, reply triage",
          "status": "connected" if llm.available else "not_configured", "mode": llm.name if llm.available else "Rules engine",
          "env": ["ANTHROPIC_API_KEY", "SPRINTO_LLM_MODEL"],

@@ -155,8 +155,8 @@ def send(draft_id: int) -> dict:
         raise ApprovalError(f"Sending blocked: company is '{company['status']}', not approved")
 
     # Claim the draft first so two concurrent sends cannot both deliver.
-    with db.transaction() as c:
-        claimed = c.execute("UPDATE drafts SET status = 'sending' WHERE id = ? AND status = 'approved'", (draft_id,)).rowcount
+    # a single conditional UPDATE is atomic on its own, on SQLite and on a shared Turso database alike
+    claimed = db.q("UPDATE drafts SET status = 'sending' WHERE id = ? AND status = 'approved' RETURNING id", (draft_id,))
     if not claimed:
         raise ApprovalError("Already being sent")
     try:
