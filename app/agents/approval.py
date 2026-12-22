@@ -118,6 +118,27 @@ def reject(draft_id: int, reason: str) -> dict:
     return _draft(draft_id)
 
 
+def restore(draft_id: int) -> dict:
+    """Undo a rejection: the draft goes back into the queue, unapproved, exactly as it was. Refused once a newer
+    draft exists for the same company and kind (a regenerated version replaced it) or the company moved on."""
+    d = _draft(draft_id)
+    if d["status"] != "rejected":
+        raise ApprovalError(f"Only a rejected draft can be restored; this one is {d['status']}")
+    newer = db.scalar("SELECT COUNT(*) FROM drafts WHERE company_id = ? AND kind = ? AND id > ? AND status != 'superseded'",
+                      (d["company_id"], d["kind"], draft_id))
+    if newer:
+        raise ApprovalError("A newer draft already replaced this one, so it can't be restored")
+    company = db.one("SELECT status FROM companies WHERE id = ?", (d["company_id"],))
+    if d["kind"] == "initial" and company and company["status"] != "rejected":
+        raise ApprovalError("This company has moved on since the rejection, so the draft can't be restored")
+    db.update("drafts", draft_id, {"status": "draft", "rejected_reason": None, "updated_at": db.now_iso()})
+    db.log_event("approval", "approval", f"Growth Lead undid the rejection of draft #{draft_id}", company_id=d["company_id"])
+    if d["kind"] == "initial":
+        orch.transition(d["company_id"], "awaiting_approval", "rejection undone", agent="approval",
+                        next_action="Review the draft")
+    return _draft(draft_id)
+
+
 def regenerate(draft_id: int, instruction: str | None) -> int:
     d = _draft(draft_id)
     if d["status"] not in ("draft", "rejected"):

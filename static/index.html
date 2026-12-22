@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sprinto Growth Agent</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23116a5b'/%3E%3Cpath d='M10 17l4 4 8-10' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <script>try { const t = localStorage.getItem("sprinto-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+  <script>try { const t = localStorage.getItem("sprinto-theme"); if (t) document.documentElement.dataset.theme = t; if (localStorage.getItem("sprinto-rail") === "1") document.documentElement.dataset.rail = "1"; } catch {}
+    /* icon rail: chosen on a laptop, always on a tablet-sized window (navigation never disappears) */
+    if (document.documentElement.dataset.rail === "1" ? matchMedia("(min-width: 561px)").matches : matchMedia("(min-width: 561px) and (max-width: 960px)").matches) document.documentElement.classList.add("is-rail");</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
@@ -13,20 +15,47 @@
   <link rel="stylesheet" href="/static/hud.css">
   <link rel="stylesheet" href="/static/layout.css">
   <link rel="stylesheet" href="/static/theme.css">
+  <link rel="stylesheet" href="/static/nav.css">
 </head>
 <body>
-  <div class="app">
-    <header class="topbar" aria-label="Main navigation">
-      <a class="brand" href="#/overview">
-        <div class="brand-mark"><svg class="svg" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
-        <div><div class="brand-name">Sprinto Growth</div><div class="brand-sub">AI growth agent</div></div>
+  <div class="app sb-app">
+    <!-- phones and tablets: a slim bar with the menu button; the sidebar opens over the page as a drawer -->
+    <header class="mbar" aria-label="App bar">
+      <button class="mbar-btn" id="sb-open" type="button" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">
+        <svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span class="mbar-dot" id="mbar-dot" hidden></span>
+      </button>
+      <a class="mbar-brand" href="#/overview" aria-label="Sprinto Growth, overview">
+        <span class="brand-mark"><svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><span class="brand-name">Sprinto Growth</span>
       </a>
-      <nav class="topnav" id="nav"></nav>
-      <div class="nextstep-slot" id="nextstep"></div>
-      <div class="toptools" id="sidebar-foot"></div>
+      <button class="mbar-btn" type="button" data-finder aria-label="Go to a page, company or task">
+        <svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </button>
     </header>
+    <div class="sb-scrim" id="sb-scrim" hidden></div>
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <div class="sb-head">
+        <a class="brand sb-brand" href="#/overview">
+          <span class="brand-mark"><svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+          <span class="sb-fade"><span class="brand-name">Sprinto Growth</span><span class="brand-sub">AI growth agent</span></span>
+        </a>
+        <button class="sb-close" id="sb-close" type="button" aria-label="Close menu">
+          <svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="nextstep-slot sb-next" id="nextstep"></div>
+      <button class="sb-search" id="finder-btn" type="button" data-finder data-tip="Search (Ctrl K)" aria-label="Go to a page, company or task">
+        <svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span class="sb-fade sb-search-l">Search</span><kbd class="sb-fade">Ctrl K</kbd>
+      </button>
+      <div class="sb-navwrap">
+        <span class="sb-ind" id="sb-ind" aria-hidden="true"></span>
+        <nav class="sb-nav" id="nav" aria-label="Pages"></nav>
+      </div>
+      <div class="sb-foot" id="sidebar-foot"></div>
+    </aside>
     <main class="main" id="main" tabindex="-1"></main>
   </div>
+  <div class="sb-tip" id="sb-tip" role="tooltip" hidden></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <script src="/static/app.js"></script>
 </body>

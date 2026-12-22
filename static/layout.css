@@ -7,25 +7,21 @@
 
 /* ---------------------------------------------------------------- shell: top bar instead of sidebar */
 .app { display: block; min-height: 100vh; }
-.topbar {
-  position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 16px;
-  padding: 12px 28px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--border);
-}
-.topbar .brand { padding: 0; flex: none; }
-.topnav { min-width: 0; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); margin: 0 auto; overflow-x: auto; scrollbar-width: none; }
-.topnav::-webkit-scrollbar { display: none; }
-.topnav a { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 16px; border-radius: 999px; color: var(--text-2); font-weight: 500; white-space: nowrap; transition: background .15s, color .15s; }
-.topnav a:hover { color: var(--text); background: var(--hover); }
-.topnav a.active { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-[data-theme="dark"] .topnav a.active { box-shadow: 0 0 18px -4px rgba(46, 211, 246, .8); }
-.topnav a .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.topnav a .count { margin-left: 2px; font-size: var(--fs-xs); min-width: 18px; text-align: center; border-radius: 9px; padding: 0 5px; line-height: 18px; }
-.topnav a .count.hot { background: var(--accent); color: var(--on-accent); }
-.topnav a.active .count.hot { background: var(--on-accent); color: var(--accent); }
-.toptools { display: flex; align-items: center; gap: 6px; flex: none; }
-.icon-btn { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); cursor: pointer; transition: color .15s, border-color .15s; }
-.icon-btn:hover, .icon-btn.active { color: var(--accent-text); border-color: var(--accent); }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 .status-chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-2); margin-right: 4px; white-space: nowrap; }
 .sdot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
 .sdot.live { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: breathe 1.2s ease-in-out infinite; }
@@ -135,11 +131,11 @@
   .work-body { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); }
 }
 @media (max-width: 960px) {
-  .topbar { flex-wrap: wrap; padding: 10px 14px; gap: 10px; }
-  .topbar .brand-sub { display: none; }
-  .topnav { order: 3; width: 100%; margin: 0; }
-  .toptools { margin-left: auto; }
-  .toptools .icon-btn { width: 32px; height: 32px; }
+  
+  
+  
+  
+  
   .page { padding: 18px 14px 40px; }
   .page-head h1, [data-theme="dark"] .page-head h1 { font-size: 30px; }
   .kpis { gap: 18px; padding: 20px 18px; }
@@ -167,14 +163,14 @@
 /* ---------------------------------------------------------------- narrow panels and phones (≤ 560px) */
 @media (max-width: 560px) {
   /* top bar: logo mark + tools on one line, page tabs on the next, compact */
-  .topbar { gap: 8px; padding: 8px 10px; }
-  .topbar .brand-name { font-size: 13px; }
-  .toptools { gap: 4px; }
-  .toptools .icon-btn { width: 30px; height: 30px; }
-  .toptools .icon-btn .svg { width: 14px; height: 14px; }
-  .topnav { padding: 3px; }
-  .topnav a { height: 30px; padding: 0 11px; font-size: 12.5px; }
-  .topnav a .dot { display: none; }
+  
+  
+  
+  
+  
+  
+  
+  
 
   /* list rows: name gets the full width, the status badge moves under it */
   .witem { grid-template-columns: 34px minmax(0, 1fr); grid-template-areas: "av main" "av tag"; row-gap: 6px; padding: 10px; }
@@ -197,7 +193,7 @@
   .actionbar .row { width: 100%; }
   .actionbar .btn.pill-cta { flex: 1; justify-content: center; }
 }
-@media (max-width: 380px) { .topbar .brand-name, .topbar .brand-sub { display: none; } }
+
 .email-head { grid-template-columns: 70px minmax(0, 1fr); }
 .email-head > * { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 560px) {
@@ -243,8 +239,8 @@ h1, h2, h3, h4, .card-head h3, .work-head h3, .hero-head h3 { font-family: var(-
 .bill-in b { font-size: 24px; letter-spacing: -0.02em; }
 .bill-in span { font-family: var(--font); font-size: 12.5px; font-weight: 500; }
 .ring .k { font-size: 11.5px; }
-.topnav a { font-size: 14px; font-weight: 500; }
-.topnav a.active { font-weight: 600; }
+
+
 .brand-name { font-family: var(--font-display); font-size: 16px; letter-spacing: -0.01em; }
 .btn { font-weight: 500; font-size: 14px; }
 .btn.primary, .btn.pill-cta { font-weight: 600; }
@@ -256,7 +252,7 @@ h1, h2, h3, h4, .card-head h3, .work-head h3, .hero-head h3 { font-family: var(-
 .witem .sub, .table .sub-cell, .list-item .sub { font-size: 13px; }
 .table th { font-size: 12px; font-weight: 500; letter-spacing: 0; }
 .table td { font-size: 14px; }
-.work-tabs .n, .filterbar .label .n, .topnav a .count { font-family: var(--font-display); font-size: 12px; }
+.work-tabs .n, .filterbar .label .n{ font-family: var(--font-display); font-size: 12px; }
 kbd { font-size: 11.5px; }
 .email-body { font-family: var(--font); font-size: 15px; line-height: 1.7; }
 .email-subject { font-family: var(--font-display); font-size: 18px; letter-spacing: -0.01em; }
@@ -316,12 +312,12 @@ details.versions[open] > summary { border-bottom: 1px solid var(--border); }
 .review-progress .bar span { display: block; height: 100%; background: var(--green); border-radius: 3px; transition: width .5s var(--ease); }
 
 /* quick jump */
-.finder-btn { width: auto !important; padding: 0 10px 0 12px; gap: 8px; display: inline-flex !important; border-radius: 999px !important; color: var(--text-3); }
-.finder-btn .svg-wrap { display: inline-flex; }
-.finder-btn .fb-label { font-size: 13px; }
-.finder-btn kbd { font-size: 11px; }
-@media (max-width: 1180px) { .finder-btn .fb-label, .finder-btn kbd { display: none; } .finder-btn { width: 36px !important; padding: 0; justify-content: center; } }
-@media (max-width: 560px) { .finder-btn { width: 30px !important; } }
+
+
+
+
+
+
 .finder-ov { align-items: start; padding-top: 12vh; }
 .finder { width: min(620px, 100%); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 18px; box-shadow: var(--shadow-lg); overflow: hidden;
   animation: finder-in .22s var(--ease); transform-origin: 50% 0; }
@@ -397,8 +393,8 @@ details.versions[open] > summary { border-bottom: 1px solid var(--border); }
 /* give the page tabs room on laptop screens: the status chip and search label step aside (icons stay) */
 @media (max-width: 1440px) {
   .status-chip { display: none; }
-  .finder-btn .fb-label, .finder-btn kbd { display: none; }
-  .finder-btn { width: 36px !important; padding: 0; justify-content: center; }
+  
+  
 }
 
 /* discovery: find companies */
@@ -445,43 +441,40 @@ details.versions[open] > summary { border-bottom: 1px solid var(--border); }
    The six pages no longer fit beside the next-step button and tools in one top row, so on screens wider than
    a tablet the header becomes a fixed left panel: brand, the one next step, the pages, then the agent's tools.
    Phones and tablets keep the compact top bar. */
-.nav-ic, .tools-h, .tool-link .tl { display: none; }
+
 @media (min-width: 961px) {
   .app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
-  .topbar { position: sticky; top: 0; height: 100vh; overflow-y: auto; scrollbar-width: none;
-    flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 0; padding: 20px 14px 16px;
-    border-bottom: 0; border-right: 1px solid var(--border); }
-  .topbar::before { content: none; }
-  .topbar .brand { padding: 2px 8px 22px; }
-  .topbar .brand-sub { display: block; }
+  
+  
+  
+  
 
   /* the next step sits right under the brand: the first thing to do, always in reach */
   .nextstep-slot { order: 1; margin-bottom: 18px; }
   .next-step { width: 100%; height: auto; min-height: 42px; padding: 8px 12px; margin: 0; border-radius: 12px; white-space: normal; line-height: 1.25; }
   .next-step .ns-k { display: inline-block; }
 
-  .topnav { order: 2; flex-direction: column; align-items: stretch; gap: 2px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; overflow: visible; }
-  .topnav a { height: 40px; padding: 0 10px; border-radius: 10px; gap: 11px; font-size: 14.5px; }
-  .topnav a .dot { display: none; }
-  .topnav a .count { margin-left: auto; }
-  .topnav a.active { box-shadow: none; }
-  .nav-ic { display: inline-flex; }
-  .nav-ic .svg { width: 18px; height: 18px; }
+  
+  
+  
+  
+  
+  
+  
 
-  .toptools { order: 3; margin-top: auto; padding-top: 18px; display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
-  .toptools .finder-btn { order: -2; width: 100% !important; height: 38px; justify-content: flex-start; padding: 0 12px !important; margin-bottom: 14px; border-radius: 10px !important; }
-  .toptools .finder-btn .fb-label, .toptools .finder-btn kbd { display: inline; }
-  .toptools .finder-btn kbd { margin-left: auto; }
-  .tools-h { display: block; font-size: 12px; font-weight: 600; color: var(--text-3); padding: 0 10px 6px; }
-  .tool-link { width: 100% !important; height: 36px !important; border-radius: 10px !important; border: 0; background: none;
-    display: flex !important; align-items: center; justify-content: flex-start; gap: 11px; padding: 0 10px; font-size: 13.5px; color: var(--text-2); }
-  .tool-link .tl { display: inline; }
-  .tool-link:hover { background: var(--hover); color: var(--text); }
-  .tool-link.active { background: var(--hover); color: var(--text); }
-  .tool-link .svg { width: 17px; height: 17px; }
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
   .status-chip { order: 9; display: inline-flex !important; margin: 12px 0 0; justify-content: center; white-space: normal; height: auto; min-height: 30px; padding: 6px 10px; text-align: center; }
 }
-@media (min-width: 961px) and (max-height: 700px) { .topbar .brand { padding-bottom: 12px; } .topnav a { height: 36px; } .toptools .finder-btn { margin-bottom: 8px; } }
+
 /* the side panel takes ~230px, so drop the optional Funding column until there's room for every column */
 @media (min-width: 961px) and (max-width: 1439px) { .table .col-opt { display: none; } }
 @media (min-width: 961px) {
@@ -495,10 +488,7 @@ details.versions[open] > summary { border-bottom: 1px solid var(--border); }
   .split.three .wlist { max-height: 280px; }
 }
 /* phones and tablets: all six pages visible at once in two rows of three, nothing hidden off the edge */
-@media (max-width: 960px) {
-  .topnav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; overflow: visible; border-radius: 16px; }
-  .topnav a { justify-content: center; padding: 0 6px; }
-}
+
 
 /* Overview summary: numbers start at the top of the card (no floating gap); each coin stack stays inside its own column */
 .summary > .card:first-child .kpis { align-content: start; padding-top: 24px; }

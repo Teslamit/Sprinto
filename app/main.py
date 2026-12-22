@@ -345,6 +345,18 @@ def dismiss_candidate(cid: int):
     return {"ok": True}
 
 
+@app.post("/api/discovery/candidates/{cid}/restore")
+def restore_candidate(cid: int):
+    """Undo a dismissal: the headline returns to the review list."""
+    row = db.one("SELECT status FROM discovery_candidates WHERE id = ?", (cid,))
+    if not row:
+        raise HTTPException(404, "That headline no longer exists")
+    if row["status"] != "dismissed":
+        raise HTTPException(409, f"Only a dismissed headline can be restored; this one is {row['status']}")
+    db.update("discovery_candidates", cid, {"status": "new"})
+    return {"ok": True}
+
+
 # ---------------------------------------------------------------- runs & tasks
 
 @app.get("/api/runs")
@@ -560,6 +572,12 @@ class RejectBody(BaseModel):
 @app.post("/api/drafts/{draft_id}/reject")
 def reject_draft(draft_id: int, body: RejectBody):
     return _draft_row(approval.reject(draft_id, body.reason))
+
+
+@app.post("/api/drafts/{draft_id}/restore")
+def restore_draft(draft_id: int):
+    """Undo a rejection (the Undo button on the confirmation)."""
+    return _draft_row(approval.restore(draft_id))
 
 
 class RegenerateBody(BaseModel):
@@ -962,7 +980,7 @@ def keepalive(seconds: float = Query(25, ge=0, le=50)):
 def index():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     v = asset_version()
-    for name in ("styles.css", "hud.css", "layout.css", "theme.css", "app.js"):  # every local asset gets the version stamp
+    for name in ("styles.css", "hud.css", "layout.css", "theme.css", "nav.css", "app.js"):  # every local asset gets the version stamp
         html = html.replace(f"/static/{name}\"", f"/static/{name}?v={v}\"")
     html = html.replace("<html lang=\"en\"", f"<html data-asset-version=\"{v}\" lang=\"en\"", 1)
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})

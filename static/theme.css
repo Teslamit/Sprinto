@@ -53,9 +53,9 @@
 :root:not([data-theme="dark"]) .app { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce), (max-width: 560px) { :root:not([data-theme="dark"]) body::before { display: none; } }
 
-:root:not([data-theme="dark"]) .topbar { background: rgba(250, 252, 255, .78); backdrop-filter: blur(14px); }
+
 :root:not([data-theme="dark"]) .brand-mark { background: var(--accent); color: #fff; box-shadow: 0 6px 16px -6px rgba(10, 111, 181, .7); }
-:root:not([data-theme="dark"]) .topnav a.active { box-shadow: 0 8px 18px -10px rgba(10, 111, 181, .9); }
+
 :root:not([data-theme="dark"]) .next-step { box-shadow: 0 10px 22px -12px rgba(10, 111, 181, .9); }
 
 /* ---------------------------------------------------------------- panels: white sheets on paper, ink shadow */
@@ -137,7 +137,7 @@ h1, .metric .v, .card-head h3 { font-family: var(--font-display); letter-spacing
     linear-gradient(90deg, rgba(10, 111, 181, .14) 1px, transparent 1px) 0 0 / 32px 32px,
     linear-gradient(180deg, #eef3fa, #dfe7f2);
 }
-:root:not([data-theme="dark"]) .week3d .floor3d { background: linear-gradient(rgba(10, 111, 181, .12) 1px, transparent 1px) 0 22px / 100% 44px, linear-gradient(180deg, #eef3fa, #e1e9f3); }
+
 :root:not([data-theme="dark"]) .tower .f-top { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .55), 0 10px 24px -8px rgba(226, 104, 10, .55); }
 :root:not([data-theme="dark"]) .tower .pool { opacity: .5; }
 :root:not([data-theme="dark"]) .sc.tone-in .sc-fill, :root:not([data-theme="dark"]) .p7 i.here { box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--c, var(--t)) 70%, transparent); }
@@ -169,9 +169,9 @@ h1, .metric .v, .card-head h3 { font-family: var(--font-display); letter-spacing
 .stage3d .bill-in span { font-size: calc(10px / var(--lfit)); }
 .stage3d .tower .flab .bill-in span { font-size: calc(10px / var(--lfit)); }
 .stairs3d .stage3d .tower.t-here .flab span, .stairs3d .stage3d .tower.t-here .bill-in span { font-size: calc(11.5px / var(--lfit)); }
-.week3d .stage3d .bill-in span { font-size: calc(11.5px / var(--lfit)); }
-.week3d .stage3d .day-lab { font-size: calc(11.5px / var(--lfit)); }
-.week3d .stage3d .hour-lab { font-size: calc(10.5px / var(--lfit)); }
+
+
+
 
 /* ---- Approvals: queue | email | why, side by side once there is room, so you see the reasoning while you approve */
 @media (min-width: 1340px) {
@@ -269,13 +269,11 @@ h1, .metric .v, .card-head h3 { font-family: var(--font-display); letter-spacing
 @media (max-width: 760px) { .thread .msg.out { margin-left: 0; } .thread .msg.in { margin-right: 0; } }
 
 /* ---- Meetings: free slots on the 3D board, clickable; the picked one rises and is labelled */
-.week3d .tower.t-free { cursor: pointer; --c-top: color-mix(in srgb, var(--accent) 38%, transparent); --c-front: color-mix(in srgb, var(--accent) 22%, transparent);
-  --c-side: color-mix(in srgb, var(--accent) 16%, transparent); --c-right: color-mix(in srgb, var(--accent) 20%, transparent); --c-edge: var(--accent); --c-glow: transparent; }
-.week3d .tower.t-free .f-top { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.week3d .tower.t-free:hover .f-top { background: color-mix(in srgb, var(--accent) 60%, transparent); }
-.week3d .tower.t-free.on { --c-top: var(--accent); --c-front: color-mix(in srgb, var(--accent) 70%, #00131c); --c-side: color-mix(in srgb, var(--accent) 50%, #00131c);
-  --c-right: color-mix(in srgb, var(--accent) 60%, #00131c); --c-glow: color-mix(in srgb, var(--accent) 70%, transparent); }
-[data-theme="dark"] .week3d .tower.t-free.on .f-top { box-shadow: inset 0 0 0 1px #e6fbff, 0 0 22px var(--accent); }
+
+
+
+
+
 
 /* ---- ICP ring v2: meaning-coloured arc, no tick clutter, pass mark outside the ring */
 .ring.v2 { --size: 124px; }
@@ -305,7 +303,7 @@ h1, .metric .v, .card-head h3 { font-family: var(--font-display); letter-spacing
 .tower::before { content: ""; position: absolute; inset: 4px -10px -14px 6px; transform: translateZ(.3px); border-radius: 30%;
   background: radial-gradient(closest-side, rgba(8, 15, 30, .42), transparent); filter: blur(5px); pointer-events: none; }
 [data-theme="dark"] .tower::before { background: radial-gradient(closest-side, rgba(0, 0, 0, .7), transparent); }
-.tower.zero::before, .week3d .tower.t-free::before { opacity: .35; }
+.tower.zero::before{ opacity: .35; }
 .floor3d::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; transform: translateZ(.1px);
   background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 70%, transparent) 0%, transparent 45%); }
 

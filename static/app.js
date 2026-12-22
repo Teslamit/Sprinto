@@ -46,6 +46,8 @@ const ICONS = {
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   filter: '<path d="M3 5h18M7 12h10M10 19h4"/>',
+  panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
 };
 const icon = (n, cls = "") => `<svg class="svg ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ""}</svg>`;
 
@@ -56,20 +58,38 @@ async function api(method, path, body, opts = {}) {
   if (method !== "GET") state.settle = 3; // work may have been queued: keep refreshing for a few ticks
   let res;
   try { res = await fetch(path, init); }
-  catch { throw Object.assign(new Error("Can't reach the server. Is it running?"), { network: true }); }
+  catch { throw Object.assign(new Error(method === "GET" ? "Can't reach the server. Check your connection, then try again."
+    : "Can't reach the server, so this wasn't saved. Check your connection, then try again."), { network: true }); }
   let data = null;
   const text = await res.text();
   try { data = text ? JSON.parse(text) : null; } catch { data = { detail: text }; }
   if (!res.ok) {
-    let msg = data?.detail;
-    if (Array.isArray(msg)) msg = msg.map((d) => d.msg).join("; ");
-    const err = new Error(msg || `Request failed (${res.status})`);
+    const err = new Error(errorText(res.status, data, method));
     err.status = res.status; err.data = data;
     if (!opts.quiet) throw err;
     throw err;
   }
   if (method !== "GET" && !path.startsWith("/api/worker/")) pump();
   return data;
+}
+
+// Errors say what went wrong and what to do next, in the user's terms (never a bare status code).
+function errorText(status, data, method) {
+  let msg = data?.detail;
+  if (Array.isArray(msg)) {  // form validation: name the field that needs fixing
+    msg = msg.map((d) => {
+      const field = String((d.loc || []).filter((x) => x !== "body").slice(-1)[0] || "").replace(/_/g, " ");
+      const why = String(d.msg || "is not valid").replace(/^Value error, /, "");
+      return field ? `${field[0].toUpperCase()}${field.slice(1)}: ${why}` : why;
+    }).join(" · ");
+  }
+  if (typeof msg === "string" && msg && !/^<|Internal Server Error/i.test(msg)) return msg;
+  if (status === 404) return "That item no longer exists. It may have been removed; refresh to see the latest.";
+  if (status === 409) return "Someone or something changed this a moment ago. Refresh to see the latest, then try again.";
+  if (status === 429) return "Too many requests at once. Wait a few seconds, then try again.";
+  if (status >= 500) return method === "GET" ? "The server hit a problem loading this. Try again in a moment."
+    : "The server hit a problem, so this may not have been saved. Refresh to check, then try again.";
+  return `This didn't work (error ${status}). Try again.`;
 }
 
 // On a serverless host (Vercel) an instance is paused between requests, and the agents with it. While there is
@@ -85,13 +105,37 @@ function pump() {
 }
 
 // Confirmations say what happened and, where useful, offer the obvious next place to go.
+// An action is a link ({ label, href }) or an Undo ({ label: "Undo", undo: async () => ... }). A toast with Undo stays
+// longer and pauses while the pointer or keyboard focus is on it, so there is always time to take it back.
 function toast(message, type = "ok", action = null) {
+  const acts = [].concat(action || []);
   const el = document.createElement("div");
   el.className = `toast ${type === "error" ? "error" : ""}`;
-  el.innerHTML = `${icon(type === "error" ? "alert" : "check")}<div>${esc(message)}${action ? ` <a class="toast-act" href="${action.href}">${esc(action.label)}</a>` : ""}</div>`;
+  el.innerHTML = `${icon(type === "error" ? "alert" : "check")}<div class="toast-msg">${esc(message)}</div>${acts.length ? `<div class="toast-acts">${acts.map((a, i) =>
+    a.undo ? `<button class="toast-undo" type="button" data-a="${i}">${icon("undo", "sm")}${esc(a.label || "Undo")}</button>` : `<a class="toast-act" href="${a.href}">${esc(a.label)}</a>`).join("")}</div>` : ""}`;
   $("#toasts").appendChild(el);
-  el.querySelector(".toast-act")?.addEventListener("click", () => el.remove());
-  setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity .3s"; setTimeout(() => el.remove(), 300); }, type === "error" ? 6000 : action ? 6500 : 3500);
+  let left = type === "error" ? 7000 : acts.some((a) => a.undo) ? 9000 : acts.length ? 6500 : 3500, timer = null, since = 0;
+  const dismiss = () => { clearTimeout(timer); el.classList.add("out"); setTimeout(() => el.remove(), reducedMotion() ? 0 : 200); };
+  const run = () => { since = Date.now(); timer = setTimeout(dismiss, left); };
+  const hold = () => { if (timer) { clearTimeout(timer); timer = null; left = Math.max(1500, left - (Date.now() - since)); } };
+  el.addEventListener("mouseenter", hold); el.addEventListener("mouseleave", run);
+  el.addEventListener("focusin", hold); el.addEventListener("focusout", run);
+  el.querySelectorAll(".toast-act").forEach((a) => a.addEventListener("click", dismiss));
+  el.querySelectorAll(".toast-undo").forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true; b.innerHTML = '<span class="spinner"></span>Undoing';
+    try { await acts[+b.dataset.a].undo(); dismiss(); }
+    catch (e) { dismiss(); toast(`Couldn't undo: ${e.message}`, "error"); }
+  }));
+  run();
+}
+
+// The button you pressed confirms the result itself ("Sent ✓") before the item leaves: a clear, satisfying finish.
+async function doneMorph(btn, label) {
+  if (!btn?.isConnected) return;
+  btn.style.minWidth = `${btn.offsetWidth}px`;
+  btn.classList.add("btn-done"); btn.disabled = true;
+  btn.innerHTML = `<svg class="svg done-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>${esc(label)}</span>`;
+  await new Promise((r) => setTimeout(r, reducedMotion() ? 300 : 560));
 }
 
 function modal({ title, desc = "", body = "", confirm = "Confirm", cancel = "Cancel", danger = false, wide = false, onConfirm, onOpen }) {
@@ -347,28 +391,158 @@ function mount3d(host, html, { key, spin = 14, start = -28, rx = 62, natural = 5
 // Busy time is a low grey block, a meeting a tall glowing column, a tentative hold an amber one.
 const IST_PARTS = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 const istOf = (iso) => { const p = Object.fromEntries(IST_PARTS.formatToParts(new Date(iso)).map((x) => [x.type, x.value])); return { day: `${p.year}-${p.month}-${p.day}`, min: (+p.hour % 24) * 60 + +p.minute }; };
-function mountWeek(host, busy, meetings, free = []) {
+// Meetings: the next five working days as a readable week grid with depth. Days across, 10:00–18:00 IST down, laid
+// out straight so times read like a calendar. Importance is height: a meeting stands up out of the board, a tentative
+// hold a little lower, busy time sits almost flat, and free slots that pass every rule are dashed outlines you can
+// click to book. The board tilts a few degrees toward the pointer so the depth reads; a newly booked meeting rises.
+function mountWeek(host, busy, meetings, free = [], ctx = {}) {
   if (!host) return;
   const days = []; const d = new Date();
   while (days.length < 5) { const k = istOf(d.toISOString()).day; const wd = new Date(`${k}T12:00:00+05:30`).getUTCDay(); if (wd >= 1 && wd <= 5 && !days.includes(k)) days.push(k); d.setTime(d.getTime() + 86400000); }
-  const COL = 64, GAP = 14, ROW = 11, PAD = 22, START = 600, END = 1080, fw = days.length * (COL + GAP) - GAP + PAD * 2, fd = ((END - START) / 30) * ROW + PAD * 2;
-  const block = (iso, isoEnd, cls, h, label, pick = "") => {
-    const a = istOf(iso), b = istOf(isoEnd), col = days.indexOf(a.day); if (col < 0) return "";
-    const top = Math.max(0, (a.min - START) / 30) * ROW, len = Math.max(ROW, ((Math.min(END, b.min) - Math.max(START, a.min)) / 30) * ROW - 2);
-    if (a.min >= END || b.min <= START) return "";
-    return `<div class="tower ${cls}"${pick ? ` data-pick="${esc(pick)}" title="Free: ${esc(pick)}"` : ""} style="left:${PAD + col * (COL + GAP) + 4}px;top:${PAD + top + 1}px;width:${COL - 8}px;height:${len}px;--h:${h}px;--i:${col}">
-      <i class="f-back"></i><i class="f-left"></i><i class="f-front"></i><i class="f-right"></i><i class="f-top"></i>
-      ${label ? `<i class="leader" style="--l:22px"></i><div class="bill" style="--l:22px"><div class="bill-in"><span>${label}</span></div></div>` : ""}</div>`;
+  const START = 600, END = 1080, SPAN = END - START, today = istOf(new Date().toISOString());
+  const hm = (iso) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+  const place = (iso, isoEnd) => {
+    const a = istOf(iso), b = istOf(isoEnd), col = days.indexOf(a.day);
+    if (col < 0 || a.min >= END || b.min <= START) return null;
+    const top = (Math.max(START, a.min) - START) / SPAN * 100, h = (Math.min(END, b.min) - Math.max(START, a.min)) / SPAN * 100;
+    return { col, style: `top:${top.toFixed(3)}%;height:calc(${h.toFixed(3)}% - 3px)` };
   };
-  const dayLab = days.map((k, i) => { const dt = new Date(`${k}T12:00:00+05:30`); return `<span class="day-lab" style="left:${PAD + i * (COL + GAP)}px;top:${fd - PAD + 6}px;width:${COL}px">${dt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", timeZone: "Asia/Kolkata" })}</span>`; }).join("");
-  const hourLab = [600, 720, 840, 960, 1080].map((m) => `<span class="hour-lab" style="top:${PAD + ((m - START) / 30) * ROW - 7}px">${String(m / 60).padStart(2, "0")}:00</span>`).join("");
-  const blocks = busy.map((b) => block(b.start, b.end, "t-busy", 10, "")).join("")
-    + meetings.map((m) => block(m.start_utc, m.end_utc, m.status === "tentative" ? "t-tent" : "t-meet", 46, `${esc(m.company)} ${new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }).format(new Date(m.start_utc))}`)).join("")
-    // free times that pass every rule: low ghost blocks you can click to pick
-    + free.map((s) => block(s.start, s.end || new Date(new Date(s.start).getTime() + 1800000).toISOString(), `t-free${s.on ? " on" : ""}`, s.on ? 22 : 8, s.on ? "Selected" : "", s.start)).join("");
-  const html = `<div class="sky3d week3d" role="img" tabindex="0" aria-label="Next five working days: ${meetings.length} meetings booked, busy blocks shown in grey. Drag or use the arrow keys to rotate.">
-    <div class="stage3d" style="--fw:${fw}px;--fd:${fd}px"><div class="floor3d" style="width:${fw}px;height:${fd}px"><i class="floor-edge"></i>${dayLab}${hourLab}${blocks}</div></div></div>`;
-  mount3d(host, html, { key: "week", spin: 6, start: -20, rx: 56, maxH: 46, lift: 50 });
+  const cols = days.map(() => []);
+  busy.forEach((b, bi) => { const p = place(b.start, b.end); if (p) cols[p.col].push(`<button type="button" class="wk-b wk-busy" style="${p.style}" data-busy="${bi}" aria-label="Busy: ${esc(b.title || "")} ${hm(b.start)} to ${hm(b.end)}"><span>${esc(b.title || "Busy")}</span></button>`); });
+  for (const s of free) {
+    const e = s.end || new Date(new Date(s.start).getTime() + 1800000).toISOString(), p = place(s.start, e);
+    if (p) cols[p.col].push(`<button type="button" class="wk-b wk-free${s.on ? " on" : ""}" style="${p.style}" data-pick="${esc(s.start)}" aria-pressed="${!!s.on}" aria-label="Free: ${esc(s.label || hm(s.start))}" title="Free: ${esc(s.label || hm(s.start))}"><span>${s.on ? "Selected" : hm(s.start)}</span></button>`);
+  }
+  const nextId = meetings.filter((m) => m.status !== "tentative" && new Date(m.end_utc) > new Date()).sort((a, b) => new Date(a.start_utc) - new Date(b.start_utc))[0]?.id;
+  for (const m of meetings) {
+    const p = place(m.start_utc, m.end_utc); if (!p) continue;
+    const tent = m.status === "tentative", fresh = state.justBooked === m.id;
+    cols[p.col].push(`<a class="wk-b ${tent ? "wk-tent" : "wk-meet"}${fresh ? " fresh" : ""}${m.id === nextId ? " next" : ""}" style="${p.style}" href="#/company/${m.company_id}" data-m="${m.id}" aria-haspopup="dialog" title="${tent ? "Tentative" : m.id === nextId ? "Next meeting" : "Meeting"}: ${esc(m.company)} ${hm(m.start_utc)}"><b>${esc(m.company)}</b><span>${hm(m.start_utc)}</span></a>`);
+  }
+  state.justBooked = null;
+  const nowPct = today.min > START && today.min < END ? ((today.min - START) / SPAN * 100).toFixed(2) : null;
+  const head = days.map((k) => { const dt = new Date(`${k}T12:00:00+05:30`), isToday = k === today.day;
+    return `<div class="wk-day${isToday ? " today" : ""}"><span>${dt.toLocaleDateString("en-GB", { weekday: "short", timeZone: "Asia/Kolkata" })}</span><b>${dt.toLocaleDateString("en-GB", { day: "numeric", timeZone: "Asia/Kolkata" })}</b></div>`; }).join("");
+  const hours = Array.from({ length: SPAN / 60 + 1 }, (_, i) => i < SPAN / 60
+    ? `<button type="button" class="wk-hr" data-hour="${START + i * 60}" style="top:${(i * 60 / SPAN * 100).toFixed(3)}%" aria-haspopup="dialog" aria-label="Everything at ${String(10 + i).padStart(2, "0")}:00 this week">${String(10 + i).padStart(2, "0")}:00</button>`
+    : `<span style="top:100%">18:00</span>`).join("");
+  // one invisible cell per half hour: the browser's own 3D hit-testing then tells exactly which time was clicked
+  const cells = Array.from({ length: SPAN / 30 }, (_, j) => `<i class="wk-cell" data-min="${START + j * 30}" style="top:${(j * 30 / SPAN * 100).toFixed(3)}%;height:${(30 / SPAN * 100).toFixed(3)}%"></i>`).join("");
+  const intro = !host.dataset.mounted && !reducedMotion(); host.dataset.mounted = "1";
+  host.innerHTML = `<div class="wk3d${intro ? " intro" : ""}" role="group" aria-label="Next five working days: ${plural(meetings.length, "meeting")}, busy time in grey${free.length ? ", free times you can pick as dashed outlines" : ""}">
+    <div class="wk-board"><div class="wk-head"><span></span>${head}</div>
+      <div class="wk-body"><div class="wk-hours">${hours}</div>${cols.map((c, i) => `<div class="wk-col${days[i] === today.day ? " today" : ""}" style="--i:${i}" data-day="${days[i]}">${cells}${days[i] === today.day && nowPct ? '<i class="wk-past" aria-hidden="true"></i>' : ""}${c.join("")}${days[i] === today.day && nowPct ? '<i class="wk-now" aria-hidden="true"><b></b></i>' : ""}</div>`).join("")}</div></div></div>`;
+  const root = $(".wk3d", host), board = $(".wk-board", root);
+  // "now" glides down the day in real time: one linear animation from this minute to 18:00, run by the compositor,
+  // so it moves continuously and smoothly; the time already gone in today's column shades behind it
+  const now = $(".wk-now", root), past = $(".wk-past", root);
+  if (now) {
+    const H = now.parentElement.clientHeight, startPx = (today.min - START) / SPAN * H, left = Math.max(1, (END - today.min) * 60000 - new Date().getSeconds() * 1000);
+    const z = "translateZ(38px)";
+    now.style.transform = `translateY(${startPx}px) ${z}`; past.style.transform = `scaleY(${startPx / H})`;
+    if (!reducedMotion()) {
+      now.animate([{ transform: `translateY(${startPx}px) ${z}` }, { transform: `translateY(${H}px) ${z}` }], { duration: left, easing: "linear", fill: "forwards" });
+      past.animate([{ transform: `scaleY(${startPx / H})` }, { transform: "scaleY(1)" }], { duration: left, easing: "linear", fill: "forwards" });
+    }
+  }
+  // Clicking anything opens a popup with its details and what you can do there.
+  const dayName = (k) => new Date(`${k}T12:00:00+05:30`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+  const t2 = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+  const isoAt = (day, min) => `${day}T${t2(min)}:00+05:30`;
+  const overlaps = (day, a, b) => (x) => { const s1 = istOf(x.start || x.start_utc), e1 = istOf(x.end || x.end_utc); return s1.day === day && s1.min < b && e1.min > a; };
+  const rowMeeting = (m) => `<button type="button" class="wp-row" data-open-m="${m.id}"><i class="wp-dot ${m.status === "tentative" ? "tent" : "meet"}"></i><span><b>${esc(m.company)}</b><small>${hm(m.start_utc)}–${hm(m.end_utc)} · ${m.status === "tentative" ? "Tentative" : "Meeting"}</small></span></button>`;
+  const rowBusy = (b) => `<div class="wp-row static"><i class="wp-dot busy"></i><span><b>${esc(b.title || "Busy")}</b><small>${hm(b.start)}–${hm(b.end)} · On your calendar</small></span></div>`;
+  const bookBlock = (startIso) => {
+    const co = ctx.company?.();
+    if (!co) return `<p class="wp-note">Meetings can be booked once you have contacted a prospect.</p>`;
+    return `<div class="wp-check" data-check="${esc(startIso)}"><span class="spinner"></span> Checking this time for ${esc(co.name)}…</div>`;
+  };
+  const runCheck = async (pop) => {
+    const box = $("[data-check]", pop); if (!box) return;
+    const start = box.dataset.check, co = ctx.company?.();
+    try {
+      const res = await api("POST", "/api/meetings/validate", { start, company_id: co.id });
+      if (!pop.isConnected) return;
+      box.outerHTML = res.valid
+        ? `<div class="wp-ok">${icon("check", "sm")}<span>Free, and it follows every scheduling rule.</span></div><div class="wp-actions"><button class="btn primary sm" data-book="${esc(start)}">${icon("calendar", "sm")}Book with ${esc(co.name)}</button></div>`
+        : `<div class="wp-bad">${icon("alert", "sm")}<div><b>Can't be booked:</b><ul>${res.violations.map((v) => `<li>${esc(v)}</li>`).join("")}</ul></div></div>`;
+      $("[data-book]", pop)?.addEventListener("click", (e) => withBusy(e.currentTarget, async () => { await ctx.book(start); closeWeekPop(); }));
+    } catch (err) { if (pop.isConnected) box.outerHTML = `<div class="wp-bad">${icon("alert", "sm")}<span>${esc(err.message)}</span></div>`; }
+  };
+  const meetingPop = (m) => openWeekPop(root, `
+      <div class="wp-head"><i class="wp-dot ${m.status === "tentative" ? "tent" : "meet"}"></i><div><h4>${esc(m.company)}</h4><p>${esc(dayName(istOf(m.start_utc).day))} · ${hm(m.start_utc)}–${hm(m.end_utc)} IST</p></div></div>
+      <dl class="wp-dl">${m.contact_name ? `<dt>With</dt><dd>${esc(m.contact_name)}${m.contact_title ? `, ${esc(m.contact_title)}` : ""}</dd>` : ""}
+        <dt>Status</dt><dd>${m.status === "tentative" ? "Tentative: waiting for the prospect to confirm" : "Confirmed"}</dd>
+        <dt>Calendar</dt><dd>${m.simulated ? "Demo calendar (simulated; no real invite was sent)" : "Google Calendar"}</dd>
+        <dt>Your time</dt><dd>${esc(new Date(m.start_utc).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" }))} (your timezone)</dd></dl>
+      <div class="wp-actions"><a class="btn sm" href="#/company/${m.company_id}">Open company</a>${$(`[data-resched="${m.id}"]`) ? `<button class="btn sm" data-act="resched" data-id="${m.id}">Reschedule</button><button class="btn sm danger" data-act="cancel" data-id="${m.id}">Cancel</button>` : ""}</div>`);
+  const cellPop = (day, min) => {
+    const a = min, b = min + 30, here = [...meetings.filter(overlaps(day, a, b)).map(rowMeeting), ...busy.filter(overlaps(day, a, b)).map(rowBusy)];
+    openWeekPop(root, `<div class="wp-head"><i class="wp-dot slot"></i><div><h4>${esc(dayName(day))}</h4><p>${t2(a)}–${t2(b)} IST · 30 min</p></div></div>
+      ${here.length ? `<div class="wp-list">${here.join("")}</div>` : `<p class="wp-note">Nothing is scheduled at this time.</p>`}${bookBlock(isoAt(day, a))}`, runCheck);
+  };
+  const hourPop = (min) => {
+    const rows = days.map((k) => { const items = [...meetings.filter(overlaps(k, min, min + 60)).map(rowMeeting), ...busy.filter(overlaps(k, min, min + 60)).map(rowBusy)];
+      return `<div class="wp-day"><span class="wp-dk">${esc(new Date(`${k}T12:00:00+05:30`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", timeZone: "Asia/Kolkata" }))}</span>${items.join("") || '<span class="wp-free">Free</span>'}</div>`; }).join("");
+    openWeekPop(root, `<div class="wp-head"><i class="wp-dot slot"></i><div><h4>${t2(min)}–${t2(min + 60)} this week</h4><p>Everything booked in this hour, day by day</p></div></div><div class="wp-week">${rows}</div>`);
+  };
+  root.addEventListener("click", (e) => {
+    const m = e.target.closest("[data-m]"), bz = e.target.closest("[data-busy]"), fr = e.target.closest("[data-pick]"), hr = e.target.closest("[data-hour]"), col = e.target.closest(".wk-col");
+    if (m) { e.preventDefault(); return meetingPop(meetings.find((x) => x.id === +m.dataset.m)); }
+    if (bz) { const b = busy[+bz.dataset.busy], k = istOf(b.start).day;
+      return openWeekPop(root, `<div class="wp-head"><i class="wp-dot busy"></i><div><h4>${esc(b.title || "Busy")}</h4><p>${esc(dayName(k))} · ${hm(b.start)}–${hm(b.end)} IST</p></div></div><p class="wp-note">This time is taken on your calendar, so the agent never offers it to prospects.</p>`); }
+    if (fr) { const slot = free.find((x) => x.start === fr.dataset.pick) || { start: fr.dataset.pick }, k = istOf(slot.start).day;
+      root.dispatchEvent(new CustomEvent("select", { detail: slot.start }));
+      return openWeekPop(root, `<div class="wp-head"><i class="wp-dot slot"></i><div><h4>Free: ${esc(dayName(k))}</h4><p>${hm(slot.start)} IST · 30 min</p></div></div>${bookBlock(slot.start)}`, runCheck); }
+    if (hr) return hourPop(+hr.dataset.hour);
+    const cell = e.target.closest("[data-min]");
+    if (col && cell) return cellPop(col.dataset.day, +cell.dataset.min);
+  });
+  // the board leans a few degrees toward the pointer (mouse only, never on touch or with reduced motion)
+  if (!reducedMotion() && matchMedia("(hover: hover) and (pointer: fine)").matches) {
+    let raf = 0;
+    root.addEventListener("pointermove", (e) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+      const r = root.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+      board.style.setProperty("--ry", `${(x * 7).toFixed(2)}deg`); board.style.setProperty("--rx", `${(14 - y * 6).toFixed(2)}deg`); }); });
+    root.addEventListener("pointerleave", () => { cancelAnimationFrame(raf); board.style.removeProperty("--ry"); board.style.removeProperty("--rx"); });
+  }
+}
+
+// One small popup at a time, opened where you clicked. Esc, a click outside or opening another closes it; focus moves
+// into it and returns to what you clicked. It grows from the click point (origin-aware), quickly.
+let weekPop = null;
+function closeWeekPop(returnFocus = true) {
+  if (!weekPop) return;
+  const { el, back, off } = weekPop; weekPop = null; off();
+  el.classList.add("out"); setTimeout(() => el.remove(), reducedMotion() ? 0 : 140);
+  if (returnFocus && back?.isConnected) back.focus({ preventScroll: true });
+}
+function openWeekPop(root, html, onOpen) {
+  closeWeekPop(false);
+  const back = document.activeElement, ev = window.event, el = document.createElement("div");
+  el.className = "wk-pop"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "false");
+  el.innerHTML = `<button class="wp-x" type="button" aria-label="Close">${icon("x", "sm")}</button>${html}`;
+  document.body.appendChild(el);
+  const ar = (ev && ev.clientX != null && ev.detail) ? { x: ev.clientX, y: ev.clientY } : (() => { const r = (back || root).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })();
+  const w = el.offsetWidth, h = el.offsetHeight, pad = 12;
+  let x = ar.x + 14, y = ar.y - 20;
+  if (x + w > innerWidth - pad) x = ar.x - w - 14;
+  x = Math.max(pad, x); y = Math.max(pad, Math.min(y, innerHeight - h - pad));
+  el.style.left = `${x}px`; el.style.top = `${y}px`;
+  el.style.transformOrigin = `${ar.x - x}px ${ar.y - y}px`;
+  requestAnimationFrame(() => el.classList.add("in"));
+  const onDoc = (e) => { if (!el.contains(e.target) && !e.target.closest?.(".wk3d")) closeWeekPop(false); };
+  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); closeWeekPop(); } };
+  const onScroll = () => closeWeekPop(false);
+  document.addEventListener("pointerdown", onDoc, true); document.addEventListener("keydown", onKey);
+  addEventListener("scroll", onScroll, { passive: true, once: true }); addEventListener("hashchange", onScroll, { once: true });
+  weekPop = { el, back, off: () => { document.removeEventListener("pointerdown", onDoc, true); document.removeEventListener("keydown", onKey); removeEventListener("scroll", onScroll); } };
+  $(".wp-x", el).onclick = () => closeWeekPop();
+  // reschedule / cancel reuse the buttons in the meeting list below, so they behave exactly the same
+  el.querySelectorAll("[data-act]").forEach((b) => b.onclick = () => { const t = $(`[data-${b.dataset.act === "resched" ? "resched" : "cancelm"}="${b.dataset.id}"]`); closeWeekPop(false); t?.click(); });
+  el.querySelectorAll("[data-open-m]").forEach((b) => b.onclick = () => { const a = root.querySelector(`[data-m="${b.dataset.openM}"]`); a?.click(); });
+  setTimeout(() => ($("button:not(.wp-x), a", el) || $(".wp-x", el))?.focus({ preventScroll: true }), 20);
+  if (onOpen) onOpen(el);
 }
 
 // Overview: the funnel — one amber tower per stage, height = count.
@@ -501,7 +675,7 @@ const state = { meta: null, page: null, live: null, busy: false, dirty: false, s
 // so pages always pick up the final state even when a run finishes between two polls.
 const agentsBusy = () => (state.meta?.active_tasks || 0) > 0 || state.settle > 0;
 
-// Primary work happens in the pill nav; the agent's own pages are icon buttons on the right.
+// The daily workflow, in pipeline order, then the agent's own pages.
 const NAV = [["overview", "Overview", "home"], ["discovery", "Discovery", "radar"], ["pipeline", "Pipeline", "list"],
   ["approvals", "Approvals", "mailcheck"], ["inbox", "Inbox", "inbox"], ["meetings", "Meetings", "calendar"]];
 const TOOLS = [["activity", "Agent activity", "activity"], ["learning", "Learning", "memory"], ["integrations", "Integrations", "plug"], ["settings", "Settings", "settings"]];
@@ -517,27 +691,220 @@ function nextStep(m = state.meta || {}) {
   return { label: "Import more companies", href: "#/discovery", page: "discovery", why: "Nothing is waiting on you. Add companies to keep the pipeline full.", calm: true };
 }
 
+// ---- Sidebar. Two labelled groups (the daily workflow in pipeline order, then the agent's own pages), one highlight
+// that glides to the page you open, live counts for work waiting on you, and an honest status card at the bottom.
+// Laptops: a fixed panel that can shrink to an icon rail ([ key). Phones and tablets: the same panel as a drawer.
+const NAV_GROUPS = [["Workflow", NAV], ["Agent", TOOLS]];
+// panel or rail beside the page (wider than a phone); a drawer on phones
+const desktopNav = () => !matchMedia("(max-width: 560px)").matches;
+const tabletNav = () => matchMedia("(min-width: 561px) and (max-width: 960px)").matches;
+const railOn = () => document.documentElement.classList.contains("is-rail");
+function syncRail() {
+  const root = document.documentElement;
+  root.classList.toggle("is-rail", desktopNav() && (tabletNav() || root.dataset.rail === "1"));
+}
+
 function renderNav(active) {
   const m = state.meta || {};
   const counts = { approvals: m.awaiting_approval, inbox: m.needs_attention };
-  const prevCounts = state.navCounts || {}; state.navCounts = counts;
-  const navHtml = NAV.map((n) => `<a href="#/${n[0]}" class="${active === n[0] ? "active" : ""}" ${active === n[0] ? 'aria-current="page"' : ""}>${active === n[0] ? '<span class="dot"></span>' : ""}<span class="nav-ic">${icon(n[2])}</span><span class="lbl">${n[1]}</span>${counts[n[0]] ? `<span class="count hot ${prevCounts[n[0]] != null && counts[n[0]] > prevCounts[n[0]] ? "bump" : ""}">${counts[n[0]]}</span>` : ""}</a>`).join("");
-  const dark = document.documentElement.dataset.theme === "dark";
+  const prev = state.navCounts || {}; state.navCounts = counts;
+  const link = ([key, label, ic]) => {
+    const n = counts[key] || 0, on = active === key;
+    const moved = prev[key] != null && n !== (prev[key] || 0) ? (n > (prev[key] || 0) ? "up" : "down") : "";
+    const tip = n ? `${label}: ${n.toLocaleString()} ${key === "inbox" ? (n === 1 ? "reply" : "replies") : (n === 1 ? "item" : "items")} waiting on you` : label;
+    return `<a href="#/${key}" class="sb-link${on ? " active" : ""}" data-key="${key}" data-tip="${esc(tip)}"${on ? ' aria-current="page"' : ""}>
+      <span class="sb-ic">${icon(ic)}${n ? '<span class="sb-pip" aria-hidden="true"></span>' : ""}</span><span class="sb-fade sb-lbl">${label}</span>${n ? `<span class="sb-count ${moved}" aria-hidden="true">${n > 999 ? "999+" : n}</span><span class="sr">, ${n.toLocaleString()} waiting</span>` : ""}</a>`;
+  };
+  const navHtml = NAV_GROUPS.map(([g, items]) => `<div class="sb-group" role="group" aria-label="${g}"><div class="sb-gh" aria-hidden="true"><span class="sb-fade">${g}</span></div>${items.map(link).join("")}</div>`).join("");
+
   const ns = nextStep(m);
-  const nextHtml = m.companies != null && ns.page !== active && active !== "overview" && !ns.calm ? `<a class="next-step" href="${ns.href}" title="${esc(ns.why)}"><span class="ns-k">Next</span>${esc(ns.label)}</a>` : "";
-  if ($("#nextstep") && $("#nextstep").dataset.html !== nextHtml) { $("#nextstep").innerHTML = nextHtml; $("#nextstep").dataset.html = nextHtml; }
-  const toolsHtml = `<button class="icon-btn finder-btn" id="finder-btn" title="Go to anything (Ctrl+K)" aria-label="Go to a page, company or task"><span class="svg-wrap">${icon("search")}</span><span class="fb-label">Search</span><kbd>Ctrl K</kbd></button><span class="status-chip" title="${m.llm?.available ? "Claude connected" : "No ANTHROPIC_API_KEY — agents use deterministic rules"}">
-      <span class="sdot ${m.active_tasks ? "live" : ""}"></span>${m.active_tasks ? `${plural(m.active_tasks, "task")} running` : "Agents idle"} · ${m.llm?.available ? "Claude" : "Rules"}${m.demo_companies ? " · Demo data" : ""}</span>
-    <span class="tools-h">Agent</span>${TOOLS.map((t) => `<a class="icon-btn tool-link ${active === t[0] ? "active" : ""}" href="#/${t[0]}" title="${t[1]}" aria-label="${t[1]}" ${active === t[0] ? 'aria-current="page"' : ""}>${icon(t[2])}<span class="tl">${t[1]}</span></a>`).join("")}
-    <button class="icon-btn tool-link" id="theme-toggle" title="${dark ? "Switch to light theme" : "Switch to dark theme"}" aria-label="${dark ? "Switch to light theme" : "Switch to dark theme"}" aria-pressed="${dark}">${icon(dark ? "sun" : "moon")}<span class="tl">${dark ? "Light theme" : "Dark theme"}</span></button>`;
-  // only touch the DOM when something changed, so hover and focus survive the 2-second refresh
-  if ($("#nav").dataset.html !== navHtml) {
-    const nav = $("#nav"); nav.innerHTML = navHtml; nav.dataset.html = navHtml;
-    const act = $("a.active", nav); // keep the current page's tab in view when the row scrolls
-    if (act) nav.scrollLeft = Math.max(0, act.offsetLeft - (nav.clientWidth - act.offsetWidth) / 2);
-  }
-  if ($("#sidebar-foot").dataset.html !== toolsHtml) { $("#sidebar-foot").innerHTML = toolsHtml; $("#sidebar-foot").dataset.html = toolsHtml; }
+  const nextHtml = m.companies != null && ns.page !== active && active !== "overview" && !ns.calm
+    ? `<a class="next-step sb-nextlink" href="${ns.href}" data-tip="Next: ${esc(ns.label)}" title="${esc(ns.why)}"><span class="sb-next-ic">${icon("arrow")}</span><span class="sb-fade"><span class="ns-k">Next</span>${esc(ns.label)}</span></a>` : "";
+  if ($("#nextstep").dataset.html !== nextHtml) { $("#nextstep").innerHTML = nextHtml; $("#nextstep").dataset.html = nextHtml; }
+
+  const dark = document.documentElement.dataset.theme === "dark", rail = document.documentElement.dataset.rail === "1";
+  const live = (m.active_tasks || 0) > 0;
+  const engine = m.llm?.available ? "Claude" : "Rules engine";
+  const statusTip = live ? `Agents working: ${plural(m.active_tasks, "task")} running. Open agent activity` : `Agents idle · ${engine}${m.demo_companies ? " · demo data loaded" : ""}`;
+  const footHtml = `<a class="sb-status${live ? " live" : ""}" href="#/activity" data-tip="${esc(statusTip)}" aria-label="${esc(statusTip)}">
+      <span class="sb-sdot" aria-hidden="true"></span>
+      <span class="sb-fade sb-st"><b>${live ? `Working on ${plural(m.active_tasks, "task")}` : "Agents idle"}</b><small>${live ? "Live · see activity" : `${engine}${m.demo_companies ? " · Demo data" : ""}`}</small></span>
+      ${live ? '<span class="sb-fade sb-bar" aria-hidden="true"><i></i></span>' : ""}</a>
+    <div class="sb-tools">
+      <button class="sb-tool" id="theme-toggle" type="button" data-tip="${dark ? "Light theme" : "Dark theme"}" aria-label="${dark ? "Switch to light theme" : "Switch to dark theme"}" aria-pressed="${dark}">${icon(dark ? "sun" : "moon")}<span class="sb-fade">${dark ? "Light theme" : "Dark theme"}</span></button>
+      <button class="sb-tool sb-railbtn" id="sb-rail" type="button" data-tip="${rail ? "Expand sidebar ( [ )" : "Collapse sidebar ( [ )"}" title="${rail ? "" : "Collapse to icons ( [ )"}" aria-label="${rail ? "Expand sidebar" : "Collapse sidebar to icons"}" aria-expanded="${!rail}" aria-controls="sidebar">${icon("panel")}</button>
+    </div>`;
+
+  const nav = $("#nav");
+  if (nav.dataset.html !== navHtml) { nav.innerHTML = navHtml; nav.dataset.html = navHtml; }
+  if ($("#sidebar-foot").dataset.html !== footHtml) { $("#sidebar-foot").innerHTML = footHtml; $("#sidebar-foot").dataset.html = footHtml; }
+  const waiting = (counts.approvals || 0) + (counts.inbox || 0), dot = $("#mbar-dot");
+  if (dot) { dot.hidden = !waiting; $("#sb-open").setAttribute("aria-label", waiting ? `Open menu, ${plural(waiting, "item")} waiting on you` : "Open menu"); }
+  placeInd();
 }
+
+// One highlight glides to the active page: it stretches toward where you clicked and settles there. It moves with a
+// transform animation, which the browser runs off the main thread, and starts on the click itself, so it stays smooth
+// while the next page is still being built. A new click retargets it from wherever it is (no stutter). Keyboard
+// navigation, the first paint and reduced motion move it instantly.
+function placeInd(force = false, target = null) {
+  const ind = $("#sb-ind"), a = target || $("#nav a.active");
+  if (!ind) return;
+  if (!a || !a.offsetParent) { ind.classList.remove("on"); state.indY = null; return; }
+  const box = ind.parentElement.getBoundingClientRect(), r = a.getBoundingClientRect();
+  const y = Math.round(r.top - box.top), h = Math.round(r.height);
+  if (!force && state.indY === y && state.indH === h) return;
+  const instant = force || state.indY == null || state.lastInput === "key" || reducedMotion() || !ind.classList.contains("on");
+  // where it is right now (mid-flight included), so an interrupted glide continues from there
+  const cur = new DOMMatrixReadOnly(getComputedStyle(ind).transform === "none" ? undefined : getComputedStyle(ind).transform);
+  const fromY = cur.m42, fromH = state.indH || h;
+  state.indAnim?.cancel();
+  ind.style.height = `${h}px`; ind.style.transform = `translateY(${y}px)`; ind.classList.add("on");
+  state.indY = y; state.indH = h;
+  if (instant || Math.abs(fromY - y) < 1) return;
+  const dist = Math.abs(y - fromY), stretch = 1 + Math.min(0.55, dist / (h * 5));
+  state.indAnim = ind.animate([
+    { transform: `translateY(${fromY}px) scaleY(${fromH / h})` },
+    { transform: `translateY(${fromY + (y - fromY) * 0.62}px) scaleY(${stretch})`, offset: 0.45 },
+    { transform: `translateY(${y}px) scaleY(1)` },
+  ], { duration: Math.round(Math.min(340, 200 + dist * 0.35)), easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+}
+// start the glide on the click itself, before the next page loads
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.("#nav a.sb-link");
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0 || a.classList.contains("active")) return;
+  placeInd(false, a);
+});
+
+// Was the last action a key press or a pointer? Motion answers pointers; keyboard users get instant results.
+addEventListener("pointerdown", () => { state.lastInput = "pointer"; }, true);
+addEventListener("keydown", (e) => { if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) state.lastInput = "key"; }, true);
+addEventListener("resize", () => placeInd(true));
+
+// ---- icon rail: one click or "[" shrinks the panel to icons; the choice is remembered
+function setRail(on) {
+  const root = document.documentElement;
+  if (state.lastInput === "key" || reducedMotion()) { root.classList.add("sb-instant"); setTimeout(() => root.classList.remove("sb-instant"), 50); }
+  if (on) root.dataset.rail = "1"; else delete root.dataset.rail;
+  syncRail();
+  try { localStorage.setItem("sprinto-rail", on ? "1" : "0"); } catch { /* private mode */ }
+  hideTip(true);
+  $("#sidebar-foot").dataset.html = ""; renderNav(parseRoute().name === "company" ? "pipeline" : parseRoute().name);
+  placeInd(true);
+}
+document.addEventListener("click", (e) => { if (e.target.closest("#sb-rail") && desktopNav() && !tabletNav()) setRail(document.documentElement.dataset.rail !== "1"); });
+document.addEventListener("keydown", (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") || document.activeElement?.isContentEditable;
+  if (e.key === "[" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !$(".overlay") && desktopNav() && !tabletNav()) { e.preventDefault(); setRail(document.documentElement.dataset.rail !== "1"); }
+});
+
+// ---- rail tooltips: the name of each icon. The first one waits a moment (no flicker while the pointer passes by),
+// then moving along the rail shows each next name at once.
+let tipTimer = null, tipShownAt = 0;
+function showTip(el) {
+  const tip = $("#sb-tip"), text = el.dataset.tip;
+  if (!tip || !text) return;
+  const go = () => {
+    tip.textContent = text; tip.hidden = false;
+    const r = el.getBoundingClientRect();
+    tip.style.top = `${Math.round(r.top + r.height / 2)}px`; tip.style.left = `${Math.round(r.right + 10)}px`;
+    tip.classList.add("on"); tipShownAt = Date.now();
+  };
+  clearTimeout(tipTimer);
+  if (Date.now() - tipShownAt < 400 || !tip.hidden) go(); else tipTimer = setTimeout(go, 350);
+}
+function hideTip(now = false) {
+  clearTimeout(tipTimer); const tip = $("#sb-tip"); if (!tip || tip.hidden) return;
+  if (!now) tipShownAt = Date.now();
+  tip.classList.remove("on"); tip.hidden = true;
+}
+for (const [ev, on] of [["mouseover", true], ["focusin", true], ["mouseout", false], ["focusout", false]]) {
+  document.addEventListener(ev, (e) => {
+    const el = e.target.closest?.("#sidebar [data-tip]");
+    if (!el || !railOn()) return;
+    if (on) showTip(el); else if (!el.contains(e.relatedTarget)) hideTip();
+  });
+}
+document.addEventListener("click", (e) => { if (e.target.closest?.("#sidebar")) hideTip(true); });
+
+// ---- phones and tablets: the sidebar slides over the page. Esc, the dim backdrop, a link or a swipe left closes it;
+// focus stays inside while it is open and returns to the menu button afterwards.
+const sb = () => $("#sidebar");
+function syncDrawerMode() {
+  syncRail();
+  const open = sb().classList.contains("open");
+  if (desktopNav()) { sb().inert = false; if (open) closeDrawer(false); }
+  else sb().inert = !open;
+  placeInd(true);
+}
+function openDrawer() {
+  const side = sb(), scrim = $("#sb-scrim");
+  side.inert = false; side.classList.add("open"); scrim.hidden = false;
+  requestAnimationFrame(() => scrim.classList.add("on"));
+  document.body.classList.add("sb-lock"); $("#sb-open").setAttribute("aria-expanded", "true");
+  placeInd(true);
+  setTimeout(() => ($("#nav a.active", side) || $("a,button", side))?.focus({ preventScroll: true }), 30);
+}
+function closeDrawer(returnFocus = true) {
+  const side = sb(), scrim = $("#sb-scrim");
+  if (!side.classList.contains("open")) return;
+  side.classList.remove("open"); side.style.transform = ""; side.style.transition = "";
+  scrim.classList.remove("on"); scrim.style.opacity = "";
+  setTimeout(() => { if (!side.classList.contains("open")) { scrim.hidden = true; if (!desktopNav()) side.inert = true; } }, reducedMotion() ? 0 : 320);
+  document.body.classList.remove("sb-lock"); $("#sb-open").setAttribute("aria-expanded", "false");
+  if (returnFocus) $("#sb-open").focus({ preventScroll: true });
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("#sb-open")) return openDrawer();
+  if (e.target.closest("#sb-close") || e.target.id === "sb-scrim") return closeDrawer();
+  if (!desktopNav() && e.target.closest("#sidebar a[href]")) closeDrawer(false);
+});
+document.addEventListener("keydown", (e) => {
+  const side = sb();
+  if (!side?.classList.contains("open")) return;
+  if (e.key === "Escape") { e.preventDefault(); closeDrawer(); return; }
+  if (e.key !== "Tab") return;
+  const items = $$("a[href],button:not([disabled])", side).filter((x) => x.offsetParent);
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+matchMedia("(max-width: 560px)").addEventListener("change", syncDrawerMode);
+matchMedia("(max-width: 960px)").addEventListener("change", () => { syncRail(); $("#sidebar-foot").dataset.html = ""; renderNav(parseRoute().name === "company" ? "pipeline" : parseRoute().name); placeInd(true); });
+
+// swipe left to close: the drawer follows the finger, resists being pulled the wrong way, and a quick flick
+// (over 0.11 px/ms) closes it even when it moved only a little
+(() => {
+  let x0 = 0, y0 = 0, t0 = 0, dx = 0, dragging = false, tracking = false, swallowClick = false;
+  document.addEventListener("pointerdown", (e) => {
+    const side = sb();
+    if (desktopNav() || !side.classList.contains("open") || !side.contains(e.target) || e.button !== 0) return;
+    tracking = true; dragging = false; x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); dx = 0;
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!tracking) return;
+    const side = sb(), mx = e.clientX - x0, my = e.clientY - y0;
+    if (!dragging) {
+      if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { tracking = false; return; } // a scroll, not a swipe
+      if (Math.abs(mx) < 8) return;
+      dragging = true; side.setPointerCapture?.(e.pointerId); side.style.transition = "none";
+    }
+    dx = mx < 0 ? mx : mx * 0.15;
+    side.style.transform = `translateX(${dx}px)`;
+    $("#sb-scrim").style.opacity = String(Math.max(0, 1 + Math.min(0, dx) / side.offsetWidth));
+  });
+  const end = () => {
+    if (!tracking) return; tracking = false;
+    if (!dragging) return;
+    const side = sb(), v = Math.abs(dx) / Math.max(1, performance.now() - t0);
+    swallowClick = true; setTimeout(() => { swallowClick = false; }, 0);
+    side.style.transition = ""; $("#sb-scrim").style.opacity = "";
+    if (dx < -side.offsetWidth * 0.35 || (dx < -12 && v > 0.11)) closeDrawer(false); else side.style.transform = "";
+  };
+  document.addEventListener("pointerup", end); document.addEventListener("pointercancel", end);
+  document.addEventListener("click", (e) => { if (swallowClick && sb().contains(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
+})();
 
 document.addEventListener("click", (e) => {
   if (!e.target.closest("#theme-toggle")) return;
@@ -679,7 +1046,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openFinder(); }
   else if (e.key === "/" && !typing && !$(".overlay")) { e.preventDefault(); openFinder(); }
 });
-document.addEventListener("click", (e) => { if (e.target.closest("#finder-btn")) openFinder(); });
+document.addEventListener("click", (e) => { if (e.target.closest("[data-finder]")) { hideTip(true); closeDrawer(false); openFinder(); } });
 
 // Motion that means something changed. A score or meter (anything with data-k) moves from its old value to its new
 // one, 300 ms easing out, only when the value differs from the last time it was on screen: a plain visit or the
@@ -978,7 +1345,11 @@ async function pageDiscovery(main, r) {
         if (!domain) throw new Error("Enter the company's domain first");
         showResult(await api("POST", `/api/discovery/candidates/${b.dataset.add}/add`, { domain })); loadCands();
       }));
-      $$("[data-dismiss]").forEach((b) => b.onclick = () => withBusy(b, async () => { await api("POST", `/api/discovery/candidates/${b.dataset.dismiss}/dismiss`); loadCands(); }));
+      $$("[data-dismiss]").forEach((b) => b.onclick = () => withBusy(b, async () => {
+        const cid = b.dataset.dismiss;
+        await api("POST", `/api/discovery/candidates/${cid}/dismiss`); loadCands();
+        toast("Headline dismissed", "ok", { label: "Undo", undo: async () => { await api("POST", `/api/discovery/candidates/${cid}/restore`); toast("Headline restored"); loadCands(); } });
+      }));
     };
     $("#go").onclick = (e) => withBusy(e.currentTarget, async () => {
       const res = await api("POST", "/api/discovery/feeds", { feed: $("#feed").value, query: $("#q").value });
@@ -1288,8 +1659,13 @@ async function simulateReplyModal(c, reload) {
 async function pageApprovals(main, r) {
   const drafts = await api("GET", "/api/drafts?status=draft,approved");
   if (!drafts.length) {
+    const rv = state.review || {}, did = [[rv.send, "sent"], [rv.approve, "approved to send later"], [rv.discard, "rejected"]].filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
     main.innerHTML = page(head("Approvals", "Every email the agent writes waits here for you. Nothing is sent without your approval."),
-      `<div class="card">${empty({ ic: "check", title: "You're all caught up", text: "Every draft has been reviewed. Replies from prospects land in the inbox; new drafts appear here as the agent writes them.",
+      rv.done ? `<div class="card queue-done"><div class="qd-mark" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="m16 27 7 7 14-15"/></svg></div>
+          <h2>Queue cleared</h2><p class="muted">You reviewed ${plural(rv.done, "email")} in this sitting${did.length ? `: ${did.join(", ")}` : ""}. Nothing else is waiting on you here.</p>
+          <p class="small faint">Replies land in the inbox, and the agent drafts the answer for you to approve. New drafts appear here as soon as they are written.</p>
+          <div class="actions"><a class="btn primary" href="#/inbox">Open inbox</a><a class="btn" href="#/meetings">See meetings</a><a class="btn" href="#/overview">Back to overview</a></div></div>`
+      : `<div class="card">${empty({ ic: "check", title: "You're all caught up", text: "Every draft has been reviewed. Replies from prospects land in the inbox; new drafts appear here as the agent writes them.",
         actions: '<a class="btn primary" href="#/inbox">Open inbox</a><a class="btn" href="#/meetings">See meetings</a><a class="btn" href="#/discovery">Import more companies</a>' })}</div>`);
     state.live = async () => { if (state.meta?.awaiting_approval) await pageApprovals(main, r); };
     return;
@@ -1366,8 +1742,24 @@ function linkEvidence(textarea, evidence) {
   return { refresh() { label(); paint(); } };
 }
 
+// Moving through the queue should feel instant: while you read one draft, the next two are fetched in the background.
+// A prefetched copy is used once, only if it is under 20 seconds old, and the cache is cleared whenever anything changes.
+const draftCache = new Map();
+function prefetchDrafts(ids) {
+  for (const id of ids) if (id && !draftCache.get(id)) {
+    draftCache.set(id, api("GET", `/api/drafts/${id}`).then((d) => ({ d, t: Date.now() })).catch(() => null));
+  }
+}
+async function loadDraft(id) {
+  const hit = draftCache.get(id);
+  draftCache.set(id, undefined);
+  const got = hit && await hit;
+  return got && Date.now() - got.t < 20000 ? got.d : api("GET", `/api/drafts/${id}`);
+}
+
 async function renderEditor(id, main, r) {
-  const d = await api("GET", `/api/drafts/${id}`);
+  const d = await loadDraft(id);
+  { const ids = $$("#queue [data-q]").map((a) => +a.dataset.q), at = ids.indexOf(+id); prefetchDrafts([ids[at + 1], ids[at + 2]].filter((x) => x && !draftCache.get(x))); }
   const ct = d.contact || {};
   const isApproved = d.status === "approved";
   const regenerating = { v: false };
@@ -1408,8 +1800,9 @@ async function renderEditor(id, main, r) {
   // Sending answers the click with a brief exit (the email lifts away, its queue row folds shut) and the next draft
   // appears at once. Rejecting drops the card instead. Kept short: this runs once per draft, dozens of times.
   const after = async (msg, how = "send", action = null) => {
-    state.dirty = false;
+    state.dirty = false; draftCache.clear();
     state.review = state.review || { done: 0 }; state.review.done += 1; // progress shown in the queue header
+    state.review[how] = (state.review[how] || 0) + 1;  // send / approve / discard, for the end-of-queue summary
     await Promise.all([motionOut($("#editor > .card"), how === "send" ? "send-away" : "discard"), motionOut($("#queue .selected"), "leaving")]);
     toast(msg, "ok", action);
     const kind = r.query.kind; history.replaceState(null, "", `#/approvals${kind ? `?kind=${kind}` : ""}`);
@@ -1419,20 +1812,27 @@ async function renderEditor(id, main, r) {
   const sentMsg = (res) => `${d.kind === "reply" ? "Reply" : "Email"} sent to ${who}${res.delivery === "simulated" ? " (simulated: demo outbox)" : ""}. ${d.meeting ? "The meeting is confirmed." : "If they don't reply, a follow-up draft will appear here."}`;
   const convo = { label: "View conversation", href: `#/inbox?c=${d.company.id}` };
 
-  save.onclick = () => withBusy(save, async () => { await api("PUT", `/api/drafts/${id}`, { subject: subj.value, body: body.value }); state.dirty = false; toast("Draft saved"); await renderEditor(id, main, r); });
-  const approve = (send) => async () => {
+  save.onclick = () => withBusy(save, async () => { await api("PUT", `/api/drafts/${id}`, { subject: subj.value, body: body.value }); state.dirty = false; draftCache.clear(); toast("Draft saved"); await renderEditor(id, main, r); });
+  // Sending can't be undone (the email has left), so the button confirms it plainly instead of offering Undo.
+  const approve = (send, btn) => async () => {
     const res = await api("POST", `/api/drafts/${id}/approve`, { subject: subj.value, body: body.value, send });
+    await doneMorph(btn, send ? (res.delivery === "simulated" ? "Sent (demo)" : "Sent") : "Approved");
     await after(send ? sentMsg(res) : `Approved. It stays in the queue until you send it.`, send ? "send" : "approve", send ? convo : null);
   };
-  $("#approve") && ($("#approve").onclick = (e) => withBusy(e.currentTarget, approve(false)));
-  $("#approve-send") && ($("#approve-send").onclick = (e) => withBusy(e.currentTarget, approve(true)));
-  $("#send") && ($("#send").onclick = (e) => withBusy(e.currentTarget, async () => {
-    if (state.dirty) throw new Error("You edited this approved email — approve the new version first");
-    const res = await api("POST", `/api/drafts/${id}/send`); await after(sentMsg(res), "send", convo);
-  }));
+  $("#approve") && ($("#approve").onclick = (e) => withBusy(e.currentTarget, approve(false, e.currentTarget)));
+  $("#approve-send") && ($("#approve-send").onclick = (e) => withBusy(e.currentTarget, approve(true, e.currentTarget)));
+  $("#send") && ($("#send").onclick = (e) => { const btn = e.currentTarget; withBusy(btn, async () => {
+    if (state.dirty) throw new Error("You edited this approved email. Approve the new version first, then send it.");
+    const res = await api("POST", `/api/drafts/${id}/send`);
+    await doneMorph(btn, res.delivery === "simulated" ? "Sent (demo)" : "Sent");
+    await after(sentMsg(res), "send", convo);
+  }); });
   $("#reject").onclick = () => modal({ title: "Reject this draft?", desc: "It stays on record. You can regenerate a new version afterwards.", danger: true, confirm: "Reject",
     body: `<div class="field"><label for="why-r">Reason (optional)</label><input id="why-r" class="input" placeholder="e.g. Wrong angle for this company"></div>`,
-    onConfirm: async (ov) => { await api("POST", `/api/drafts/${id}/reject`, { reason: $("#why-r", ov).value }); ov.remove(); await after(`Draft for ${d.company.name} rejected. Regenerate it from the company page when you're ready.`, "discard", { label: "Open company", href: `#/company/${d.company.id}` }); } });
+    onConfirm: async (ov) => { await api("POST", `/api/drafts/${id}/reject`, { reason: $("#why-r", ov).value }); ov.remove();
+      await after(`Draft for ${d.company.name} rejected.`, "discard", [
+        { label: "Undo", undo: async () => { await api("POST", `/api/drafts/${id}/restore`); if (state.review?.done) { state.review.done -= 1; state.review.discard = Math.max(0, (state.review.discard || 0) - 1); } draftCache.clear(); toast(`Draft for ${d.company.name} is back in your queue`); const want = `#/approvals?draft=${id}`; if (location.hash === want) route(); else location.hash = want; } },
+        { label: "Open company", href: `#/company/${d.company.id}` }]); } });
   $("#regen")?.addEventListener("click", (e) => openMenu(e.currentTarget, [
     { hint: "Rewrite with an instruction (your learned preferences still apply)" },
     ...[["shorter", "Make it shorter"], ["stronger", "Stronger personalization"], ["warmer", "Warmer tone"], ["formal", "More formal"], [null, "Just regenerate"]]
@@ -1506,9 +1906,9 @@ async function pageMeetings(main) {
   const mtab = state.mtTab === "past" && past.length ? "past" : "upcoming";
   main.innerHTML = page(head("Meetings", upcoming.length ? `Next intro call: ${esc(upcoming[0].company)}, ${fmtIST(upcoming[0].start_utc)}.` : "Intro calls the agent arranged. Every time is checked against your scheduling rules before anything is held."),
     `<div class="summary">
-      <section class="card feature hud skyline-wrap" aria-label="Your next five working days"><div class="feature-head"><div><div class="k">Your next 5 working days</div><div class="v">${upcoming.length} <small class="faint" style="font-size:14px;font-family:var(--font)">${upcoming.length === 1 ? "meeting" : "meetings"} booked</small></div></div>
+      <section class="card feature wk-card" aria-label="Your next five working days"><div class="feature-head"><div><div class="k">Your next 5 working days</div><div class="v">${upcoming.length} <small class="faint" style="font-size:14px;font-family:var(--font)">${upcoming.length === 1 ? "meeting" : "meetings"} booked</small></div>${upcoming.length ? '<div class="wk-count" id="wk-count" aria-live="off"></div>' : ""}</div>
           <div class="legend"><span><i class="lg meet"></i>Meeting</span><span><i class="lg tent"></i>Tentative</span><span><i class="lg busy"></i>Busy</span></div></div>
-        <div id="week3d"></div>
+        <div id="week3d" class="wk-host"></div>
         <p class="rules-line">30 min · Mon–Fri · 10:00–18:00 IST · ${rules.buffer_minutes}-min gap · ${rules.min_lead_hours} h notice · ${data.calendar.simulated ? "demo calendar" : esc(data.calendar.label)} · <a class="link" href="#/settings">Change rules</a></p></section>
       <section class="card"><div class="card-head"><h3>Book a meeting</h3></div><div class="card-body" style="display:grid;gap:14px">
         ${companies.length ? `<div class="field"><label for="bk-co">Prospect</label><select id="bk-co" class="select">${companies.filter((x) => !x.opted_out).map((x) => `<option value="${x.id}">${esc(x.name)}${x.is_demo ? " (demo)" : ""}</option>`).join("")}</select></div>
@@ -1521,9 +1921,33 @@ async function pageMeetings(main) {
       <div class="work-head"><h3>${mtab === "upcoming" ? "Upcoming intro calls" : "Past and cancelled"}</h3></div>
       <div class="list" style="padding:0 8px 8px">${(mtab === "upcoming" ? upcoming : past).map((m) => meetingRow(m, mtab === "upcoming")).join("") || empty({ ic: "calendar", title: "No upcoming meetings", text: "When a prospect agrees to talk, the agent proposes rule-checked times and holds the slot. Reply drafts with times appear in Approvals." , actions: '<a class="btn" href="#/inbox">Open inbox</a>' })}</div></section>`);
   $$("[data-mt]").forEach((b) => b.onclick = () => { state.mtTab = b.dataset.mt; pageMeetings(main); });
-  mountWeek($("#week3d"), busy, upcoming);
+  // drawn once with its free slots (loadSlots below) so the arrival plays cleanly; without a booking form, draw it now
+  if (!$("#bk-co")) mountWeek($("#week3d"), busy, upcoming, [], { company: () => null });
+  // a live countdown to the next call: the one thing this page should make you aware of
+  const nextUp = upcoming.filter((m) => m.status !== "tentative").sort((a, b) => new Date(a.start_utc) - new Date(b.start_utc))[0];
+  if (nextUp && $("#wk-count")) {
+    const tick = () => {
+      const el = $("#wk-count"); if (!el) { clearInterval(timer); return; }
+      const ms = new Date(nextUp.start_utc) - Date.now();
+      if (ms <= 0) { el.innerHTML = `<i class="wk-live"></i>${new Date(nextUp.end_utc) > new Date() ? "Happening now" : "Just ended"}: <b>${esc(nextUp.company)}</b>`; return; }
+      const dd = Math.floor(ms / 86400000), hh = Math.floor(ms / 3600000) % 24, mm = Math.floor(ms / 60000) % 60, ss = Math.floor(ms / 1000) % 60;
+      const parts = dd ? `${dd}d ${hh}h ${String(mm).padStart(2, "0")}m` : hh ? `${hh}h ${String(mm).padStart(2, "0")}m ${String(ss).padStart(2, "0")}s` : `${mm}m ${String(ss).padStart(2, "0")}s`;
+      el.innerHTML = `<i class="wk-live"></i>Next: <b>${esc(nextUp.company)}</b> in <span class="wk-t">${parts}</span>`;
+    };
+    const timer = setInterval(tick, 1000); tick();
+  }
 
   let chosen = null;
+  // what the week board needs to answer "can I book this time?" and to book from its popup
+  const weekCtx = {
+    company: () => $("#bk-co") ? { id: +$("#bk-co").value, name: ($("#bk-co").selectedOptions[0]?.textContent || "").replace(" (demo)", "") } : null,
+    book: async (start) => {
+      const co = weekCtx.company(), m = await api("POST", "/api/meetings", { company_id: co.id, start });
+      state.justBooked = m.id;
+      toast(`Intro call with ${co.name} booked for ${fmtIST(m.start_utc || start)}${m.simulated ? " (demo calendar)" : ""}.`, "ok", { label: "Open company", href: `#/company/${co.id}` });
+      pageMeetings(main);
+    },
+  };
   const check = async (start) => {
     chosen = null; $("#bk-go").disabled = true;
     const res = await api("POST", "/api/meetings/validate", { start, company_id: +$("#bk-co").value });
@@ -1544,8 +1968,11 @@ async function pageMeetings(main) {
       || '<span class="hint">No free slots in the next two weeks. Pick a time below or change your rules in Settings.</span>';
     // the same free times stand on the 3D board as ghost blocks; clicking one there picks it here, and back
     const board = (sel = null) => {
-      mountWeek($("#week3d"), busy, upcoming, slots.map((s) => ({ ...s, on: s.start === sel })));
-      $("#week3d .sky3d")?.addEventListener("pick", (e) => $(`[data-slot="${CSS.escape(e.detail)}"]`)?.click());
+      mountWeek($("#week3d"), busy, upcoming, slots.map((s) => ({ ...s, on: s.start === sel })), weekCtx);
+      $("#week3d .wk3d")?.addEventListener("select", (e) => {
+        const b = $(`[data-slot="${CSS.escape(e.detail)}"]`); if (!b) return;
+        $$("[data-slot]").forEach((x) => x.classList.remove("on")); b.classList.add("on"); $("#bk-custom").value = ""; state.bkLabel = b.dataset.label; check(b.dataset.slot);
+      });
     };
     $$("[data-slot]").forEach((b) => b.onclick = () => { $$("[data-slot]").forEach((x) => x.classList.remove("on")); b.classList.add("on"); $("#bk-custom").value = ""; state.bkLabel = b.dataset.label; check(b.dataset.slot); board(b.dataset.slot); });
     board();
@@ -1556,6 +1983,7 @@ async function pageMeetings(main) {
     $("#bk-go").onclick = (e) => withBusy(e.currentTarget, async () => {
       const cid = +$("#bk-co").value, who = $("#bk-co").selectedOptions[0]?.textContent.replace(" (demo)", "") || "the prospect";
       const m = await api("POST", "/api/meetings", { company_id: cid, start: chosen });
+      state.justBooked = m.id; // the new meeting rises out of the board on the next render
       toast(`Intro call with ${who} booked for ${fmtIST(m.start_utc || chosen)}${m.simulated ? " (demo calendar)" : ""}.`, "ok", { label: "Open company", href: `#/company/${cid}` });
       pageMeetings(main);
     });
@@ -1736,9 +2164,19 @@ async function pageLearning(main) {
         <div class="diff hide" id="diff-${i}"><div class="diff-key small"><span><del>removed</del></span><span><ins>added</ins></span></div><div class="diff-body">${h.edited ? wordDiff(h.original_body, h.body) : ""}</div></div></div>`).join("") || '<div class="card-body muted">No approved drafts yet.</div>'}</div></div>`);
   $$("[data-diff]").forEach((b) => b.onclick = () => { const open = $(`#diff-${b.dataset.diff}`).classList.toggle("hide") === false; b.setAttribute("aria-expanded", open); b.textContent = open ? "Hide changes" : "Show changes"; });
   learnPreview($("#lp"), prefs);
-  $$("[data-st]").forEach((b) => b.onclick = () => withBusy(b, async () => { await api("PUT", `/api/preferences/${b.dataset.st}`, { status: b.dataset.v }); toast(b.dataset.v === "active" ? "Preference switched on" : "Preference switched off"); pageLearning(main); }));
-  $$("[data-del]").forEach((b) => b.onclick = () => modal({ title: "Remove this preference?", desc: "The agent stops applying it and won't re-learn it from past edits. Reset memory to start fresh.", danger: true, confirm: "Remove",
-    onConfirm: async () => { await api("DELETE", `/api/preferences/${b.dataset.del}`); toast("Preference removed"); pageLearning(main); } }));
+  const setPref = (pid, status) => api("PUT", `/api/preferences/${pid}`, { status });
+  $$("[data-st]").forEach((b) => b.onclick = () => withBusy(b, async () => {
+    const pid = b.dataset.st, v = b.dataset.v, back = v === "active" ? "disabled" : "active";
+    await setPref(pid, v); pageLearning(main);
+    toast(v === "active" ? "Preference switched on" : "Preference switched off", "ok",
+      { label: "Undo", undo: async () => { await setPref(pid, back); toast(back === "active" ? "Switched back on" : "Switched back off"); pageLearning(main); } });
+  }));
+  $$("[data-del]").forEach((b) => b.onclick = () => modal({ title: "Remove this preference?", desc: "The agent stops applying it and won't re-learn it from past edits. You can undo this right after.", danger: true, confirm: "Remove",
+    onConfirm: async () => {
+      const pid = +b.dataset.del, was = d.preferences.find((x) => x.id === pid)?.status === "disabled" ? "disabled" : "active";
+      await api("DELETE", `/api/preferences/${pid}`); pageLearning(main);
+      toast("Preference removed", "ok", { label: "Undo", undo: async () => { await setPref(pid, was); toast("Preference restored"); pageLearning(main); } });
+    } }));
   $$("[data-edit]").forEach((b) => b.onclick = () => {
     const p = d.preferences.find((x) => x.id === +b.dataset.edit);
     modal({ title: `Correct: ${p.label}`, desc: "Your correction replaces what the agent inferred.", confirm: "Save",
@@ -1873,4 +2311,4 @@ async function pageSettings(main) {
 const PAGES = { overview: pageOverview, discovery: pageDiscovery, pipeline: pagePipeline, company: pageCompany, approvals: pageApprovals, inbox: pageInbox, meetings: pageMeetings, activity: pageActivity, learning: pageLearning, integrations: pageIntegrations, settings: pageSettings };
 window.addEventListener("hashchange", route);
 window.addEventListener("beforeunload", (e) => { if (state.dirty) { e.preventDefault(); e.returnValue = ""; } });
-(async () => { await refreshMeta(); await route(); })();
+(async () => { syncDrawerMode(); await refreshMeta(); await route(); })();

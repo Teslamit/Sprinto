@@ -53,7 +53,7 @@
   mask-image: linear-gradient(to top, rgba(0, 0, 0, .9), transparent 85%); -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, .9), transparent 85%);
 }
 [data-theme="dark"] .app { position: relative; z-index: 1; }
-[data-theme="dark"] .sidebar { background: rgba(7, 12, 22, .82); backdrop-filter: blur(10px); border-right-color: var(--border); }
+
 [data-theme="dark"] .brand-mark { box-shadow: 0 0 18px rgba(46, 211, 246, .55); color: var(--on-accent); }
 [data-theme="dark"] .nav a.active { background: linear-gradient(90deg, rgba(46, 211, 246, .16), rgba(46, 211, 246, .02)); outline-color: rgba(46, 211, 246, .25); box-shadow: inset 2px 0 0 var(--accent); }
 [data-theme="dark"] .nav a .count.hot, [data-theme="dark"] .btn.primary { color: var(--on-accent); }
@@ -339,27 +339,25 @@ body.quiet .tower { animation: none; }
 @media (max-width: 560px) { .stairs3d { height: 240px; } .stairs3d .bill-in span { font-size: 13px; } .stairs3d .tower.t-here .bill-in span { font-size: 17px; } }
 
 /* ---- meetings: 3D week board */
-.week3d { height: 320px; }
-.week3d .stage3d { top: 56%; }
-.week3d .floor3d { background:
-    linear-gradient(rgba(46, 211, 246, .10) 1px, transparent 1px) 0 22px / 100% 44px,
-    linear-gradient(180deg, #0d1a2e, #08111f); }
-:root:not([data-theme="dark"]) .week3d .floor3d { background: linear-gradient(rgba(17, 106, 91, .10) 1px, transparent 1px) 0 22px / 100% 44px, #f1f1ee; }
-.week3d .tower { animation-delay: calc(.06s * var(--i)); }
-.week3d .tower.t-busy { --c-top: color-mix(in srgb, var(--text-3) 55%, var(--surface)); --c-front: color-mix(in srgb, var(--text-3) 35%, var(--surface)); --c-side: color-mix(in srgb, var(--text-3) 25%, var(--surface)); --c-right: var(--c-side); --c-edge: var(--border-strong); --c-glow: transparent; }
-.week3d .tower.t-meet { --c-top: var(--green); --c-front: color-mix(in srgb, var(--green) 60%, #001a10); --c-side: color-mix(in srgb, var(--green) 38%, #001a10); --c-right: color-mix(in srgb, var(--green) 48%, #001a10); --c-edge: #d9ffef; --c-glow: rgba(62, 230, 168, .8); }
-.week3d .tower.t-tent { --c-top: var(--amber); --c-front: color-mix(in srgb, var(--amber) 60%, #1a0e00); --c-side: color-mix(in srgb, var(--amber) 38%, #1a0e00); --c-right: color-mix(in srgb, var(--amber) 48%, #1a0e00); --c-edge: #fff2dc; --c-glow: rgba(255, 165, 58, .8); }
-.week3d .bill-in span { font-family: var(--font-display); font-size: 13px; font-weight: 600; color: var(--text); background: color-mix(in srgb, var(--surface) 85%, transparent); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-strong); }
-.day-lab, .hour-lab { position: absolute; transform: translateZ(1px); font-family: var(--font-display); font-weight: 600; color: var(--text-2); pointer-events: none; white-space: nowrap; }
+
+
+
+
+
+
+
+
+
+
 /* day names sit on the front edge, nearest the viewer, so a meeting's label never hides them */
-.day-lab { top: 3px; text-align: center; font-size: 13px; }
-.hour-lab { left: -4px; font-size: 12px; color: var(--text-2); transform: translateZ(1px) translateX(-100%); }
+
+
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .lg { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .lg.meet { background: var(--green); box-shadow: 0 0 8px var(--green); } .lg.tent { background: var(--amber); } .lg.busy { background: color-mix(in srgb, var(--text-3) 55%, var(--surface)); }
 .rules-line { font-size: 12.5px; color: var(--text-3); text-align: center; margin-top: 4px; }
-@media (max-width: 560px) { .week3d { height: 250px; } }
+
 
 /* ================================================================ deal path (pipeline rows, overview detail)
    Seven flat segments, one per stage: filled = done, the bright one = where the deal is now, outlined = still to come.
