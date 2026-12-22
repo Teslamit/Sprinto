@@ -52,6 +52,9 @@ How it behaves on Vercel (detected from the `VERCEL` variable Vercel sets):
   `DATABASE_URL`, which the app picks up; it creates its tables on first start. Turso also works
   (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`). Integrations shows which database is in use. Locally nothing
   changes: with neither set, the app uses `data/sprinto.db`.
+- **Region: Singapore (`sin1`), set in `vercel.json`.** The servers and the database must be in the same region,
+  because one page makes several database calls in a row. Neon has no Mumbai region; Singapore is the closest
+  (about 90 ms from India, against about 270 ms for US East). Create the Neon database in Singapore too.
 
 Measure accuracy on the held-out cases, and per-agent latency (no network needed):
 
