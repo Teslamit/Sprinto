@@ -1,5 +1,8 @@
 """Guarantees that matter once several server instances share one database (Turso on Vercel)."""
+import os
 import threading
+
+import pytest
 from datetime import datetime, timedelta, timezone
 
 from app import config, db
@@ -46,3 +49,30 @@ def test_single_database_recovery_requeues_everything_running(client):
     db.update("tasks", t, {"status": "running", "started_at": datetime.now(timezone.utc).isoformat()})
     assert orch.recover_interrupted() == 1
     assert db.one("SELECT status FROM tasks WHERE id = ?", (t,))["status"] == "queued"
+
+
+@pytest.mark.skipif(not os.environ.get("SPRINTO_TEST_PG_URL"), reason="needs Postgres (SPRINTO_TEST_PG_URL)")
+def test_instances_starting_together_never_deadlock_on_schema_setup(client):
+    """A deploy starts several instances at once; each sets up the schema on an empty database. Unserialised, the
+    table DDL deadlocks in Postgres and an instance fails to start. Six at once must all succeed."""
+    import threading
+    import psycopg
+    with psycopg.connect(os.environ["SPRINTO_TEST_PG_URL"], autocommit=True) as c:
+        c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+    errors, start = [], threading.Barrier(6)
+
+    def boot():
+        conn = db._connect("")
+        try:
+            start.wait()
+            db._pg_ensure_schema(conn)
+        except Exception as exc:  # noqa: BLE001 - the test reports any failure
+            errors.append(repr(exc))
+        finally:
+            conn.close()
+
+    threads = [threading.Thread(target=boot) for _ in range(6)]
+    [t.start() for t in threads]
+    [t.join(60) for t in threads]
+    assert not errors, errors
+    assert db.scalar("SELECT COUNT(*) FROM companies") == 0  # the schema is complete and usable

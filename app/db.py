@@ -430,6 +430,32 @@ def _pg_schema() -> str:
     return s + "\nALTER TABLE tasks ADD COLUMN IF NOT EXISTS duration_ms INTEGER;\n"
 
 
+_SCHEMA_LOCK = 5172_0001  # any fixed number: the Postgres advisory lock that serialises schema setup
+
+
+def _pg_schema_ready(conn) -> bool:
+    """True once every table and the newest column exist, so a starting instance can skip setup entirely."""
+    return bool(conn.execute(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
+        "AND table_name = 'tasks' AND column_name = 'duration_ms'").fetchone()
+        and conn.execute("SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() "
+                         "AND table_name = 'discovery_candidates'").fetchone())
+
+
+def _pg_ensure_schema(conn) -> None:
+    """Several server instances can start at the same moment (a deploy, a traffic burst). Running the schema DDL in
+    all of them at once makes Postgres deadlock on table locks, so: skip it when the schema is already in place (the
+    normal case: no locks taken at all), and otherwise let one instance at a time run it under an advisory lock."""
+    if _pg_schema_ready(conn):
+        return
+    conn.execute("SELECT pg_advisory_lock(?)", (_SCHEMA_LOCK,))
+    try:
+        if not _pg_schema_ready(conn):  # another instance may have finished it while this one waited
+            conn.executescript(_pg_schema())
+    finally:
+        conn.execute("SELECT pg_advisory_unlock(?)", (_SCHEMA_LOCK,))
+
+
 def _use_libsql() -> bool:
     import os
     if config.settings.pg_url:
@@ -457,7 +483,7 @@ def init(path: str | None = None) -> str:
         close_thread_connection()
         conn = _connect(_db_path)
         if backend() == "postgres":
-            conn.executescript(_pg_schema())
+            _pg_ensure_schema(conn)
         else:
             conn.executescript(SCHEMA)
             cols = {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}
