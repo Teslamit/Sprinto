@@ -190,7 +190,7 @@ function lvReview(force) {
   $$("[data-row]", lv.el).forEach((r) => r.classList.toggle("on", +r.dataset.row === x.company.id));
   lvPut("review", `<dl class="lv-mailto"><dt>To${S.to ? " (hard-coded)" : ""}</dt><dd>${esc(S.to || ct.email || "No address yet")}${S.to ? icon("lock", "sm") : ""}</dd>
       <dt>${lv.edit ? '<label for="lv-s">Subject (company name included)</label>' : "Subject (company name included)"}</dt><dd>${lv.edit ? `<input id="lv-s" class="input" maxlength="200" value="${esc(x.subject)}">` : `<span>${subject}</span>`}</dd></dl>
-      ${lv.edit ? `<textarea id="lv-e" class="textarea" rows="10" aria-label="Email text">${esc(x.body)}</textarea>` : `<div class="lv-paper lv-scroll" tabindex="0" aria-label="Email text">${esc(x.body)}</div>`}
+      ${lv.edit ? `<textarea id="lv-e" class="textarea" rows="10" aria-label="Email text">${esc(x.body)}</textarea>` : `<div class="lv-paper lv-scroll" tabindex="0" aria-label="Email text">${newTimes === x.id ? esc(x.body).replace(/^•.*IST.*$/gm, (t) => `<mark class="lv-new">${t}</mark>`) : esc(x.body)}</div>`}
       ${lv.edit ? "" : checkList(x.checks)}
       <div class="lv-foot">${lv.edit ? '<button type="button" class="btn k3" data-cancel>Cancel</button><button type="button" class="btn k3" data-save>Save</button>' : '<button type="button" class="btn k3" data-edit data-f="edit">Edit</button>'}<button type="button" class="btn k3 primary" data-send data-f="send">Approve and send</button></div>
       <p class="lv-note">Nothing is sent until a person clicks Approve and send. ${ct.name ? `Written for ${esc(ct.name)}${ct.title ? `, ${esc(ct.title)}` : ""}. ` : ""}${S.live ? "" : "In practice mode it is only recorded."}</p>`);
@@ -213,7 +213,9 @@ async function lvSend() {
   const x = lv.full; if (!x) return;
   const gap = x.body.match(/\[(add|answer|todo|fill)[^\]]*\]?/i), stop = firstStop(x.checks);
   if (gap) { lv.edit = true; lvReview(true); const b = $("#lv-e", lv.el); b.focus(); b.setSelectionRange(gap.index, gap.index + gap[0].length); throw new Error("Fill in the part in square brackets first. It is selected for you."); }
-  if (stop) { await noteStop(x.id); lvLoad(); throw new Error(`${stop.title}. Fix it, then send.`); }
+  if (stop) {
+    if (await handleStop(x, stop, async () => { lv.stamp = null; await lvLoad(); await lvDraft(x.id); })) return $("#lv-review .lv-new", lv.el)?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+    lvLoad(); throw new Error(`${stop.title}. Fix it, then send.`); }
   const who = lv.d.sender.to ? `${lv.d.sender.to} for ${x.company.name}` : x.contact?.name ? `${x.contact.name}, ${x.company.name}` : x.company.name, key = `d${x.id}`;
   scheduleSend({ key, who, run: () => x.status === "approved" ? api("POST", `/api/drafts/${x.id}/send`) : api("POST", `/api/drafts/${x.id}/approve`, { send: true }),
     onSent: (res) => { toast(res.delivery === "simulated" ? `Recorded for ${x.company.name}. Practice mode: no email left Sprinto` : `Sent for ${x.company.name}${lv.d.sender.to ? ` to ${lv.d.sender.to}` : ""}`); lv.company = x.company.id; lvLoad(); },

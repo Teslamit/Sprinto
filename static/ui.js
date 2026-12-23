@@ -45,6 +45,18 @@ const noteStop = (id) => api("POST", `/api/drafts/${id}/stopped`).catch(() => {}
 const checkList = (checks) => (checks || []).length ? `<ul class="checks" aria-label="Checks on this email">${checks.map((k, i) => `<li class="ck ck-${k.level}">${icon(k.level === "warn" ? "info" : "alert", "sm")}
     <div class="grow"><b>${esc(k.title)}</b>${k.detail ? `<span>${esc(k.detail)}</span>` : ""}</div>${k.fix ? `<button class="btn sm" type="button" data-fix="${i}">${esc(k.fix.label)}</button>` : ""}</li>`).join("")}</ul>` : "";
 // `d` needs id, company, contact (or contact_id). `before` saves unsaved edits, `after` redraws. Fixing never sends.
+// Send was pressed on an email that fails a check. Times that have passed are replaced at once, and the person reads the
+// new ones before pressing Send again: nothing goes out that nobody has seen. Anything else needs their own decision.
+let newTimes = null; // the email whose times were just replaced, so the page can point at them
+async function handleStop(d, stop, after) {
+  await noteStop(d.id);
+  if (stop.fix?.kind !== "times") return false;
+  await api("POST", `/api/drafts/${d.id}/fix`, { kind: "times" });
+  newTimes = d.id;
+  toast("Some times were no longer free, so I put in new ones. Check them, then press send again.");
+  await after?.();
+  return true;
+}
 async function runFix(d, k, { before, after } = {}) {
   const kind = k.fix?.kind, ct = d.contact || {};
   if (kind === "contact") return addContactModal(d.company, after);
