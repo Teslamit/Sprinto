@@ -2394,7 +2394,7 @@ async function renderEditor(id, main, r) {
   // the server refuses an email that fails a check, so say it now rather than after the countdown
   const clear = async () => {
     if (state.dirty) { await saveEdits(); d.checks = (await api("GET", `/api/drafts/${id}`)).checks; if (firstStop(d.checks)) await redraw(); }
-    const stop = firstStop(d.checks); if (!stop) return true;
+    const stop = firstStop(d.checks); if (!stop) return true; noteStop(id);
     toast(`${stop.title}. Fix it, then send.`, "error"); const box = $("#editor .checks"); box?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" }); $("[data-fix]", box || document)?.focus({ preventScroll: true });
     return false;
   };
@@ -2509,7 +2509,7 @@ const TRAY = { needs: "#e59a2c", interested: "#23a86f", questions: "#8468e0", no
   const fixing = dr && { id: dr.id, contact_id: dr.contact_id, contact: c.contact, company: c };
   $$(".ans [data-fix]").forEach((b) => b.onclick = () => withBusy(b, () => runFix(fixing, dr.checks[+b.dataset.fix], { after: reload })));
   $("#send-ans")?.addEventListener("click", (e) => withBusy(e.currentTarget, async () => {
-    const stop = firstStop(dr.checks); if (stop) { toast(`${stop.title}. Fix it, then send.`, "error"); return; }
+    const stop = firstStop(dr.checks); if (stop) { noteStop(dr.id); toast(`${stop.title}. Fix it, then send.`, "error"); return; }
     const who = c.contact?.name || c.name, key = `d${dr.id}`;
     scheduleSend({ key, who, run: () => dr.status === "approved" ? api("POST", `/api/drafts/${dr.id}/send`) : api("POST", `/api/drafts/${dr.id}/approve`, { send: true }),
       onSent: (res) => { if (held) celebrateBooking({ company: c.name, start: held.start_utc, meetingId: held.id, simulated: held.simulated, note: "Answer sent · intro call confirmed" });

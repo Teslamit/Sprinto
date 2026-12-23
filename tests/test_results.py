@@ -215,3 +215,60 @@ def test_the_word_check_weighs_all_four_answers(body, top):
 @pytest.mark.parametrize("url, name", [("https://a.com/careers", "careers page"), ("https://a.com/jobs/ciso-1", "job post"), ("https://a.com", "website"), ("https://www.linkedin.com/company/a", "LinkedIn"), ("https://a.com/blog/x", "blog post"), ("https://a.com/security", "security page")])
 def test_source_names(url, name):
     assert results.source_name(url) == name
+
+
+def test_your_edits_score_how_far_your_version_is_from_the_draft(client, demo, fixed):
+    assert client.get("/api/results").json()["edits"] == {"average": None, "emails": 0, "points": [], "span": 0, "first": None, "last": None}
+    a, b = draft_for(client, "ledgerloop.example"), draft_for(client, "patchworkhealth.example")
+    new = "Hi there,\n\nA completely different email about LedgerLoop, written by hand from the first word to the last.\n\nBest,\nAlex"
+    assert client.post(f"/api/drafts/{a['id']}/approve", json={"subject": a["subject"], "body": new, "send": True}).status_code == 200
+    assert client.post(f"/api/drafts/{b['id']}/approve", json={"send": True}).status_code == 200
+    e = client.get("/api/results").json()["edits"]
+    assert [p["score"] for p in e["points"]][1] == 0 and e["points"][0]["score"] > 50 and e["points"][0]["draft_id"] == a["id"]
+    assert (e["first"], e["last"], e["span"]) == (e["points"][0]["score"], 0, 1)
+    db.update("drafts", a["id"], {"disagreement": None})  # an email from before the number was kept
+    assert client.get("/api/results").json()["edits"] == e
+
+
+def test_the_proofs_are_counted_from_the_records(client, demo, fixed):
+    p = client.get("/api/results").json()["evidence"]
+    assert p["fit"] == p["website"] == {"answered": 0, "agreed": 0} and p["guards"]["latest"] is None
+    assert p["guards"]["stopped"] == p["cost"]["calls"] == p["cost"]["rupees"] == 0 and p["cost"]["each"] is None
+    c = client.get("/api/proof/next?kind=fit").json()["question"]
+    agent = "yes" if db.scalar("SELECT icp_decision FROM companies WHERE id = ?", (c["id"],)) == "qualified" else "no"
+    client.post("/api/proof/judge", json={"company_id": c["id"], "kind": "fit", "answer": agent})
+    c2 = client.get("/api/proof/next?kind=fit").json()["question"]
+    client.post("/api/proof/judge", json={"company_id": c2["id"], "kind": "fit", "answer": "no" if db.scalar("SELECT icp_decision FROM companies WHERE id = ?", (c2["id"],)) == "qualified" else "yes"})
+    assert client.get("/api/results").json()["evidence"]["fit"] == {"answered": 2, "agreed": 1}
+
+
+def test_an_invalid_address_is_stopped_and_counted_once(client, demo, fixed):
+    d = draft_for(client, "ledgerloop.example")
+    db.execute("UPDATE contacts SET email_status = 'invalid' WHERE company_id = ?", (cid("ledgerloop.example"),))
+    for _ in range(2):  # pressing send again on the same email is still one stop
+        assert client.post(f"/api/drafts/{d['id']}/approve", json={"send": True}).status_code == 409
+    g = client.get("/api/results").json()["evidence"]["guards"]
+    assert (g["stopped"], g["bad_address"], g["latest"]["company"]) == (1, 1, "LedgerLoop") and "does not work" in g["latest"]["why"]
+
+
+def test_ai_cost_is_shown_in_rupees_for_each_booked_meeting(client, demo, fixed):
+    db.insert("llm_usage", {"model": "openai/gpt-oss-120b", "input_tokens": 10, "output_tokens": 10, "cost_usd": 0.5, "created_at": db.now_iso()})
+    c = client.get("/api/results").json()["evidence"]["cost"]
+    assert c["rupees"] == 0.5 * config.RUPEES_PER_DOLLAR and c["each"] is None
+    for day in ("28", "29"):
+        db.insert("meetings", {"company_id": cid("ledgerloop.example"), "start_utc": f"2026-12-{day}T06:00:00+00:00", "end_utc": f"2026-12-{day}T06:30:00+00:00", "status": "confirmed", "simulated": 1, "provider": "simulated", "created_at": db.now_iso(), "updated_at": db.now_iso()})
+    assert client.get("/api/results").json()["evidence"]["cost"]["each"] == 0.25 * config.RUPEES_PER_DOLLAR
+
+
+def test_a_send_the_page_refuses_is_written_down_once_and_never_sends(client, demo, fixed):
+    d = draft_for(client, "ledgerloop.example")
+    assert client.post(f"/api/drafts/{d['id']}/stopped").json() == {"stopped": None}  # nothing wrong, nothing counted
+    db.execute("UPDATE contacts SET email_status = 'invalid' WHERE company_id = ?", (cid("ledgerloop.example"),))
+    for _ in range(2):
+        assert "does not work" in client.post(f"/api/drafts/{d['id']}/stopped").json()["stopped"]
+    assert client.post(f"/api/drafts/{d['id']}/approve", json={"send": True}).status_code == 409
+    db.execute("UPDATE companies SET is_demo = 0"), db.execute("UPDATE contacts SET email = 'a@b.com'")
+    assert next(f for f in client.get("/api/results").json()["fits"] if f["name"] == "LedgerLoop")["address"] == "invalid"
+    g = client.get("/api/results").json()["evidence"]["guards"]
+    assert g["stopped"] == g["bad_address"] == 1 and db.scalar("SELECT COUNT(*) FROM events WHERE kind = 'gate' AND summary LIKE 'Stopped sending%'") == 1
+    assert db.scalar("SELECT status FROM drafts WHERE id = ?", (d["id"],)) == "draft" and not db.q("SELECT id FROM messages")

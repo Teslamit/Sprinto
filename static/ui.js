@@ -41,6 +41,7 @@ const agentState = (st, words = "") => `<span class="agent-state as-${st}">${age
 // ---- Checks on a waiting email. The server decides (draft_checks.py); the screen turns each finding into one fix.
 const CHECK_SHORT = { times: "Times passed", private: "Names a private event", name: "Wrong company name", address: "Address not confirmed", rule: "Breaks a rule", length: "Too long", claims: "Makes a promise" };
 const firstStop = (checks) => (checks || []).find((k) => k.level !== "warn"); // what stands between you and sending
+const noteStop = (id) => api("POST", `/api/drafts/${id}/stopped`).catch(() => {}); // Send was pressed and refused: it counts as a stop
 const checkList = (checks) => (checks || []).length ? `<ul class="checks" aria-label="Checks on this email">${checks.map((k, i) => `<li class="ck ck-${k.level}">${icon(k.level === "warn" ? "info" : "alert", "sm")}
     <div class="grow"><b>${esc(k.title)}</b>${k.detail ? `<span>${esc(k.detail)}</span>` : ""}</div>${k.fix ? `<button class="btn sm" type="button" data-fix="${i}">${esc(k.fix.label)}</button>` : ""}</li>`).join("")}</ul>` : "";
 // `d` needs id, company, contact (or contact_id). `before` saves unsaved edits, `after` redraws. Fixing never sends.

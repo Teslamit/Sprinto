@@ -64,6 +64,20 @@ def _run_checks(d: dict, company: dict | None, contact: dict | None, verb: str) 
                             checks=found)
 
 
+def record_stop(draft_id: int) -> dict:
+    """The page shows a failed check and refuses to send before asking the server. The checks run again here and a real
+    stop is written down once, so it counts as one. This never approves or sends anything."""
+    d = _draft(draft_id)
+    contact = db.one("SELECT * FROM contacts WHERE id = ?", (d["contact_id"],)) if d["contact_id"] else None
+    found = draft_checks.blocking(draft_checks.check(d, db.one("SELECT * FROM companies WHERE id = ?", (d["company_id"],)), contact, full=True))
+    if not found:
+        return {"stopped": None}
+    said = f"Stopped sending draft #{draft_id}: {found[0]['title']}"
+    if not db.one("SELECT id FROM events WHERE company_id = ? AND summary = ?", (d["company_id"], said)):
+        db.log_event("approval", "gate", said, company_id=d["company_id"])
+    return {"stopped": found[0]["title"]}
+
+
 def confirm_address(contact_id: int) -> dict:
     """The Growth Lead vouches for an address no service has verified. It is recorded as their decision; the
     verification status itself never changes, because nothing was verified."""

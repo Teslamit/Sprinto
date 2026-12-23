@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
 from app import config, db
-from app.agents import replies
+from app.agents import learning, replies
 from app.integrations import gmail, google, mailer
 from app.llm import LLMError, get_second, obj
 
@@ -24,6 +24,7 @@ GROUP_OF = {"interested": "interested", "meeting_requested": "interested", "meet
             "not_interested": "not_interested", "unsubscribe": "not_interested"}
 SET_TO = {"interested": "interested", "more_info": "product_question", "hesitant": "objection", "not_interested": "not_interested"}
 REVIEW_LINE = 0.5
+BAD_ADDRESS = "does not work"  # how the gate words an address that was checked and refused
 
 WHY = {"interested": "They want to hear more.", "meeting_requested": "They want to talk and ask for times.",
        "meeting_proposed": "They suggest a time to talk.", "reschedule_requested": "They still want to talk, at another time.",
@@ -160,7 +161,7 @@ def _fits() -> tuple[list[dict], int]:
         r["why"], r["sources"] = _why(r, facts.get(r["id"], []), news.get(r["id"]))
         status = (r["email_status"] or "").replace("demo-", "")
         r["demo"] = bool(r["is_demo"]) or (r["email"] or "").lower().endswith(".example")
-        r["address"] = None if not r["email"] else "demo" if r["demo"] else "verified" if status == "verified" else "confirmed" if r["address_confirmed_at"] else "unverified"
+        r["address"] = None if not r["email"] else "demo" if r["demo"] else "invalid" if status == "invalid" else "verified" if status == "verified" else "confirmed" if r["address_confirmed_at"] else "unverified"
         for k in ("email_status", "address_confirmed_at", "product", "business_model", "funding_stage", "employees", "is_demo"):
             r.pop(k)
     return rows, total
@@ -277,6 +278,41 @@ def _disagreement() -> dict:
             "missing": db.scalar("SELECT COUNT(*) FROM messages WHERE direction = 'in' AND classification IS NOT NULL AND second_json IS NULL") or 0}
 
 
+def _your_edits() -> dict:
+    """How far each approved email moved from the agent's draft to your version: 0 = sent as written, 100 = all rewritten."""
+    rows = db.q("SELECT d.id, d.company_id, d.disagreement, d.approved_at, c.name AS company FROM drafts d JOIN companies c ON c.id = d.company_id "
+                "WHERE d.approved_at IS NOT NULL ORDER BY d.approved_at, d.id")
+    points = []
+    for r in rows:
+        s = r["disagreement"]
+        if s is None:  # approved before Sprinto kept the number: measured now from the two texts it did keep
+            s = learning.disagreement(db.one("SELECT subject, original_subject, body, original_body FROM drafts WHERE id = ?", (r["id"],)))
+        points.append({"n": len(points) + 1, "draft_id": r["id"], "company_id": r["company_id"], "company": r["company"], "score": s})
+    scores, k = [p["score"] for p in points], min(5, len(points) // 2)
+    mean = lambda part: round(sum(part) / len(part)) if part else None  # noqa: E731
+    return {"average": mean(scores), "emails": len(points), "points": points[-20:], "span": k, "first": mean(scores[:k]), "last": mean(scores[-k:]) if k else None}
+
+
+def _evidence() -> dict:
+    """The four proofs, counted from the records: your own judgements, what the gate stopped, and what the AI used."""
+    judged = {r["kind"]: r for r in db.q("SELECT kind, COUNT(*) AS answered, SUM(agreed) AS agreed FROM judgements GROUP BY kind")}
+    both = {k: {"answered": int(judged[k]["answered"]) if k in judged else 0, "agreed": int(judged[k]["agreed"] or 0) if k in judged else 0} for k in ("website", "fit")}
+    # pressing send twice on the same email is one stop, not two
+    stops = db.q("SELECT e.company_id, e.summary, MAX(e.id) AS id, c.name AS company FROM events e LEFT JOIN companies c ON c.id = e.company_id "
+                 "WHERE e.kind = 'gate' AND (e.summary LIKE 'Stopped%' OR e.summary LIKE 'Blocked%') GROUP BY e.company_id, e.summary, c.name ORDER BY MAX(e.id) DESC")
+    seen, kept = set(), []
+    for s in stops:
+        what = re.sub(r"^(Stopped|Blocked) \w+ ", "", s["summary"])
+        if what not in seen:
+            seen.add(what)
+            kept.append({"company_id": s["company_id"], "company": s["company"], "why": what.split(": ", 1)[-1]})
+    used = db.one("SELECT COUNT(*) AS calls, COALESCE(SUM(cost_usd), 0) AS usd FROM llm_usage")
+    booked = db.scalar("SELECT COUNT(*) FROM meetings WHERE status = 'confirmed'") or 0
+    rupees = float(used["usd"]) * config.RUPEES_PER_DOLLAR
+    return {**both, "target": 20, "guards": {"stopped": len(kept), "bad_address": sum(BAD_ADDRESS in k["why"] for k in kept), "latest": kept[0] if kept else None, "booked": booked},
+            "cost": {"calls": used["calls"], "rupees": round(rupees, 2), "each": round(rupees / booked, 2) if booked else None, "booked": booked, "rate": config.RUPEES_PER_DOLLAR}}
+
+
 def sender() -> dict:
     s = config.settings
     how = "gmail" if gmail.sending() else "smtp" if s.smtp_enabled else "practice"
@@ -296,4 +332,5 @@ def board(company_id: int | None = None) -> dict:
             "counters": {"sent": count("SELECT COUNT(*) FROM messages WHERE direction = 'out'"), "replies": count("SELECT COUNT(*) FROM messages WHERE direction = 'in'"),
                          "meetings": count("SELECT COUNT(*) FROM meetings WHERE status = 'confirmed'"), "reply_time": reply_times(),
                          "practice_sent": count("SELECT COUNT(*) FROM messages WHERE direction = 'out' AND delivery = 'simulated'")},
-            "conversations": talks, "chosen": chosen, "chain": chain, "reading": reading, "log": _log(), "meetings": _meetings(), "disagreement": _disagreement()}
+            "conversations": talks, "chosen": chosen, "chain": chain, "reading": reading, "log": _log(), "meetings": _meetings(), "disagreement": _disagreement(),
+            "edits": _your_edits(), "evidence": _evidence()}

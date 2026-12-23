@@ -188,3 +188,9 @@ the fixed address, a reply appeared by itself in 14 seconds, relabelling rewrote
 booked after the answer was approved. Light, dark and 390 px. Automated: `tests/test_results.py`, on SQLite and Postgres.
 
 Not verified: a real email or a real calendar invitation, because none was sent as a test.
+
+Added the same day: the disagreement score also shows how far your version is from the agent's draft, every contact is
+marked "Demo only" while the fixed address is on, and four proofs sit under the boxes (right websites, scoring against your
+own judgement, what the gate stopped, and AI cost for each meeting). All are counted from records and start at zero.
+Checked in the browser on a copy of the data: one judgement of each kind, an invalid address stopped and counted once, and
+an edited email compared word by word.

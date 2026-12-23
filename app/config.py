@@ -52,6 +52,9 @@ def _model(name: str | None) -> str:
 # environment variable or request can point an email at a real prospect. Calendar invitations follow the same rule.
 FIXED_RECIPIENT: str | None = "info@dayoneconsulting.in"
 
+# Only for showing the AI cost in rupees. The rate of 17 December 2026, rounded; the page says which rate it used.
+RUPEES_PER_DOLLAR = 92
+
 
 @dataclass
 class Settings:

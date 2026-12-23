@@ -100,6 +100,10 @@ connected calendar. Set the constant to `None` to write to the real people.
 The disagreement score reads each reply a second time with another Groq model (`SPRINTO_SECOND_MODEL`) that is not told the
 first answer. Without Groq, or when it is busy, a weighted word check does the second reading, and the box says so.
 
+Under the eight boxes are four proofs: websites you checked, companies where your judgement matched the score, emails the
+gate stopped, and the AI cost of each booked meeting. The rupee figure uses list prices and `RUPEES_PER_DOLLAR` in
+`app/config.py`, so it is an estimate, not a bill.
+
 ## Screens
 
 Overview · Discovery (paste, CSV, news RSS, demo) · Pipeline · Company workspace (qualification, evidence,

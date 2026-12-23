@@ -728,6 +728,11 @@ def approve_draft(draft_id: int, body: ApproveBody):
     return result
 
 
+@app.post("/api/drafts/{draft_id}/stopped")
+def note_stop(draft_id: int):
+    return approval.record_stop(draft_id)
+
+
 class RejectBody(BaseModel):
     reason: str = ""
 

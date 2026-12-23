@@ -95,6 +95,16 @@ function pvChart(host, points) {
 }
 
 const PV_ASK = { fit: { h: "Is it a good fit?", p: "Judge the company yourself, then see if the agent agrees.", q: "Would you want this company as a customer?", yes: "Yes, good fit", no: "No", ic: "target" }, website: { h: "Is it the right website?", p: "Sprinto matched a name in the news to a website. Check that it is the same company.", q: "Is this website the company in the news?", yes: "Yes, same company", no: "No, someone else", ic: "globe" } };
+// asks about one company after another in `host`; `onAnswer` gets each result
+async function pvQuiz(host, k, onAnswer, said) {
+  const a = PV_ASK[k], c = (await api("GET", `/api/proof/next?kind=${k}`)).question; if (!host.isConnected) return;
+  host.innerHTML = `${said || ""}${c ? `<div class="pv-card"><div class="pv-co">${face({ name: c.name }, "avatar")}<div><b>${esc(c.name)}</b><a class="link" href="${esc(c.website || `https://${c.domain}`)}" target="_blank" rel="noopener">${esc(c.domain)} ${icon("external", "sm")}</a></div></div>${k === "website" && c.source_detail ? `<p>${esc(c.source_detail)}</p>` : c.product ? `<p>${esc(c.product)}</p>` : ""}
+      ${c.quotes.length ? `<ul class="pv-qs">${c.quotes.filter((q, i, a) => a.findIndex((y) => (y.snippet || y.claim) === (q.snippet || q.claim)) === i).slice(0, 3).map((q) => `<li><q>${esc(q.snippet || q.claim)}</q></li>`).join("")}</ul>` : ""}<p class="pv-ask">${a.q}</p><div class="pv-yn"><button type="button" class="btn k3" data-yn="yes">${icon("check", "sm")}${a.yes}</button><button type="button" class="btn k3" data-yn="no">${icon("x", "sm")}${a.no}</button></div></div>` : '<p class="pv-say">You have judged every company there is. New ones show up here.</p>'}`;
+  $$("[data-yn]", host).forEach((b) => b.onclick = () => withBusy(b, async () => {
+    const r = await api("POST", "/api/proof/judge", { company_id: c.id, kind: k, answer: b.dataset.yn }); onAnswer(r);
+    await pvQuiz(host, k, onAnswer, `<p class="pv-res ${r.agreed ? "good" : "warn"}">${icon(r.agreed ? "check" : "info", "sm")}<span>${r.agreed ? `You and the agent agree on ${esc(r.name)}.` : `The agent saw ${esc(r.name)} differently.`}${r.score != null ? ` It gave ${Math.round(r.score)} points.` : ""}</span></p>`);
+  }));
+}
 async function pvProof(box) {
   const d = await api("GET", "/api/proof"), score = (s) => s.answered ? `<div class="pv-score"><span class="st-tube" role="img" aria-label="You agreed ${s.agreed} of ${s.answered} times"><i class="ok" style="width:${Math.round((100 * s.agreed) / s.answered)}%"></i></span><b>${s.agreed} of ${s.answered}</b><span>you agreed</span></div>` : '<p class="pv-say">No answers yet. Ten give you a fair picture.</p>';
   const money = (v) => v < 0.01 && v > 0 ? "under $0.01" : `$${v.toFixed(2)}`;
@@ -102,15 +112,7 @@ async function pvProof(box) {
         ${d[k].different.length ? `<h3 class="pv-h">Where you disagreed</h3><ul class="pv-list">${d[k].different.map((x) => `<li>${face({ name: x.company }, "avatar")}<div><a href="#/company/${x.company_id}">${esc(x.company)}</a><span>You said ${x.answer}, the agent said ${x.agent_answer}</span></div></li>`).join("")}</ul>` : ""}</section>`; }).join("")}</div>
     <section class="st-card"><header>${pic("shield")}<div><h2>What the guards stopped</h2><p>Counted from the records, never estimated.</p></div></header><ul class="pv-guards">${d.guards.map((g) => `<li class="${g.n ? "" : "none"}"><b>${g.n}</b><span>${esc(g.label)}</span></li>`).join("")}</ul></section>
     <section class="st-card"><header>${pic("db")}<div><h2>What it costs</h2><p>${d.cost.calls ? `${plural(d.cost.calls, "request")} to the AI, ${d.cost.tokens.toLocaleString("en-GB")} tokens.` : "Nothing so far. The built-in rules do the work, and they are free. Costs count once Groq is connected."}</p></div>${d.cost.calls ? `<b class="pv-big">${money(d.cost.total)}</b>` : ""}</header>${d.cost.per_call != null ? `<p class="pv-say">That is ${money(d.cost.per_call)} for each booked call.</p>` : ""}</section></div>`;
-  const ask = async (k, said) => {
-    const host = $(`[data-quiz="${k}"] .pv-quiz`, box), a = PV_ASK[k], c = (await api("GET", `/api/proof/next?kind=${k}`)).question;
-    host.innerHTML = `${said || ""}${c ? `<div class="pv-card"><div class="pv-co">${face({ name: c.name }, "avatar")}<div><b>${esc(c.name)}</b><a class="link" href="${esc(c.website || `https://${c.domain}`)}" target="_blank" rel="noopener">${esc(c.domain)} ${icon("external", "sm")}</a></div></div>${k === "website" && c.source_detail ? `<p>${esc(c.source_detail)}</p>` : c.product ? `<p>${esc(c.product)}</p>` : ""}
-        ${c.quotes.length ? `<ul class="pv-qs">${c.quotes.filter((q, i, a) => a.findIndex((y) => (y.snippet || y.claim) === (q.snippet || q.claim)) === i).slice(0, 3).map((q) => `<li><q>${esc(q.snippet || q.claim)}</q></li>`).join("")}</ul>` : ""}<p class="pv-ask">${a.q}</p><div class="pv-yn"><button type="button" class="btn k3" data-yn="yes">${icon("check", "sm")}${a.yes}</button><button type="button" class="btn k3" data-yn="no">${icon("x", "sm")}${a.no}</button></div></div>` : '<p class="pv-say">You have judged every company there is. New ones show up here.</p>'}`;
-    $$("[data-yn]", host).forEach((b) => b.onclick = () => withBusy(b, async () => {
-      const r = await api("POST", "/api/proof/judge", { company_id: c.id, kind: k, answer: b.dataset.yn }), s = d[k]; s.answered++; if (r.agreed) s.agreed++; $(`[data-quiz="${k}"] .pv-sc`, box).innerHTML = score(s);
-      await ask(k, `<p class="pv-res ${r.agreed ? "good" : "warn"}">${icon(r.agreed ? "check" : "info", "sm")}<span>${r.agreed ? `You and the agent agree on ${esc(r.name)}.` : `The agent saw ${esc(r.name)} differently.`}${r.score != null ? ` It gave ${Math.round(r.score)} points.` : ""}</span></p>`);
-    }));
-  };
+  const ask = (k) => pvQuiz($(`[data-quiz="${k}"] .pv-quiz`, box), k, (r) => { const s = d[k]; s.answered++; if (r.agreed) s.agreed++; $(`[data-quiz="${k}"] .pv-sc`, box).innerHTML = score(s); });
   await Promise.all([ask("fit"), ask("website")]);
 }
 
