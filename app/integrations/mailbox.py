@@ -33,6 +33,11 @@ def configured() -> bool:
     return gmail.reading() or _imap()
 
 
+def every() -> int:
+    """Seconds between two looks while the app is open. Gmail answers a small question; other mailboxes need a full sign-in each time."""
+    return 15 if gmail.reading() else 60
+
+
 def new_words(text: str) -> str:
     """What the person wrote, without the quoted history below it."""
     out = []
@@ -68,15 +73,52 @@ def _bring_in(person: dict, msg: email.message.Message, external_id: str | None 
         return 0
 
 
+def _shared() -> tuple[str, str] | None:
+    """The one address every email goes to, and its domain: somebody may answer a shared inbox from their own address."""
+    to = (config.FIXED_RECIPIENT or "").lower()
+    return (to, to.split("@")[1]) if to else None
+
+
+def _whose(msg: email.message.Message, thread: str | None) -> dict | None:
+    """Which company a reply from the shared inbox is about: the conversation it is in, the email it answers, or the
+    company named in its subject. None when it cannot be told; a reply is never pinned on a guess."""
+    if thread:
+        ours = db.one("SELECT company_id FROM messages WHERE thread_id = ? AND direction = 'out' ORDER BY id DESC LIMIT 1", (thread,))
+        if ours:
+            return ours
+    for ref in re.findall(r"<[^<>\s]+>", f"{msg.get('In-Reply-To', '')} {msg.get('References', '')}")[:20]:
+        ours = db.one("SELECT company_id FROM messages WHERE external_id = ? AND direction = 'out'", (ref,))
+        if ours:
+            return ours
+    subject = re.sub(r"\s+", " ", str(make_header(decode_header(msg.get("Subject", ""))))).lower()
+    named = [r for r in db.q("SELECT DISTINCT c.id AS company_id, c.name FROM companies c JOIN messages m ON m.company_id = c.id "
+                             "WHERE m.direction = 'out' AND m.delivered_to IS NOT NULL")
+             if re.search(rf"(?<!\w){re.escape(r['name'].lower())}(?!\w)", subject)]
+    if len(named) > 1:  # "Exa" inside "Exa Labs": the longest name wins, unless two different ones are there
+        longest = max(named, key=lambda r: len(r["name"]))
+        named = [longest] if all(r["name"].lower() in longest["name"].lower() for r in named) else []
+    return named[0] if named else None
+
+
+def _sender(people: dict[str, dict], msg: email.message.Message, thread: str | None = None) -> dict | None:
+    """The person a message counts for, or None when it is not an answer to one of our emails."""
+    who, shared = parseaddr(msg.get("From", ""))[1].lower(), _shared()
+    if shared and (who == shared[0] or who.endswith(f"@{shared[1]}")):
+        return _whose(msg, thread) if shared[0] in people else None
+    if who not in people:
+        return None
+    ours = db.one("SELECT company_id FROM messages WHERE thread_id = ? AND direction = 'out' ORDER BY id DESC LIMIT 1", (thread,)) if thread else None
+    return ours or people[who]
+
+
 def _check_gmail(people: dict[str, dict]) -> int:
     found = 0
     try:
         for raw, mid, thread in gmail.new_messages(set(people)):
             msg = email.message_from_bytes(raw)
-            person = people.get(parseaddr(msg.get("From", ""))[1].lower())
+            person = _sender(people, msg, thread)
             if person:
-                ours = db.one("SELECT company_id FROM messages WHERE thread_id = ? AND direction = 'out' ORDER BY id DESC LIMIT 1", (thread,))
-                found += _bring_in(ours or person, msg, mid, thread)
+                found += _bring_in(person, msg, mid, thread)
     except gmail.GoogleError as exc:
         problems.record("email", exc.kind if exc.kind in problems.KINDS else "unexpected", str(exc), "reply")
         raise MailboxError("The mailbox could not be read", exc.kind) from exc
@@ -94,6 +136,9 @@ def check(connect=imaplib.IMAP4_SSL, force: bool = False) -> int:
     people = {r["email"].lower(): r for r in db.q(
         "SELECT DISTINCT ct.email, ct.company_id FROM contacts ct JOIN messages m ON m.contact_id = ct.id AND m.direction = 'out' "
         "WHERE ct.email IS NOT NULL AND m.delivery <> 'simulated' AND m.delivered_to IS NULL")}
+    shared = _shared()
+    if shared and db.one("SELECT id FROM messages WHERE direction = 'out' AND delivery <> 'simulated' AND LOWER(delivered_to) = ? LIMIT 1", (shared[0],)):
+        people.update({shared[0]: {"company_id": None}, shared[1]: {"company_id": None}})
     if not people:
         return 0
     if gmail.reading():
@@ -112,11 +157,11 @@ def check(connect=imaplib.IMAP4_SSL, force: bool = False) -> int:
                 return 0
             _, data = box.uid("SEARCH", None, f"UID {int(last) + 1}:*")
             for uid in sorted(int(u) for u in (data[0] or b"").split() if int(u) > int(last)):
-                _, head = box.uid("FETCH", str(uid), "(BODY.PEEK[HEADER.FIELDS (FROM)])")
-                sender = parseaddr(email.message_from_bytes(head[0][1]).get("From", ""))[1].lower() if head and head[0] else ""
-                if sender in people:
+                _, head = box.uid("FETCH", str(uid), "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT IN-REPLY-TO REFERENCES)])")
+                person = _sender(people, email.message_from_bytes(head[0][1])) if head and head[0] else None
+                if person:
                     _, full = box.uid("FETCH", str(uid), "(BODY.PEEK[])")
-                    found += _bring_in(people[sender], email.message_from_bytes(full[0][1]))
+                    found += _bring_in(person, email.message_from_bytes(full[0][1]))
                 db.set_setting("mailbox_last_uid", uid)
         finally:
             try:

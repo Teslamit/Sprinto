@@ -86,6 +86,20 @@ transitions, deduplication and scoring are plain code. Model output is checked b
 - a draft may not contain numbers that are absent from the evidence;
 - an explicit opt-out phrase overrides any classification.
 
+## Live results and the fixed address
+
+The top of the Overview shows the whole loop in one section: companies that fit, the email to review, four counters, the
+conversations with their full email chain, how the agent read the last reply, the action log, the meetings and the
+disagreement score. It updates by itself. Connected Gmail is checked every 15 seconds while the app is open.
+
+Every email and every calendar invitation goes to one address, `FIXED_RECIPIENT` in `app/config.py`, never to the real
+person. Replies from that address are matched to a company by the email conversation, then by the company name in the
+subject. A reply that fits more than one company is left alone. With real sending on, demo companies also use the
+connected calendar. Set the constant to `None` to write to the real people.
+
+The disagreement score reads each reply a second time with another Groq model (`SPRINTO_SECOND_MODEL`) that is not told the
+first answer. Without Groq, or when it is busy, a weighted word check does the second reading, and the box says so.
+
 ## Screens
 
 Overview · Discovery (paste, CSV, news RSS, demo) · Pipeline · Company workspace (qualification, evidence,

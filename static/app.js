@@ -1412,6 +1412,7 @@ async function openFinder() {
     ...TOOLS.map((n) => ({ group: "Pages", label: n[1], href: `#/${n[0]}`, nav: n[0] })),
     ...(m.pending_replies ? [{ group: "Tasks", label: "Answer replies", sub: plural(m.pending_replies, "reply") + " waiting", href: "#/approvals?kind=reply", ic: "inbox" }] : []),
     ...(m.awaiting_approval ? [{ group: "Tasks", label: "Review drafts", sub: plural(m.awaiting_approval, "draft") + " waiting", href: "#/approvals", ic: "mailcheck" }] : []),
+    { group: "Tasks", label: "Live results", sub: "Companies, emails, replies and calls, updating by themselves", href: "#/overview", ic: "activity" },
     { group: "Tasks", label: "Import companies", sub: "Paste websites, upload a CSV or load demo data", href: "#/discovery", ic: "plus" },
     { group: "Tasks", label: "Book a meeting", href: "#/meetings", ic: "calendar" },
     { group: "Tasks", label: "Switch light or dark theme", run: () => $("#theme-toggle")?.click(), ic: "moon" },
@@ -1480,9 +1481,9 @@ function settleMotion(root) {
 new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach((n) => { if (n.nodeType === 1) settleMotion(n); })))
   .observe(document.body, { childList: true, subtree: true });
 
-// While the app is open, new replies come in by themselves. The server looks at most once a minute for everybody together.
+// While the app is open, new replies come in by themselves. The server sets how often, for everybody together.
 async function lookForMail() {
-  if (!state.meta?.reads_mail || state.meta.paused || Date.now() - (state.mailAt || 0) < 60000) return;
+  if (!state.meta?.reads_mail || state.meta.paused || Date.now() - (state.mailAt || 0) < (state.meta.mail_every || 60) * 1000) return;
   state.mailAt = Date.now();
   try {
     const r = await api("POST", "/api/mailbox/check");
@@ -1604,7 +1605,7 @@ async function pageOverview(main) {
       <a href="#/activity"><span class="hs ${m.failed_tasks ? "bad" : "ok"}"><i></i>${m.failed_tasks ? `${plural(m.failed_tasks, "step")} didn't finish` : "Every step finished"}</span>${m.active_tasks ? `<span class="hs run"><i></i>${plural(m.active_tasks, "step")} running</span>` : ""}</a></div>` : "";
   main.innerHTML = page(head("Overview", esc(ns.why),
       `<a class="btn icon" href="#/discovery" title="Import companies" aria-label="Import companies">${icon("plus")}</a><a class="btn primary" href="${ns.href}">${esc(ns.label)}</a>`),
-    `${health}${journey(m)}
+    `<div id="live-slot"></div>${health}${journey(m)}
     <section class="card work ov-work" aria-label="Your work">
       <div class="work-tabs" role="tablist">
         <button role="tab" data-ovtab="needs" class="${tab === "needs" ? "active" : ""}">Needs you <span class="n">${todo}</span></button>
@@ -1630,6 +1631,7 @@ async function pageOverview(main) {
       </div><div class="kpi-foot">
         <span title="Estimated from completed agent tasks">Time saved <b>${hours ? `${hours}h ` : ""}${mins}m</b> <span class="faint">est.</span></span><span>Agent success <b>${pct(m.success_rate)}</b></span>
         ${m.failed_tasks ? `<a class="link" href="#/activity?show=failed">Failed tasks <b style="color:var(--red)">${m.failed_tasks}</b></a>` : ""}</div></section>`);
+  mountLive($("#live-slot"));
   mountFlow($("#flow"), d.flow || [], m);
   $$("[data-ovtab]").forEach((b) => b.onclick = () => { state.ovTab = b.dataset.ovtab; pageOverview(main); });
   $$("[data-pile]").forEach((b) => b.onclick = () => { state.ovPile = b.dataset.pile; state.ovSel = null; pageOverview(main).then(() => $(`.pl[data-pile="${state.ovPile}"]`)?.focus({ preventScroll: true })); });

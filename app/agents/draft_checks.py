@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 
-from app import db
+from app import config, db
 from app.agents import learning, scheduling
 from app.agents.scheduling import IST
 
@@ -148,7 +148,7 @@ def check(d: dict, company: dict | None, contact: dict | None, *, prefs: list[di
         if status == "invalid":
             out.append({"key": "address", "level": "block", "title": "This address was checked and does not work",
                         "detail": contact["email"], "fix": {"kind": "contact", "label": "Change the contact"}})
-        elif status in UNCONFIRMED and contact.get("source") != "manual" and not contact.get("address_confirmed_at"):
+        elif not config.FIXED_RECIPIENT and status in UNCONFIRMED and contact.get("source") != "manual" and not contact.get("address_confirmed_at"):
             out.append({"key": "address", "level": "confirm", "title": "Nobody has verified this address",
                         "detail": contact["email"], "fix": {"kind": "address", "label": "Confirm address"}})
     out += _content_checks(d)

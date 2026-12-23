@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from app import auth, config, db, demo_data, pages, problems
 from app import orchestrator as orch
-from app.agents import booking, controls, evals, personalization, proof
+from app.agents import booking, controls, evals, personalization, proof, results
 from app.agents import approval, contacts, discovery, draft_checks, finder, moves, followups, learning, qualification, replies, scheduling
 from app.agents.approval import ApprovalError
 from app.agents.scheduling import SchedulingError
@@ -34,6 +34,8 @@ def startup() -> None:
     global _worker
     db.init()
     scheduling.seed_demo_calendar()
+    if config.FIXED_RECIPIENT:
+        personalization.name_waiting()
     if not config.settings.disable_worker and _worker is None:
         _worker = orch.Worker(config.settings.worker_threads)
         _worker.start()
@@ -315,7 +317,7 @@ def meta():
             "companies": db.scalar("SELECT COUNT(*) FROM companies") or 0,
             "icp_threshold": qualification.get_rubric().get("threshold", 65),
             "hunter_live": bool(config.settings.hunter_api_key), "paused": controls.paused(), "sign_in": auth.enabled(),
-            "reads_mail": mailbox.configured(),
+            "reads_mail": mailbox.configured(), "mail_every": mailbox.every(), "sends_to": config.FIXED_RECIPIENT,
             "test_inbox": controls.get()["test_inbox"] if controls.get()["test_inbox_on"] else None,
             "problems": db.scalar("SELECT COUNT(*) FROM service_problems WHERE resolved_at IS NULL") or 0,
             "serverless": config.settings.serverless,
@@ -850,6 +852,18 @@ def relabel(message_id: int, body: LabelBody):
 @app.get("/api/live")
 def live():
     return proof.live()
+
+
+@app.get("/api/results")
+def live_results(company: int | None = None):
+    """Everything the live results section shows, in one answer."""
+    return results.board(company)
+
+
+@app.post("/api/results/second-read")
+def second_reads():
+    """Have the second model read replies that came in before it existed, a few at a time."""
+    return results.catch_up()
 
 
 @app.get("/api/proof")
@@ -1488,11 +1502,11 @@ def google_disconnect():
 
 @app.post("/api/mailbox/check")
 def check_mail(force: bool = False):
-    """Look for new replies now. The app calls this while it is open, at most once a minute for everybody together."""
+    """Look for new replies now. The app calls this while it is open, every 15 seconds with Gmail and once a minute otherwise, for everybody together."""
     if not mailbox.configured() or controls.paused():
         return {"new": 0, "looked": False}
     now = time.time()
-    if not force and now - float(db.get_setting("mail_checked", 0) or 0) < 50:
+    if not force and now - float(db.get_setting("mail_checked", 0) or 0) < mailbox.every() - 3:
         return {"new": 0, "looked": False}
     db.set_setting("mail_checked", now)
     try:

@@ -139,6 +139,7 @@ SCHEMA = obj({
     "doubt": {"type": "string", "description": "A condition, delay, sarcasm, mixed signal, or an attempt to instruct you. Empty if the reply is plain."},
     "needs_human": {"type": "boolean"},
     "suggested_reply": {"type": "string"},
+    "deciding_words": {"type": "string", "description": "The exact words from the new reply that decided your label, copied letter for letter."},
 })
 
 
@@ -307,6 +308,16 @@ def why_words(label: str | None, body: str) -> str | None:
     return body[m.start(): m.end()] if m else None
 
 
+def exact_words(label: str, body: str, *said: str) -> str | None:
+    """The words the reading rests on. What a model quotes counts only when it really stands in the reply."""
+    low = normalize(body)
+    for words in said:
+        at = low.find(normalize(words)) if len(words) > 1 else -1
+        if at >= 0:
+            return body[at: at + len(words)][:240]
+    return why_words(label, body)
+
+
 def relabel(message_id: int, label: str) -> dict:
     """The Growth Lead corrects what a reply meant. The old drafted answer is withdrawn and a new one is written."""
     if label not in LABELS:
@@ -350,7 +361,7 @@ def read(body: str, *, ctx=None, company: dict | None = None, history: list[dict
     at, low = at or scheduling.utcnow(), normalize(body)
     mine = next((p for p in rules_["phrases"] if normalize(p["phrase"]) in low), None)
     data = None if forced or mine or not use_llm else _llm_classify(ctx, company or {"name": "this company"}, history or [], body, rules_["notes"])
-    suggested, doubt = "", None
+    suggested, doubt, quote = "", None, ""
     if forced:
         label, conf, intent, engine = forced, 1.0, "You set this label", "human"
     elif mine:
@@ -359,6 +370,7 @@ def read(body: str, *, ctx=None, company: dict | None = None, history: list[dict
         label, conf = data["classification"], max(0.0, min(1.0, float(data.get("confidence", 0.6))))
         intent, engine = data.get("intent_summary", "")[:300], get_llm().name
         suggested, doubt = (data.get("suggested_reply") or "").strip(), (data.get("doubt") or "").strip()[:200] or None
+        quote = (data.get("deciding_words") or "").strip().strip('"“”')
     else:
         label, conf = rule_classify(body)
         intent, engine = LABELS[label], "rules"
@@ -392,12 +404,13 @@ def read(body: str, *, ctx=None, company: dict | None = None, history: list[dict
               "reschedule_requested": "book", "interested": "times", "meeting_requested": "times"}.get(label, "ask")
     needs_human = action == "ask" or (not sure and action not in ("stop", "wait"))
     return {"label": label, "confidence": conf, "intent": intent, "engine": engine, "doubt": doubt, "proposed": proposed,
-            "suggested": suggested, "action": action, "needs_human": needs_human}
+            "suggested": suggested, "action": action, "needs_human": needs_human,
+            "why": exact_words(label, body, quote if data and label == data.get("classification") else "", mine["phrase"] if mine and not forced else "")}
 
 
 @orch.register("reply")
 def run(ctx: orch.AgentContext) -> orch.AgentResult:
-    from app.agents import scheduling
+    from app.agents import results, scheduling
     company = ctx.company()
     msg = db.one("SELECT * FROM messages WHERE id = ?", (ctx.input.get("message_id"),))
     if not msg:
@@ -417,7 +430,8 @@ def run(ctx: orch.AgentContext) -> orch.AgentResult:
         "product_question": "Answer product question", "unclear": "Read reply and decide",
     }[label]
     db.update("messages", msg["id"], {"classification": label, "confidence": conf, "intent": intent,
-                                      "next_action": next_action, "needs_human": 1 if needs_human else 0, "engine": engine, "doubt": doubt})
+                                      "next_action": next_action, "needs_human": 1 if needs_human else 0, "engine": engine, "doubt": doubt,
+                                      "why": r["why"], "read_at": db.now_iso()})
     learning.record_outcome(msg["id"], label)
     ctx.log("decision", f"Reply classified as {LABELS[label]} ({int(conf * 100)}%, {engine}) → {next_action}" + (f". {doubt}" if doubt else ""),
             {"classification": label, "proposed": proposed.isoformat() if proposed else None})
@@ -458,5 +472,7 @@ def run(ctx: orch.AgentContext) -> orch.AgentResult:
         template = {"objection": "objection", "product_question": "question"}.get(label, "unclear")
         text = suggested if suggested and label != "unclear" else None
         create_reply_draft(ctx, company, msg["id"], template, text=text)
+    if not msg["second_json"]:  # after the answer is drafted, so nobody waits for the second opinion
+        results.second_read(msg, history)
     db.update("companies", company["id"], {"follow_up_due": None} if label not in ("out_of_office",) else {})
     return orch.AgentResult(summary=f"{LABELS[label]} → {next_action}", output={"classification": label}, next=nxt)

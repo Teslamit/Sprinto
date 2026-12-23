@@ -156,6 +156,10 @@ class GroqLLM:
             raise LLMError("Model returned a non-object")
         return out
 
+    def quiet_json(self, **kw) -> dict:
+        """For the second reader: its own trouble (a model that is not offered, a full minute) must never pause the first."""
+        return self._call(system=kw.pop("system") + MATERIAL, **kw)
+
     @staticmethod
     def _problem(r: httpx.Response) -> LLMError:
         """What the refusal means for the rest of the work. The answer's own text is never repeated: it can quote the request."""
@@ -208,6 +212,29 @@ def get_llm() -> LLMClient:
         client = DisabledLLM()
     _cached = (key, client)
     return client
+
+
+_second: LLMClient | None = None
+_second_cached: tuple[tuple, LLMClient] | None = None
+
+
+def set_second(client: LLMClient | None) -> None:
+    global _second
+    _second = client
+
+
+def get_second() -> LLMClient:
+    """A different model that reads each reply again without being told what the first one made of it."""
+    global _second_cached
+    if _second is not None:
+        return _second
+    s = config.settings
+    if _override is not None or not s.llm_enabled or s.second_model == s.llm_model:
+        return DisabledLLM()
+    key = (s.groq_api_key, s.second_model)
+    if not _second_cached or _second_cached[0] != key:
+        _second_cached = (key, GroqLLM(s.groq_api_key, s.second_model, min(s.llm_timeout, 12)))  # type: ignore[arg-type]
+    return _second_cached[1]
 
 
 def obj(properties: dict, required: list[str] | None = None) -> dict:

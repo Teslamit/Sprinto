@@ -6,6 +6,7 @@
 const agentBanner = () => {
   const m = state.meta || {};
   if (m.paused) return `<div class="pv-ban stop" role="status">${pic("stop")}<div><b>The agent is paused</b><p>Nothing new starts and nothing is sent. Everything waits where it was.</p></div><button type="button" class="btn k3 primary" data-resume>${icon("play", "sm")}Switch it back on</button></div>`;
+  if (m.sends_to) return /^#\/(approvals|inbox)/.test(location.hash) ? `<div class="pv-ban" role="status">${pic("mailcheck")}<div><b>Every email goes to ${esc(m.sends_to)}</b><p>This address is fixed, so no email ever reaches the real person.</p></div></div>` : "";
   if (m.test_inbox) return `<div class="pv-ban" role="status">${pic("mailcheck")}<div><b>Test inbox is on</b><p>Every email goes to ${esc(m.test_inbox)}, not to the real person.</p></div><a class="btn k3" href="#/settings?tab=approvals">Change this</a></div>`;
   return "";
 };

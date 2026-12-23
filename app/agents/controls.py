@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 
-from app import db
+from app import config, db
 
 PAUSE_KEY = "agent_paused"  # the queue checks for this row in the same statement that claims work
 IST = timezone(timedelta(hours=5, minutes=30), "IST")
@@ -78,7 +78,9 @@ def resume() -> None:
 # ---------------------------------------------------------------- sending
 
 def redirect(to_email: str) -> tuple[str, str | None]:
-    """(address to deliver to, the test inbox when it is taking the email instead of the real person)."""
+    """(address to deliver to, the inbox that is taking the email instead of the real person)."""
+    if config.FIXED_RECIPIENT:
+        return config.FIXED_RECIPIENT, config.FIXED_RECIPIENT
     c = get()
     return (c["test_inbox"], c["test_inbox"]) if c["test_inbox_on"] and c["test_inbox"] else (to_email, None)
 

@@ -34,6 +34,8 @@ def client(tmp_path, monkeypatch):
     from app import config, db, llm
     from app.integrations import calendar, crm
     config.reload_settings()
+    # these tests cover delivery to the real person; test_results.py covers the fixed address the app ships with
+    monkeypatch.setattr(config, "FIXED_RECIPIENT", None)
     if _TEST_PG:
         db.close_thread_connection()
         _wipe_test_pg()

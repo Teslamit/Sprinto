@@ -48,6 +48,11 @@ def _model(name: str | None) -> str:
     return name if name and not name.startswith("claude") else "openai/gpt-oss-120b"
 
 
+# Every email Sprinto sends goes to this one address, whoever it is written for. Hard-coded on purpose: no setting,
+# environment variable or request can point an email at a real prospect. Calendar invitations follow the same rule.
+FIXED_RECIPIENT: str | None = "info@dayoneconsulting.in"
+
+
 @dataclass
 class Settings:
     serverless: bool = field(default_factory=_serverless)
@@ -69,6 +74,7 @@ class Settings:
     # LLM
     groq_api_key: str | None = field(default_factory=lambda: os.environ.get("GROQ_API_KEY") or None)
     llm_model: str = field(default_factory=lambda: _model(os.environ.get("SPRINTO_LLM_MODEL")))
+    second_model: str = field(default_factory=lambda: (os.environ.get("SPRINTO_SECOND_MODEL") or "openai/gpt-oss-20b").strip())
     llm_disabled: bool = field(default_factory=lambda: _flag("SPRINTO_DISABLE_LLM"))
     llm_timeout: float = field(default_factory=lambda: float(os.environ.get("SPRINTO_LLM_TIMEOUT", "45")))
     # Contact discovery

@@ -65,6 +65,21 @@ def with_company(subject: str) -> str:
     return subject if "{company}" in subject else f"{{company}}: {subject}"
 
 
+def name_waiting() -> int:
+    """All emails arrive in one inbox, so each waiting first email says in its subject which company it is about.
+    Only the agent's own subjects are touched: one the Growth Lead wrote is their choice."""
+    rows = [r for r in db.q("SELECT d.id, d.subject, d.original_subject, d.body, c.name FROM drafts d JOIN companies c ON c.id = d.company_id "
+                            "WHERE d.kind = 'initial' AND d.status = 'draft'")
+            if r["name"].lower() not in r["subject"].lower() and r["subject"].strip() == (r["original_subject"] or "").strip()]
+    for r in rows:
+        subject, now = f"{r['name']}: {r['subject']}"[:200], db.now_iso()
+        db.update("drafts", r["id"], {"subject": subject, "original_subject": subject, "updated_at": now})
+        version = (db.scalar("SELECT MAX(version) FROM draft_versions WHERE draft_id = ?", (r["id"],)) or 0) + 1
+        db.insert("draft_versions", {"draft_id": r["id"], "version": version, "subject": subject, "body": r["body"], "author": "agent",
+                                     "note": "Company name added to the subject", "created_at": now})
+    return len(rows)
+
+
 def describe(fact: dict, company: str) -> tuple[str, str] | None:
     """Return (observation clause, subject) for a fact, using only what the snippet says."""
     s, cat = fact["snippet"] or "", fact["category"]

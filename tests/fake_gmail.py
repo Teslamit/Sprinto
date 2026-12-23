@@ -95,8 +95,9 @@ class FakeGoogle:
         if path == "messages":
             q = url.params["q"]
             self.asked.append(q)
-            after = int(q.split("after:")[1])
-            return ok({"messages": [{"id": m["id"]} for m in reversed(self.inbox) if m["at"] > after and email.utils.parseaddr(m["from"])[1].lower() in q]})
+            after, asked = int(q.split("after:")[1]), set(q.split("from:(")[1].split(")")[0].split(" OR "))  # an address, or a whole domain
+            sender = lambda m: email.utils.parseaddr(m["from"])[1].lower()  # noqa: E731
+            return ok({"messages": [{"id": m["id"]} for m in reversed(self.inbox) if m["at"] > after and {sender(m), sender(m).split("@")[-1]} & asked]})
         m = next(m for m in self.inbox if m["id"] == path.split("/")[1])
         self.opened.append(m["id"])
         return ok({"id": m["id"], "threadId": m["threadId"], "internalDate": str(int(m["at"] * 1000)), "raw": base64.urlsafe_b64encode(m["raw"]).decode().rstrip("=")})

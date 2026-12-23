@@ -180,3 +180,11 @@ Not changed: suggested slots can fall on public holidays (e.g. Fri 25 Dec); the 
 
 Verified in the browser at 1280 px, 768 px and 375 px: no horizontal overflow on any screen. The send animation was
 checked by triggering it on the editor without sending, so no demo data was changed. 93 tests pass.
+
+## 9. Live results section (23 Dec 2026)
+
+Checked in the browser on a copy of the data with a stand-in Google: every email and the calendar invitation went only to
+the fixed address, a reply appeared by itself in 14 seconds, relabelling rewrote the waiting answer, and the call was
+booked after the answer was approved. Light, dark and 390 px. Automated: `tests/test_results.py`, on SQLite and Postgres.
+
+Not verified: a real email or a real calendar invitation, because none was sent as a test.

@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, time, timedelta, timezone
 
-from app import db, problems
+from app import config, db, problems
 from app import orchestrator as orch
 from app.agents import controls
 from app.integrations import calendar as cal
@@ -59,8 +59,13 @@ def parse_iso(value: str) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
+def _calendar(is_demo: bool):
+    """A demo company stays on the practice calendar, unless its emails really leave for the fixed address. Then its call is real too."""
+    return cal.get_calendar(for_demo_company=is_demo and not (config.FIXED_RECIPIENT and mailer.live()))
+
+
 def _busy(start: datetime, end: datetime, is_demo: bool, exclude_meeting: int | None) -> list[tuple[datetime, datetime, str]]:
-    adapter = cal.get_calendar(for_demo_company=is_demo)
+    adapter = _calendar(is_demo)
     try:
         blocks = list(adapter.busy(start, end) if adapter.simulated else problems.call("calendar", "schedule", lambda: adapter.busy(start, end)))
     except (cal.CalendarError, problems.ServicePaused) as exc:
@@ -156,7 +161,7 @@ def _guest(email: str | None, adapter) -> str | None:
     """Who gets the calendar invitation. It follows the same switch as the emails: nobody real hears from Sprinto before that."""
     if adapter.simulated or not email:
         return email
-    if not mailer.live() or email.lower().endswith(".example"):
+    if not mailer.live() or (email.lower().endswith(".example") and not config.FIXED_RECIPIENT):
         return None
     return controls.redirect(email)[0]  # with the test inbox on, the invitation goes there too
 
@@ -171,7 +176,7 @@ def book(company_id: int, start_value: str | datetime, *, tentative: bool = Fals
                               propose_slots(3, is_demo=bool(company["is_demo"]), after=start - timedelta(days=1)))
     contact = (db.one("SELECT * FROM contacts WHERE id = ?", (contact_id,)) if contact_id else None) or \
         db.one("SELECT * FROM contacts WHERE company_id = ? AND is_primary = 1", (company_id,))
-    adapter = cal.get_calendar(for_demo_company=bool(company["is_demo"]))
+    adapter = _calendar(bool(company["is_demo"]))
     title = f"Sprinto intro — {company['name']}"
     adapter.request_key = f"sprinto-{company_id}-{start.isoformat()}"  # the same booking can never make two events
     guest = None if tentative else _guest((contact or {}).get("email"), adapter)

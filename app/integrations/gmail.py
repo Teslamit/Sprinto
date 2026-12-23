@@ -133,7 +133,7 @@ def new_messages(people: set[str]):
     seen = list(state["seen"])
     ours = {r["external_id"] for r in db.q("SELECT external_id FROM messages WHERE direction = 'out' AND external_id IS NOT NULL")}
     after = max(state["since"], state["last"] - 3600)  # look back an hour: mail can arrive out of order
-    everyone, found = sorted(p for p in people if re.fullmatch(r"[\w.+'-]+@[\w.-]+", p)), []
+    everyone, found = sorted(p for p in people if re.fullmatch(r"(?:[\w.+'-]+@)?[\w-]+(?:\.[\w-]+)+", p)), []
     for i in range(0, len(everyone), 25):
         q, page = f"from:({' OR '.join(everyone[i:i + 25])}) after:{after}", None
         while True:

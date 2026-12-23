@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import re
 
-from app import db
+from app import config, db
 from app import orchestrator as orch
 from app import problems
 from app.agents import controls, draft_checks, learning
@@ -223,7 +223,7 @@ def send(draft_id: int) -> dict:
         raise ApprovalError("Already being sent")
     address, inbox = controls.redirect(contact["email"])
     try:
-        delivery, external_id, thread_id = mailer.deliver(address, d["subject"], d["body"], None if inbox else contact["id"])
+        delivery, external_id, thread_id = mailer.deliver(address, d["subject"], d["body"], contact["id"] if not inbox or config.FIXED_RECIPIENT else None)
     except mailer.DeliveryUnknown as exc:
         orch.mark_unconfirmed(draft_id, d["company_id"], problems.redact(str(exc)).lower())
         raise ApprovalError("The mail server did not confirm this email, so it may or may not have gone out. "
@@ -270,10 +270,10 @@ def _record_sent(d: dict, company: dict, contact: dict, delivery: str, external_
     msg_id = db.insert("messages", {
         "company_id": d["company_id"], "contact_id": contact["id"], "draft_id": draft_id, "direction": "out",
         "subject": d["subject"], "body": d["body"], "delivery": delivery, "delivered_to": inbox,
-        "external_id": external_id, "thread_id": None if inbox else thread_id,
+        "external_id": external_id, "thread_id": thread_id if not inbox or config.FIXED_RECIPIENT else None,
         "body_hash": content_hash(d["subject"], d["body"]) + f":{draft_id}", "created_at": now})
     label = {"simulated": "Simulated send (no email left this machine)", "gmail": "Sent from Gmail"}.get(delivery, "Sent via SMTP")
-    to = f"your test inbox instead of {contact['email']}" if inbox else contact["email"]
+    to = (f"{inbox} instead of {contact['email']}" if config.FIXED_RECIPIENT else f"your test inbox instead of {contact['email']}") if inbox else contact["email"]
     db.log_event("outreach", "tool", f"{label} to {to}: “{d['subject']}”", company_id=d["company_id"],
                  detail={"delivery": delivery, "external_id": external_id, "message_id": msg_id})
     if d["kind"] == "initial":
