@@ -27,7 +27,7 @@ _init_lock = threading.Lock()
 _db_path: str | None = None
 
 SCHEMA_VERSION = 1
-SCHEMA_REV = 4  # raise it with every change to the tables, columns or gates below
+SCHEMA_REV = 5  # raise it with every change to the tables, columns or gates below
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -136,6 +136,7 @@ CREATE TABLE IF NOT EXISTS contacts (
     is_primary INTEGER NOT NULL DEFAULT 0,
     opted_out INTEGER NOT NULL DEFAULT 0,
     address_confirmed_at TEXT,     -- the Growth Lead said this unverified address is right
+    score_json TEXT,               -- points for each contact rule, as they were when this person was found
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_contacts_company ON contacts(company_id);
@@ -372,7 +373,7 @@ CREATE TABLE IF NOT EXISTS crm_links (
 # Columns added after the first version, for databases that already exist. Additive only: nothing is ever dropped.
 NEW_COLUMNS = {
     "tasks": {"duration_ms": "INTEGER", "waiting_on": "TEXT"},
-    "contacts": {"address_confirmed_at": "TEXT"},
+    "contacts": {"address_confirmed_at": "TEXT", "score_json": "TEXT"},
     "companies": {"employees": "INTEGER", "silent_since": "TEXT"},
     "drafts": {"edit_reason": "TEXT", "disagreement": "INTEGER", "outcome": "TEXT"},
     "messages": {"doubt": "TEXT", "delivered_to": "TEXT", "external_id": "TEXT", "thread_id": "TEXT",

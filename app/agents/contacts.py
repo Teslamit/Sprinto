@@ -2,10 +2,11 @@
 
 Finds the person to email by climbing a ladder, one Hunter.io search per step:
 
-    compliance owner -> security owner -> engineering leader -> CTO -> CEO / founder
+    compliance owner -> security owner -> IT leader -> engineering leader -> CTO -> CEO / founder
 
-Each step asks Hunter for people whose title contains that step's keywords. The first step that returns someone
-with a usable email wins; if a step has nobody (or only juniors, or no email), the search moves one level up.
+Each step asks Hunter for people whose title contains that step's keywords, and everybody returned is scored out of
+100 (contact_rubric.py). The first step with somebody who has a usable email and reaches the pass mark wins; if a step
+has nobody like that, the search moves one level up. People just below the pass mark are kept as backups.
 Hunter only counts a search that returns people, so empty steps are free. If every step is empty, one last search
 looks for any executive. Seniority alone never decides: the most relevant owner comes first, the CEO last.
 """
@@ -15,42 +16,20 @@ import re
 
 from app import config, db, demo_data, problems
 from app import orchestrator as orch
+from app.agents import contact_rubric
 from app.integrations import contacts as source
 
-# A title only counts if it is a leadership role: "Security Engineer" or "Compliance Analyst" is not who we email.
-LEADER = r"\b(ciso|cco|chief|head|director|manager|lead|vp|vice president|svp|evp|president|principal|founder|co-?founder|owner)\b"
-JUNIOR = r"\b(intern|junior|associate|assistant|coordinator|analyst|specialist|trainee)\b"
-
-# group, pattern the title must match, Hunter keywords for this step's search, label shown to the user
-TIERS = [
-    ("compliance", r"compliance|\bgrc\b|governance", "compliance,GRC", "compliance owner"),
-    ("security", r"\bciso\b|security|infosec", "security,CISO", "security owner"),
-    ("eng", r"engineering", "engineering", "engineering leader"),
-    ("cto", r"\bcto\b|chief (technology|technical|product and technology)|technology officer", "CTO,Chief Technology Officer,Chief Technical Officer", "CTO"),
-    ("ceo", r"\bceo\b|chief executive|founder", "CEO,Chief Executive Officer,Founder,Co-founder", "CEO or founder"),
-]
-LADDER = [t[0] for t in TIERS]
-TIER = {t[0]: t for t in TIERS}
+TIERS, LADDER, TIER, role_group = contact_rubric.TIERS, contact_rubric.LADDER, contact_rubric.TIER, contact_rubric.role_group
 SMALL_TEAM = 50         # below this, nobody owns compliance yet: go straight to a founder
 MAX_PEOPLE = 4          # at most this many named people are looked up one by one
 MAX_PAID_SEARCHES = 2   # Hunter credits are limited: at most this many searches that return people, per company
-
-
-def role_group(title: str) -> str | None:
-    low = (title or "").lower()
-    if not low or re.search(JUNIOR, low):
-        return None
-    for group, pattern, _, _ in TIERS:
-        if re.search(pattern, low) and (group in ("cto", "ceo") or re.search(LEADER, low)):
-            return group
-    return None
 
 
 def priority_order(company: dict, categories: set[str]) -> tuple[list[str], str]:
     """The ladder is the same for every company: relevant owner first, then up. A step with nobody in it costs
     nothing, so an early-stage company with no compliance or security owner simply falls through to engineering."""
     if company.get("employees") and company["employees"] < SMALL_TEAM:
-        return ["ceo", "cto", "eng", "security", "compliance"], f"has about {company['employees']} people, so a founder still decides this"
+        return contact_rubric.SMALL_FIRST, f"has about {company['employees']} people, so a founder still decides this"
     has_function = bool(categories & {"hiring", "audit_prep", "mature_compliance"}) or "security_review" in categories
     later_stage = (company.get("funding_stage") or "") in {"Series B", "Series C", "Series D", "Series E", "Series F"}
     if has_function or later_stage:
@@ -58,27 +37,39 @@ def priority_order(company: dict, categories: set[str]) -> tuple[list[str], str]
     return LADDER, "is early-stage, so the closest owner of security and SOC 2 readiness is the best first contact"
 
 
-def ladder_search(ctx, domain: str, order: list[str]) -> tuple[list[source.RawContact], list[dict]]:
-    """Climb the ladder against Hunter. Returns (usable people from the first step that has any, the steps tried)."""
+def _usable(c: source.RawContact, domain: str) -> bool:
+    return bool(c.email) and c.email_status not in ("invalid", "demo-invalid") and contact_rubric.right_domain(c.email, domain)
+
+
+def ladder_search(ctx, domain: str, order: list[str], employees: int | None = None) -> tuple[list[source.RawContact], list[dict]]:
+    """Climb the ladder against Hunter. Returns (people worth keeping, the steps tried). The climb stops at the first
+    step with somebody who passes the rubric; backups met on the way are returned too."""
     steps: list[dict] = []
-    paid = 0
+    paid, rubric, kept = 0, contact_rubric.get(), {}
+
+    def sift(people) -> int:
+        passed = 0
+        for c in people:
+            verdict = contact_rubric.of(c, employees, rubric)["verdict"] if _usable(c, domain) else "no"
+            passed += verdict == "chosen"
+            if verdict != "no":
+                kept.setdefault(c.email.lower(), c)
+        return passed
+
     for group in order:
         _, _, keywords, label = TIER[group]
         people = ctx.tool(f"Hunter search: {label}", lambda k=keywords: problems.call("hunter", "contacts", lambda: source.search_live(domain, job_titles=k)),
                           lambda r: f"{len(r)} people")
         paid += 1 if people else 0
-        usable = [c for c in people if c.email and c.email_status not in ("invalid", "demo-invalid") and role_group(c.title) == group]
-        steps.append({"step": label, "people": len(people), "usable": len(usable)})
-        if usable:
-            return usable, steps
-        if paid >= MAX_PAID_SEARCHES:
-            return [], steps
-    # last resort: any executive, so a company is not left empty-handed while a leader with an email exists
+        passed = sift(people)
+        steps.append({"step": label, "people": len(people), "usable": passed})
+        if passed or paid >= MAX_PAID_SEARCHES:
+            return list(kept.values()), steps
+    # last resort: any executive, in case somebody on the ladder has an unusual title. The same rubric decides
     people = ctx.tool("Hunter search: any executive", lambda: problems.call("hunter", "contacts", lambda: source.search_live(domain, seniority="executive", department="executive,management,it")),
                       lambda r: f"{len(r)} people")
-    usable = [c for c in people if c.email and c.email_status not in ("invalid", "demo-invalid")]
-    steps.append({"step": "any executive", "people": len(people), "usable": len(usable)})
-    return usable, steps
+    steps.append({"step": "any executive", "people": len(people), "usable": sift(people)})
+    return list(kept.values()), steps
 
 
 def _team(company: dict) -> list[source.RawContact]:
@@ -127,33 +118,20 @@ def people_from_pages(ctx, company: dict) -> tuple[list[source.RawContact], list
             if name not in seen:
                 seen.add(name)
                 people.append((name, title))
-    found, notes = [], []
-    for name, title in people[:MAX_PEOPLE]:
+    found, notes, today = [], [], db.now_iso()
+    passing = lambda title: contact_rubric.score(title, company.get("employees"), seen_on=today, sources=1)["verdict"] == "chosen"
+    for name, title in [p for p in people if passing(p[1])][:MAX_PEOPLE]:  # an address costs a Hunter credit: only for people who pass
         first, last = name.split()[0], name.split()[-1]
         hit = ctx.tool(f"Hunter: address for {name}", lambda f=first, l=last: problems.call("hunter", "contacts", lambda: source.find_email(company["domain"], f, l)),
                        lambda r: "found" if r else "none")
         if hit:
-            hit.name, hit.title = name, hit.title or title
+            hit.name, hit.title = name, title  # the title the page gives them today
+            hit.seen_on, hit.sources = today, max(1, hit.sources)
             found.append(hit)
             notes.append(f"{name} ({title}) has an address")
             break
         notes.append(f"{name} ({title}) has no address, moved on")
     return found, notes
-
-
-EMAIL_WEIGHT = {"verified": 1.0, "demo-verified": 1.0, "accept_all": 0.6, "demo-accept_all": 0.6,
-                "unknown": 0.4, "demo-unknown": 0.4, "unverified": 0.3, "invalid": 0.0, "demo-invalid": 0.0}
-
-
-def rank(raw: list[source.RawContact], order: list[str]) -> list[tuple[source.RawContact, float, str | None]]:
-    out = []
-    for c in raw:
-        g = role_group(c.title)
-        role_score = (len(order) - order.index(g)) / len(order) if g in order else 0.05
-        score = 0.7 * role_score + 0.2 * EMAIL_WEIGHT.get(c.email_status, 0.3) + 0.1 * c.confidence
-        out.append((c, round(score, 3), g))
-    out.sort(key=lambda x: x[1], reverse=True)
-    return out
 
 
 def _no_source(ctx, exc: Exception) -> orch.AgentResult:
@@ -176,12 +154,13 @@ def run(ctx: orch.AgentContext) -> orch.AgentResult:
             raw, label = ctx.tool("Search contacts", lambda: source.find_contacts(company["domain"]),
                                   lambda r: f"{len(r[0])} people from {r[1]}")
         else:
-            raw, steps = ladder_search(ctx, company["domain"], order)
+            raw, steps = ladder_search(ctx, company["domain"], order, company.get("employees"))
             label = "Hunter.io"
-            if not raw and sum(bool(s["people"]) for s in steps) < MAX_PAID_SEARCHES:
+            if not any(x["usable"] for x in steps) and sum(bool(s["people"]) for s in steps) < MAX_PAID_SEARCHES:
                 article = db.one("SELECT link FROM articles WHERE company_id = ? ORDER BY id DESC LIMIT 1", (company["id"],))
-                raw, looked = people_from_pages(ctx, {**company, "article_link": (article or {}).get("link")})
-                steps.append({"step": "people named on the website or in the news", "people": len(looked), "usable": len(raw)})
+                named, looked = people_from_pages(ctx, {**company, "article_link": (article or {}).get("link")})
+                steps.append({"step": "people named on the website or in the news", "people": len(looked), "usable": len(named)})
+                raw += named
                 if looked:
                     ctx.log("decision", "Looked for people by name: " + "; ".join(looked), {"people": looked})
     except (source.ContactSourceError, problems.ServicePaused) as exc:
@@ -197,17 +176,22 @@ def run(ctx: orch.AgentContext) -> orch.AgentResult:
         else:
             raise orch.AgentFailure(str(exc)) from exc
 
-    usable = [c for c in raw if c.email and c.email_status not in ("invalid", "demo-invalid")]
-    if not usable and _team(company) and not demo_data.is_demo_domain(company["domain"]):
-        usable = _team(company)
-        ctx.log("decision", f"Nobody with a work email was found at {company['domain']}. The email is written to the {usable[0].name} instead", {"steps": steps})
-    if not usable:
+    employees, demo = company.get("employees"), demo_data.is_demo_domain(company["domain"])
+    usable = [c for c in raw if c.source == "Team" or (_usable(c, company["domain"]))]
+    ranked = [(c, None) for c in usable] if usable and usable[0].source == "Team" else contact_rubric.rank(usable, order, employees)
+    ranked = [x for x in ranked if x[1] is None or x[1]["verdict"] != "no"]
+    top = ranked[0][1] if ranked else None
+    if (not ranked or (top and top["verdict"] != "chosen")) and _team(company) and not demo:
+        team = _team(company)[0]
+        ctx.log("decision", (f"Nobody at {company['domain']} reached the {top['threshold']} points needed. The best was {ranked[0][0].title} with {top['total']}, kept as a backup" if ranked
+                             else f"Nobody with a work email was found at {company['domain']}") + f". The email is written to the {team.name} instead", {"steps": steps})
+        ranked.insert(0, (team, None))
+    if not ranked:
         tried = ", ".join(f"{x['step']} ({x['people']})" for x in steps) or "the directory"
         ctx.log("decision", f"{label} returned no usable work emails for {company['domain']}. Steps tried: {tried}", {"steps": steps})
         ctx.transition("contact_missing", "no usable contacts", next_action="Add a contact manually")
         return orch.AgentResult(summary="No usable contacts")
 
-    ranked = rank(usable, order)
     climb = ""
     if steps:
         won = next((i for i, x in enumerate(steps) if x["usable"]), len(steps) - 1)
@@ -218,25 +202,32 @@ def run(ctx: orch.AgentContext) -> orch.AgentResult:
     db.execute("DELETE FROM contacts WHERE company_id = ? AND source != 'manual'", (company["id"],))
     manual_primary = db.one("SELECT id FROM contacts WHERE company_id = ? AND is_primary = 1", (company["id"],))
     primary_id = None
-    for i, (c, score, group) in enumerate(ranked[:5]):
-        is_primary = i == 0 and not manual_primary
-        reason = ("No person with a work email was found, so the email greets the team." if c.source == "Team" else f"{c.title} — best match because {company['name']} {why_order}.{climb}" if i == 0
-                  else f"{c.title} — backup contact ({group or 'other role'}).")
+    found = ranked[0][1] is None or ranked[0][1]["verdict"] == "chosen"  # nobody below the pass mark is chosen for you
+    for i, (c, points) in enumerate(ranked[:5]):
+        is_primary = i == 0 and found and not manual_primary
+        reason = ("No person with a work email was found, so the email greets the team." if c.source == "Team" else f"{c.title} — best match because {company['name']} {why_order}.{climb}" if is_primary or (i == 0 and found)
+                  else f"{c.title}: kept as a backup. {points['why']}.")
         cid = db.insert("contacts", {
             "company_id": company["id"], "name": c.name, "first_name": c.first_name, "title": c.title,
             "email": c.email, "email_status": c.email_status, "profile_url": c.profile_url, "source": c.source,
-            "confidence": c.confidence, "rationale": reason, "rank_score": score, "is_primary": 1 if is_primary else 0,
+            "confidence": c.confidence, "rationale": reason, "rank_score": points["total"] / 100 if points else 0,
+            "score_json": db.dumps(points) if points else None, "is_primary": 1 if is_primary else 0,
             "created_at": db.now_iso()})
         if is_primary:
             primary_id = cid
-    top, score, _ = ranked[0]
     if manual_primary:
         primary_id = manual_primary["id"]
-    verified = top.email_status.endswith("verified")
+    elif not found:
+        best, points = ranked[0]
+        ctx.log("decision", f"Nobody at {company['name']} reached the {points['threshold']} points needed. The best is {best.name} ({best.title}) with {points['total']}", {"steps": steps})
+        ctx.transition("contact_missing", "nobody reached the pass mark", next_action="Pick a backup or add a contact")
+        return orch.AgentResult(summary="Nobody reached the pass mark")
+    top, points = ranked[0]
+    verified = top.email_status in ("verified", "demo-verified")
     if top.source != "Team":
-        ctx.log("decision", f"Chose {top.name} ({top.title}) — {why_order}.{climb} Email {top.email_status.replace('demo-', 'demo · ')}"
+        ctx.log("decision", f"Chose {top.name} ({top.title}, {points['total']} points) — {why_order}.{climb} Email {top.email_status.replace('demo-', 'demo · ')}"
                         + ("" if verified else " (not verified: review before sending)"),
-            {"order": order, "steps": steps, "candidates": [{"name": c.name, "title": c.title, "score": s} for c, s, _ in ranked[:5]]})
+            {"order": order, "steps": steps, "candidates": [{"name": c.name, "title": c.title, "score": p["total"]} for c, p in ranked[:5] if p]})
     ctx.transition("drafting", "decision-maker identified", next_action="Draft personalised email")
     return orch.AgentResult(summary=f"{top.name}, {top.title}", output={"contact_id": primary_id},
                             next=[("personalize", {})])
@@ -274,3 +265,7 @@ def set_primary(contact_id: int) -> None:
     db.execute("UPDATE contacts SET is_primary = 0 WHERE company_id = ?", (c["company_id"],))
     db.update("contacts", contact_id, {"is_primary": 1})
     db.log_event("contacts", "decision", f"Primary contact set to {c['name']}", company_id=c["company_id"])
+    company = db.one("SELECT status FROM companies WHERE id = ?", (c["company_id"],))
+    if company["status"] == "contact_missing":  # a backup was picked: carry on with the email
+        orch.transition(c["company_id"], "drafting", "backup picked by the Growth Lead", agent="contacts", next_action="Draft personalised email")
+        orch.enqueue("personalize", company_id=c["company_id"], run_id=orch.create_run("pipeline", "manual-contact", {"company_id": c["company_id"]}))

@@ -15,9 +15,9 @@ const stStep = (id, label, help, v, min, max, step, unit) => `<div class="st-num
 
 async function pageSettings(main, r = { query: {} }) {
   const [s, trust, learned] = await Promise.all([api("GET", "/api/settings"), api("GET", "/api/trust").catch(() => null), api("GET", "/api/learning").catch(() => null)]);
-  const cats = s.signal_categories, CT = ["test_inbox_on", "test_inbox", "max_per_person", "ask_below"], pick = (x) => stCopy({ rubric: { review_unknown_share: 0.4, ask_from: 40, ...x.rubric }, sender_name: x.sender_name, scheduling: x.scheduling, follow_ups: { days: x.follow_ups?.days || [] },
+  const cats = s.signal_categories, CT = ["test_inbox_on", "test_inbox", "max_per_person", "ask_below"], pick = (x) => stCopy({ rubric: { review_unknown_share: 0.4, ask_from: 40, ...x.rubric }, contact_rubric: x.contact_rubric, sender_name: x.sender_name, scheduling: x.scheduling, follow_ups: { days: x.follow_ups?.days || [] },
     controls: Object.fromEntries(CT.map((k) => [k, x.controls?.[k]])), competitors: x.competitors || [], product_facts: x.product_facts || [] });
-  let saved = pick(s), cur = pick(s), tab = ST_TABS.some(([k]) => k === r.query.tab) ? r.query.tab : "fit", base = null, seq = 0, timer = null;
+  let ptimer = null, pseq = 0, saved = pick(s), cur = pick(s), tab = ST_TABS.some(([k]) => k === r.query.tab) ? r.query.tab : "fit", base = null, seq = 0, timer = null;
   const open = new Set();
   const sign = (learned?.preferences || []).find((p) => p.kind === "sign_off" && p.status === "active")?.value || "Best,\n{sender}";
 
@@ -27,6 +27,8 @@ async function pageSettings(main, r = { query: {} }) {
     if (A.threshold !== B.threshold) add("fit", "Pass mark", A.threshold, B.threshold);
     if (A.review_unknown_share !== B.review_unknown_share) add("fit", "When to ask you", pct(A.review_unknown_share), pct(B.review_unknown_share));
     if (A.ask_from !== B.ask_from) add("fit", "Close calls from", A.ask_from, B.ask_from);
+    if (saved.contact_rubric.threshold !== cur.contact_rubric.threshold) add("fit", "Pass mark for a person", saved.contact_rubric.threshold, cur.contact_rubric.threshold);
+    cur.contact_rubric.criteria.forEach((c, i) => { const o = saved.contact_rubric.criteria[i]; if (o.weight !== c.weight) add("fit", c.label, o.weight, c.weight); });
     if (!stSame(saved.competitors, cur.competitors)) add("fit", "Competitors", saved.competitors.length, cur.competitors.length);
     if (!stSame(saved.follow_ups.days, cur.follow_ups.days)) add("emails", "Follow-up days", saved.follow_ups.days.join(", ") || "none", cur.follow_ups.days.join(", ") || "none");
     if (!stSame(saved.product_facts, cur.product_facts)) add("emails", "What it may say about Sprinto");
@@ -48,6 +50,7 @@ async function pageSettings(main, r = { query: {} }) {
     if (!cur.rubric.criteria.length) return ["fit", "Keep at least one rule"];
     if (cur.rubric.criteria.some((c) => !c.label.trim())) return ["fit", "Give every rule a name"];
     if (cur.rubric.criteria.reduce((a, c) => a + c.weight, 0) <= 0) return ["fit", "At least one rule must count towards the score"];
+    if (cur.contact_rubric.criteria.reduce((a, c) => a + c.weight, 0) <= 0) return ["fit", "At least one rule for the person must count"];
     if (cur.rubric.ask_from > cur.rubric.threshold) return ["fit", "Close calls must start below the pass mark"];
     if (cur.follow_ups.days.some((d, i, a) => i && d <= a[i - 1])) return ["emails", "Each follow-up must come later than the one before"];
     if (!cur.product_facts.some((x) => x.trim())) return ["emails", "Keep at least one thing the agent may say"];
@@ -79,23 +82,23 @@ async function pageSettings(main, r = { query: {} }) {
     bar.firstElementChild.outerHTML = html;
     $("#st-save", bar).disabled = !!bad;
   };
-  const put = async (next) => { const body = {}; for (const k of ["rubric", "sender_name", "scheduling", "follow_ups", "controls", "competitors", "product_facts"]) if (!stSame(next[k], saved[k])) body[k] = next[k]; const x = pick(await api("PUT", "/api/settings", body)); refreshMeta(); return x; };
+  const put = async (next) => { const body = {}; for (const k of ["rubric", "contact_rubric", "sender_name", "scheduling", "follow_ups", "controls", "competitors", "product_facts"]) if (!stSame(next[k], saved[k])) body[k] = next[k]; const x = pick(await api("PUT", "/api/settings", body)); refreshMeta(); return x; };
   const save = (btn) => withBusy(btn, async () => {
-    const before = stCopy(saved), rules = !stSame(cur.rubric, saved.rubric);
+    const before = stCopy(saved), rules = !stSame(cur.rubric, saved.rubric), who = !stSame(cur.contact_rubric, saved.contact_rubric);
     saved = await put(cur); cur = stCopy(saved); state.dirty = false; base = null;
-    toast(rules ? "Saved. New companies are checked with these rules" : "Saved", "ok", { label: "Undo", undo: async () => { saved = await put(before); cur = stCopy(saved); base = null; toast("Back to how it was"); if (P.isConnected) draw(); } });
+    toast(rules ? "Saved. New companies are checked with these rules" : who ? "Saved. The next people found are scored with these rules" : "Saved", "ok", { label: "Undo", undo: async () => { saved = await put(before); cur = stCopy(saved); base = null; toast("Back to how it was"); if (P.isConnected) draw(); } });
     draw();
   });
 
   // ---------------------------------------------------------------- 1. who is a good fit
-  const share = (c) => { const t = cur.rubric.criteria.reduce((a, x) => a + x.weight, 0); return t ? Math.round((100 * c.weight) / t) : 0; };
+  const share = (c, set = cur.rubric.criteria) => { const t = set.reduce((a, x) => a + x.weight, 0); return t ? Math.round((100 * c.weight) / t) : 0; };
   const scale = () => Math.max(50, ...cur.rubric.criteria.map((c) => c.weight));
   const proof = (c) => c.stages ? c.stages.join(", ") : (c.signals || []).filter((k) => cats[k]).map((k) => cats[k]).join(", ");
   const askSay = (v) => v <= 0 ? "Every company below the pass mark comes to you." : v >= 1 ? "Only when nothing at all could be checked." : `When ${pct(v)} or more of the score could not be checked, you decide instead of the agent.`;
   // one bar per rule on a shared start line. Rows stay in place while you slide, so the bars glide to their new length
-  const graph = () => {
-    const box = $("#st-bars", P); if (!box) return;
-    const list = cur.rubric.criteria.filter((c) => c.weight > 0), n = list.map(share), hi = Math.max(...n), lo = Math.min(...n), top = Math.max(1, hi);
+  const graph = (sel = "#st-bars", set = cur.rubric.criteria) => {
+    const box = $(sel, P); if (!box) return;
+    const list = set.filter((c) => c.weight > 0), n = list.map((c) => share(c, set)), hi = Math.max(...n), lo = Math.min(...n), top = Math.max(1, hi);
     const key = list.map((c) => c.id).join("|");
     if (box.dataset.key !== key) { box.dataset.key = key; box.innerHTML = list.map(() => `<div class="wrow" role="listitem"><span class="wname"></span><span class="wtrack" aria-hidden="true"><i class="w-fill"></i></span><span class="wpct"></span></div>`).join(""); }
     list.forEach((c, i) => { const row = box.children[i], k = hi === lo ? "" : n[i] === hi ? "hi" : n[i] === lo ? "lo" : "";
@@ -130,6 +133,42 @@ async function pageSettings(main, r = { query: {} }) {
       } catch (e) { if (mine === seq && $("#st-v", P)) $("#st-v", P).innerHTML = `<p class="error-text">${esc(e.message)}</p>`; }
     }, now ? 0 : 160);
   };
+  // the second rubric: who at the company gets the email. Scored by code from what Hunter.io returns
+  const whoOut = () => {
+    const R = cur.contact_rubric, m = Math.max(50, ...R.criteria.map((c) => c.weight));
+    graph("#sw-bars", R.criteria); $("#sw-thr", P).style.setProperty("--v", R.threshold);
+    R.criteria.forEach((c) => { const el = $(`[data-who="${c.id}"]`, P), i = $("input", el), n = share(c, R.criteria); i.max = m; i.style.setProperty("--v", (100 * c.weight) / m); i.setAttribute("aria-valuetext", `${n}% of the score`); $(".st-sh", el).innerHTML = c.weight ? `<b>${n}%</b> of the score` : "Not counted"; });
+    clearTimeout(ptimer);
+    ptimer = setTimeout(async () => {
+      if (!P.isConnected || tab !== "fit" || problem()) return;
+      const mine = ++pseq;
+      try {
+        const p = await api("POST", "/api/settings/contacts/preview", { rubric: R }), box = $("#sw-v", P); if (mine !== pseq || !box) return;
+        box.innerHTML = `${p.found ? `<div class="st-vb"><b>${p.passing}</b> of ${p.found} people found so far reach the pass mark</div>` : ""}
+          <p class="${p.wrong.length ? "st-warn" : ""}">${p.wrong.length ? `With these weights ${p.wrong.length} of ${p.total} practice cases go wrong, for example: ${esc(p.wrong[0].name.charAt(0).toLowerCase() + p.wrong[0].name.slice(1))}.` : `All ${p.total} practice cases pick the right person.`} <a class="link" href="#/learning?tab=tests">See the tests</a></p>`;
+      } catch (e) { if (mine === pseq && $("#sw-v", P)) $("#sw-v", P).innerHTML = `<p class="error-text">${esc(e.message)}</p>`; }
+    }, 160);
+  };
+  const ADDRESS = [["tick", "Verified by Hunter.io", "Used, and marked Verified"], ["question", "Not verified", "Used, but marked so you can check it"], ["alert", "Does not work, or belongs to another company", "Never used"]];
+  const whoCard = () => { const R = cur.contact_rubric, on = open.has("who");
+    return `<section class="st-card st-graph st-who" aria-labelledby="sw-h"><h2 id="sw-h">What each rule for the person is worth</h2><p class="st-sub">Hunter.io finds the people at a company that passed. Each one is scored on these six rules before anybody gets an email.</p>
+        <div class="wbars" id="sw-bars" role="list" aria-label="Share of the score for each rule about the person"></div><div class="st-v" id="sw-v" aria-live="polite"></div>
+        <button type="button" class="btn k3" id="sw-ed" aria-expanded="${on}" aria-controls="sw-w">${icon(on ? "x" : "edit")}${on ? "Close" : "Change the weights"}</button>
+        <div class="sw-w" id="sw-w"${on ? "" : " hidden"}>${R.criteria.map((c) => `<div class="sw-r" data-who="${c.id}"><div><b>${esc(c.label)}</b><p>${esc(c.description)}</p></div><div class="st-w"><input type="range" class="st-range" min="0" step="1" max="50" value="${c.weight}" aria-label="How much ${esc(c.label)} counts"><span class="st-sh"></span></div></div>`).join("")}</div></section>
+      <section class="st-card st-mk"><header><div><h2>Pass mark for the person</h2><p>Nobody below this is chosen. They are kept as a backup, and you decide.</p></div>
+          <div class="st-pass"><input class="key" type="number" id="sw-n" inputmode="numeric" min="0" max="100" value="${R.threshold}" aria-label="Pass mark for the person in points"><span>of 100 points</span></div></header>
+        <div class="st-mark"><input type="range" class="st-range big" id="sw-thr" min="0" max="100" step="1" value="${R.threshold}" aria-label="Pass mark for the person"></div>
+        <div class="sw-two"><div><h3>Who is looked for first</h3><ol class="sw-steps">${s.contact_steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol><p>Under 50 people, the founder comes first.</p></div>
+          <div><h3>Which address may be used</h3><ul class="sw-addr">${ADDRESS.map(([ic, a, b]) => `<li>${pic(ic)}<div><b>${a}</b><span>${b}</span></div></li>`).join("")}</ul></div></div></section>`; };
+  const wireWho = () => {
+    const R = cur.contact_rubric, go = () => { whoOut(); refresh(); };
+    const mark = (v) => { v = Math.max(0, Math.min(100, Math.round(+v || 0))); R.threshold = v; $("#sw-thr", P).value = v; if (document.activeElement !== $("#sw-n", P)) $("#sw-n", P).value = v; go(); };
+    $("#sw-thr", P).oninput = (e) => mark(e.target.value);
+    $("#sw-n", P).oninput = (e) => e.target.value !== "" && mark(e.target.value); $("#sw-n", P).onchange = $("#sw-n", P).onblur = (e) => { e.target.value = R.threshold; };
+    R.criteria.forEach((c) => $(`[data-who="${c.id}"] input`, P).oninput = (e) => { c.weight = +e.target.value; go(); });
+    $("#sw-ed", P).onclick = (e) => { const on = !open.has("who"); on ? open.add("who") : open.delete("who"); $("#sw-w", P).hidden = !on; e.currentTarget.setAttribute("aria-expanded", on); e.currentTarget.innerHTML = `${icon(on ? "x" : "edit")}${on ? "Close" : "Change the weights"}`; };
+    whoOut();
+  };
   const touched = () => { outputs(); refresh(); preview(); };
   const ruleCard = (c) => { const on = open.has(c.id);
     return `<article class="st-rule" data-rule="${esc(c.id)}"><div class="st-r1">${pic(ST_RULE_IC[c.id] || "memory")}<div class="st-rn"><h3></h3><p class="st-pf"></p></div>
@@ -157,18 +196,19 @@ async function pageSettings(main, r = { query: {} }) {
   };
   const fit = () => {
     const B = cur.rubric;
-    P.innerHTML = `<section class="st-card st-graph" aria-labelledby="st-gh"><h2 id="st-gh">What each rule is worth</h2>
+    P.innerHTML = `<section class="st-card st-graph" aria-labelledby="st-gh"><h2 id="st-gh">What each rule for the company is worth</h2>
         <div class="wbars" id="st-bars" role="list" aria-label="Share of the score for each rule"></div><div class="st-v" id="st-v" aria-live="polite"></div></section>
-      <section class="st-card st-mk"><header><div><h2>Pass mark</h2><p>A company needs at least this many points to pass.</p></div>
+      <section class="st-card st-mk"><header><div><h2>Pass mark for the company</h2><p>A company needs at least this many points to pass.</p></div>
           <div class="st-pass"><input class="key" type="number" id="thr-n" inputmode="numeric" min="0" max="100" value="${B.threshold}" aria-label="Pass mark in points"><span>of 100 points</span></div></header>
         <div class="st-mark"><input type="range" class="st-range big" id="thr" min="0" max="100" step="1" value="${B.threshold}" aria-label="Pass mark"></div></section>
-      <section class="st-sec"><header><div><h2>Your rules</h2><p>Slide a rule to make it count for more. A must-have turns a company down on a clear no, whatever it scores.</p></div><button type="button" class="btn k3" id="st-add">${icon("plus")}Add a rule</button></header>
+      ${whoCard()}
+      <section class="st-sec"><header><div><h2>Your company rules</h2><p>Slide a rule to make it count for more. A must-have turns a company down on a clear no, whatever it scores.</p></div><button type="button" class="btn k3" id="st-add">${icon("plus")}Add a rule</button></header>
         <div id="st-rules" class="st-rules"></div></section>
       <section class="st-card st-ask"><header>${pic("question")}<div><h2>When the agent should ask you</h2><p id="unk-say"></p></div><b id="unk-v"></b></header><input type="range" class="st-range" id="unk" min="0" max="1" step="0.05" value="${B.review_unknown_share}" aria-label="Share of the score that could not be checked">
           <div class="st-nums">${stStep("af", "Close calls", "", B.ask_from, 0, 100, 5, "points")}</div></section>
       <section class="st-card"><header>${pic("shield")}<div><h2>Competitors to leave out</h2><p>Companies that sell what you sell are never added.</p></div></header><div class="pv-chips" id="st-comp"></div>
           <form class="pv-addc" id="st-comp-f"><input class="input" id="st-comp-i" maxlength="60" placeholder="Add a name" aria-label="Competitor name"><button class="btn k3" type="submit">${icon("plus")}Add</button></form></section>
-      <div class="st-end"><div><b>Start again</b><p>Puts back the rules Sprinto came with. Your other settings stay.</p></div><button type="button" class="btn k3 danger" id="st-reset">Reset the rules</button></div>`;
+      <div class="st-end"><div><b>Start again</b><p>Puts back the company and person rules Sprinto came with. Your other settings stay.</p></div><button type="button" class="btn k3 danger" id="st-reset">Reset the rules</button></div>`;
     const mark = (v) => { v = Math.max(0, Math.min(100, Math.round(+v || 0))); B.threshold = v; $("#thr", P).value = v; if (document.activeElement !== $("#thr-n", P)) $("#thr-n", P).value = v; touched(); };
     $("#thr", P).oninput = (e) => mark(e.target.value);
     $("#thr-n", P).oninput = (e) => e.target.value !== "" && mark(e.target.value); $("#thr-n", P).onchange = $("#thr-n", P).onblur = (e) => { e.target.value = B.threshold; };
@@ -177,8 +217,8 @@ async function pageSettings(main, r = { query: {} }) {
     const comp = () => { const list = cur.competitors; $("#st-comp", P).innerHTML = list.map((n, i) => `<span class="st-chip">${esc(n)}<button type="button" aria-label="Remove ${esc(n)}" data-cx="${i}">${icon("x", "sm")}</button></span>`).join("") || '<p class="pv-say">No names yet.</p>'; $$("[data-cx]", P).forEach((b) => b.onclick = () => { list.splice(+b.dataset.cx, 1); comp(); refresh(); }); };
     comp(); $("#st-comp-f", P).onsubmit = (e) => { e.preventDefault(); const i = $("#st-comp-i", P), v = i.value.trim(); if (v && !cur.competitors.some((x) => x.toLowerCase() === v.toLowerCase())) { cur.competitors.push(v); comp(); refresh(); } i.value = ""; i.focus(); };
     $("#st-add", P).onclick = () => { const id = `custom_${Date.now() % 1e8}`; B.criteria.push({ id, label: "", weight: 10, required: false, signals: [] }); open.add(id); rules(); touched(); const n = $(`[data-rule="${id}"] [data-name]`, P); n.focus({ preventScroll: true }); n.scrollIntoView({ behavior: animateOK() ? "smooth" : "auto", block: "center" }); };
-    $("#st-reset", P).onclick = () => modal({ title: "Reset the rules?", desc: "Your own rules, weights and pass mark are replaced with the ones Sprinto came with. This can't be undone.", confirm: "Reset the rules", danger: true, onConfirm: async () => { const x = await api("POST", "/api/settings/rubric/reset"); saved.rubric = pick({ rubric: x }).rubric; cur.rubric = stCopy(saved.rubric); base = null; open.clear(); toast("Rules reset"); draw(); } });
-    rules(); preview(true);
+    $("#st-reset", P).onclick = () => modal({ title: "Reset the rules?", desc: "Your own rules, weights and pass mark are replaced with the ones Sprinto came with. This can't be undone.", confirm: "Reset the rules", danger: true, onConfirm: async () => { const x = await api("POST", "/api/settings/rubric/reset"); saved.rubric = pick({ rubric: x.rubric }).rubric; cur.rubric = stCopy(saved.rubric); saved.contact_rubric = x.contact_rubric; cur.contact_rubric = stCopy(x.contact_rubric); base = null; open.clear(); toast("Rules reset"); draw(); } });
+    rules(); wireWho(); preview(true);
   };
 
   // ---------------------------------------------------------------- numbers with a press or by typing

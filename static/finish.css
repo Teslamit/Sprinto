@@ -903,3 +903,14 @@ button.ag .ag-b > .svg:last-child { transform: rotate(-90deg); }
 .gm-p { margin: 0 0 16px; font-size: 15px; line-height: 1.55; color: var(--text-2); } .ig-ps b { overflow-wrap: anywhere; } .ig-env code { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .g-in { transition: none; } }
 .gm-two { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* ---- the person rubric in Settings, its points on the company page, and the rubric tests */
+.st-sub { margin: 6px 0 0; max-width: 70ch; font-size: 14.5px; line-height: 1.5; color: var(--text-2); } .st-v .st-warn { color: var(--amber); } .st-who > .btn { margin-top: 18px; }
+.sw-w { display: grid; gap: 10px; margin-top: 16px; } .sw-w[hidden] { display: none; } .sw-r { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 340px); gap: 14px 24px; align-items: center; padding: 14px 16px; border-radius: 14px; background: var(--well); }
+.sw-r b { font-size: 15px; font-weight: 600; color: var(--text); } .sw-r p, .sw-two p { margin: 3px 0 0; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+.sw-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--tl-b); } .sw-two h3 { margin: 0 0 12px; font-size: 15px; font-weight: 600; color: var(--text); } .sw-two ol + p { margin-top: 12px; }
+.sw-steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; gap: 8px; } .sw-steps li { counter-increment: s; display: flex; align-items: center; gap: 12px; font-size: 15px; color: var(--text); } .sw-steps li::before { content: counter(s); flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--text-2); background: var(--well); border: 1px solid var(--tl-b); }
+.sw-addr { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; } .sw-addr li { display: flex; gap: 13px; align-items: center; } .sw-addr .pic { flex: none; width: 40px; height: 40px; } .sw-addr b { display: block; font-size: 15px; font-weight: 600; color: var(--text); } .sw-addr span:not(.pic) { font-size: 14px; color: var(--text-2); }
+.who3 { margin-top: 16px; } .who3 ul { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 12px; } .who3 li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; font-size: 14.5px; } .who3 li b { font-weight: 600; color: var(--text); } .who3 li em { font-style: normal; font-variant-numeric: tabular-nums; color: var(--text); } .who3 li span { grid-column: 1 / -1; font-size: 14px; color: var(--text-2); }
+.pv-three.one { grid-template-columns: minmax(0, 1fr); } .pv-rub { margin-top: 0; } .pv-rub .how3 { margin-top: 16px; } .pv-rub .pv-cases { margin-top: 0; } .pv-rub .pv-cases b { font-size: 15px; font-weight: 600; color: var(--text); }
+@container (max-width: 700px) { .sw-r, .sw-two { grid-template-columns: minmax(0, 1fr); } }

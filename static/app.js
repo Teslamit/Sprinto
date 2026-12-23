@@ -1947,6 +1947,9 @@ const pageShort = (u) => { try { const p = new URL(u).pathname.replace(/\/$/, ""
 const sitePage = (u) => { const p = pageShort(u).replace(/[-_]+/g, " ").replace(/\.\w+$/, ""); return p.length > 24 || !p ? "Their website" : `${p[0].toUpperCase()}${p.slice(1)} page`; };
 const pagePath = (u) => { try { const x = new URL(u); return x.host + (x.pathname === "/" ? "" : x.pathname); } catch { return u || ""; } };
 
+// the points of the person who gets the email, rule by rule
+const whoScore = (s) => `<details class="how3 who3"><summary><span>${s.total} of 100 points${s.total >= s.threshold && s.leads ? "" : s.total < s.threshold ? `, below the ${s.threshold} needed` : ", but not a role that decides"}</span>${icon("chevron", "sm")}</summary><div><ul>${s.rows.map((r) => `<li><b>${esc(r.label)}</b><em>${Math.round(r.points)} of ${Math.round(r.max)}</em><span>${esc(r.why)}</span></li>`).join("")}</ul><a class="link" href="#/settings">See the rubric in Settings</a></div></details>`;
+
 async function pageCompany(main, r) {
   const tab = r.query.tab || "overview";
   const d = await api("GET", `/api/companies/${r.id}`);
@@ -2039,8 +2042,9 @@ async function pageCompany(main, r) {
           ${primary ? `<div class="cp-who">${face(primary, "avatar")}<div><b>${esc(primary.name)}</b><small>${esc(primary.title)}</small></div></div>
             <ul class="cp-kv">${row("mail", "Email", `${esc(primary.email)} ${emailStatus(primary.email_status)}`)}${row("person", "Profile", primary.profile_url && `<a class="link" href="${esc(primary.profile_url)}" target="_blank" rel="noopener">${esc(pagePath(primary.profile_url))}</a>`)}${row("search", "Found in", `${esc(primary.source)}, ${pct(primary.confidence)} sure`)}</ul>
             ${primary.rationale ? `<p class="cp-say">${esc(primary.rationale.replace(/ — /g, ": "))}</p>` : ""}
-            ${d.contacts.length > 1 ? `<h4>Also at ${esc(c.name)}</h4><ul class="cp-also">${d.contacts.filter((x) => !x.is_primary).map((x) => `<li>${face(x, "avatar")}<div><b>${esc(x.name)}</b><small>${esc(x.title)}</small><small>${esc(x.email)}</small>${emailStatus(x.email_status)}</div>${post ? "" : `<button type="button" class="btn k3" data-primary="${x.id}">Write to them</button>`}</li>`).join("")}</ul>` : ""}`
-            : `<p class="cp-say">${c.status === "contact_missing" ? (state.meta?.hunter_live ? "Hunter.io has nobody with a usable email here at any level we search: compliance, security, engineering, CTO or CEO. Add the right person yourself." : "No contact found. Add one yourself, or connect Hunter.io in Integrations to search automatically.") : "Not searched yet."}</p>`}
+            ${primary.score ? whoScore(primary.score) : ""}
+            ${d.contacts.length > 1 ? `<h4>Also at ${esc(c.name)}</h4><ul class="cp-also">${d.contacts.filter((x) => !x.is_primary).map((x) => `<li>${face(x, "avatar")}<div><b>${esc(x.name)}</b><small>${esc(x.title)}</small><small>${esc(x.email)}</small>${x.score ? `<small>${x.score.total} of 100 points</small>` : ""}${emailStatus(x.email_status)}</div>${post ? "" : `<button type="button" class="btn k3" data-primary="${x.id}">Write to them</button>`}</li>`).join("")}</ul>` : ""}`
+            : `<p class="cp-say">${c.status === "contact_missing" ? (state.meta?.hunter_live ? "Hunter.io has nobody with a usable email here at any level we search: compliance, security, IT, engineering, CTO or CEO. Add the right person yourself." : "No contact found. Add one yourself, or connect Hunter.io in Integrations to search automatically.") : "Not searched yet."}</p>`}
         </section>
         <section class="cp-c"><header><h3>Company record</h3><button type="button" class="btn k3" data-act="crm" title="Save the record to your CRM again">${icon("refresh")}Sync</button></header>
           <ul class="cp-kv">${row("company", "Business", esc(c.business_model || [c.is_b2b == null ? "" : c.is_b2b ? "B2B" : "Not B2B", c.is_saas == null ? "" : c.is_saas ? "SaaS" : "Not SaaS"].filter(Boolean).join(" ") || "Not found"))}${row("news", "Funding", esc(c.funding_stage || "Not found"))}

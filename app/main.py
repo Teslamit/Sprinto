@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from app import auth, config, db, demo_data, pages, problems
 from app import orchestrator as orch
-from app.agents import booking, controls, evals, personalization, proof, results
+from app.agents import booking, contact_rubric, controls, evals, personalization, proof, results, rubric_evals
 from app.agents import approval, contacts, discovery, draft_checks, finder, moves, followups, learning, qualification, replies, scheduling
 from app.agents.approval import ApprovalError
 from app.agents.scheduling import SchedulingError
@@ -593,7 +593,7 @@ def company_detail(cid: int):
         e["basis"] = db.loads(e.pop("basis_json"), [])
     return {
         "company": {**_company_row(c), **moves.for_companies([c])[cid]}, "qualification": qual, "evidence": evidence,
-        "contacts": db.q("SELECT * FROM contacts WHERE company_id = ? ORDER BY is_primary DESC, rank_score DESC", (cid,)),
+        "contacts": [{**x, "score": contact_rubric.of_saved(x, c["employees"])} for x in db.q("SELECT * FROM contacts WHERE company_id = ? ORDER BY is_primary DESC, rank_score DESC", (cid,))],
         "drafts": _draft_rows(db.q("SELECT * FROM drafts WHERE company_id = ? AND status != 'superseded' ORDER BY id DESC", (cid,))),
         "messages": db.q("SELECT * FROM messages WHERE company_id = ? ORDER BY id", (cid,)),
         "meetings": db.q("SELECT * FROM meetings WHERE company_id = ? ORDER BY start_utc", (cid,)),
@@ -895,6 +895,11 @@ def proof_judge(body: Judgement):
 @app.get("/api/evals")
 def evals_state():
     return evals.overview()
+
+
+@app.get("/api/evals/rubrics")
+def evals_rubrics():
+    return rubric_evals.run()
 
 
 @app.post("/api/evals/run")
@@ -1205,7 +1210,7 @@ def reset_learning():
 
 @app.get("/api/settings")
 def get_settings():
-    return {"rubric": qualification.get_rubric(), "sender_name": db.get_setting("sender_name", "Alex from Sprinto"),
+    return {"rubric": qualification.get_rubric(), "contact_rubric": contact_rubric.get(), "contact_steps": contact_rubric.STEPS, "sender_name": db.get_setting("sender_name", "Alex from Sprinto"),
             "scheduling": scheduling.rules(), "follow_ups": followups.follow_up_settings(),
             "controls": controls.get(), "paused": controls.paused(), "competitors": finder.competitors(),
             "product_facts": personalization.product_facts(), "sign_in": auth.enabled(), "live_email": mailer.live(),
@@ -1216,6 +1221,7 @@ def get_settings():
 
 class SettingsBody(BaseModel):
     rubric: dict | None = None
+    contact_rubric: dict | None = None
     sender_name: str | None = None
     scheduling: dict | None = None
     follow_ups: dict | None = None
@@ -1229,6 +1235,9 @@ def put_settings(body: SettingsBody):
     if body.rubric is not None:
         db.set_setting("icp_rubric", qualification.validate_rubric(body.rubric))
         db.log_event("qualify", "decision", "ICP rubric updated by the Growth Lead")
+    if body.contact_rubric is not None:
+        db.set_setting("contact_rubric", contact_rubric.validate(body.contact_rubric))
+        db.log_event("contacts", "decision", "Contact rubric updated by the Growth Lead")
     if body.sender_name is not None:
         if not body.sender_name.strip():
             raise ValueError("Sender name cannot be empty")
@@ -1277,10 +1286,19 @@ def preview_rubric(body: RubricPreview):
     return {"researched": len(companies), **counts, "current_qualified": current, "changes": len(changes), "examples": changes[:6], "spread": spread}
 
 
+@app.post("/api/settings/contacts/preview")
+def preview_contact_rubric(body: RubricPreview):
+    """The people already found and the practice people, under a draft contact rubric. Saves nothing, looks nobody up."""
+    rubric = contact_rubric.validate(body.rubric)
+    test = rubric_evals.people(rubric)
+    return {**contact_rubric.preview(rubric), "correct": test["correct"], "total": test["total"], "wrong": [r for r in test["rows"] if not r["ok"]]}
+
+
 @app.post("/api/settings/rubric/reset")
 def reset_rubric():
     db.set_setting("icp_rubric", qualification.DEFAULT_RUBRIC)
-    return qualification.DEFAULT_RUBRIC
+    db.set_setting("contact_rubric", contact_rubric.DEFAULT)
+    return {"rubric": qualification.DEFAULT_RUBRIC, "contact_rubric": contact_rubric.DEFAULT}
 
 
 # What stops working (or falls back) when each service is not connected, in the Growth Lead's words.

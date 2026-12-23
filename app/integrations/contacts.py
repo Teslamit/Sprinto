@@ -35,6 +35,18 @@ class RawContact:
     profile_url: str | None
     source: str
     confidence: float      # 0..1
+    on_site: bool = False       # the company's own website shows this person
+    seen_on: str | None = None  # the last day a page was seen with this person on it
+    sources: int = 0            # pages that show this person
+
+
+def _seen(pages: list[dict] | None, domain: str) -> dict:
+    """What Hunter's own list of pages says about a person: on the company's website or not, and when it was last seen."""
+    pages = pages or []
+    own = [p for p in pages if (p.get("domain") or "").lower() == domain or (p.get("domain") or "").lower().endswith("." + domain)]
+    own = [p for p in own if p.get("still_on_page") is not False]
+    days = [p.get("last_seen_on") or p.get("extracted_on") for p in own or pages]
+    return {"on_site": bool(own), "seen_on": max((d for d in days if d), default=None), "sources": len(pages)}
 
 
 HUNTER_STATUS = {"valid": "verified", "accept_all": "accept_all", "unknown": "unknown", "invalid": "invalid",
@@ -50,7 +62,7 @@ def find_contacts(domain: str, http: httpx.Client | None = None) -> tuple[list[R
                 name=f"{c['first']} {c['last']}", first_name=c["first"], title=c["title"], email=c["email"],
                 email_status=f"demo-{HUNTER_STATUS.get(c['status'], 'unknown')}",
                 profile_url=f"https://{domain}/team#{c['first'].lower()}-{c['last'].lower()}",
-                source="Demo directory", confidence=c["confidence"] / 100))
+                source="Demo directory", confidence=c["confidence"] / 100, on_site=True, sources=1))
         return out, "Demo directory"
 
     return search_live(domain, http=http), "Hunter.io"
@@ -94,7 +106,7 @@ def find_email(domain: str, first: str, last: str, http: httpx.Client | None = N
     if not d.get("email") or status == "invalid":
         return None
     return RawContact(name=f"{first} {last}", first_name=first, title=d.get("position") or "", email=d["email"], email_status=status,
-                      profile_url=d.get("linkedin_url"), source="Hunter.io", confidence=float(d.get("score") or 0) / 100)
+                      profile_url=d.get("linkedin_url"), source="Hunter.io", confidence=float(d.get("score") or 0) / 100, **_seen(d.get("sources"), domain))
 
 
 def search_live(domain: str, *, job_titles: str | None = None, seniority: str | None = None,
@@ -130,5 +142,5 @@ def search_live(domain: str, *, job_titles: str | None = None, seniority: str | 
             name=name, first_name=first or name.split()[0], title=e.get("position") or "",
             email=e.get("value"), email_status=HUNTER_STATUS.get(status, "unknown"),
             profile_url=e.get("linkedin"), source="Hunter.io",
-            confidence=float(e.get("confidence") or 0) / 100))
+            confidence=float(e.get("confidence") or 0) / 100, **_seen(e.get("sources"), domain)))
     return out

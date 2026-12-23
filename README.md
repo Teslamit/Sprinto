@@ -100,6 +100,12 @@ connected calendar. Set the constant to `None` to write to the real people.
 From a list of more than three websites, all are read and scored, and only the best three get a prospect search and an email
 (`TOP_PICKS` in `app/config.py`). The others keep a **Find contact** button. A company uses at most two Hunter searches.
 
+**Who gets the email.** Everyone Hunter returns is scored out of 100 on six rules (`app/agents/contact_rubric.py`): owns
+security or compliance 35, can approve the budget 25, seniority 15, right role for the company's size 10, still works
+there 10, name and title confirmed 5. The first person on the ladder with 60 points or more is chosen. People below that
+are kept as backups and never chosen by the agent. The weights and the pass mark are in Settings, under Good fit.
+Practice companies and people test both rubrics in Learning, under Tests (`app/agents/rubric_evals.py`).
+
 The disagreement score reads each reply a second time with another Groq model (`SPRINTO_SECOND_MODEL`) that is not told the
 first answer. Without Groq, or when it is busy, a weighted word check does the second reading, and the box says so.
 
