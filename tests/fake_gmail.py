@@ -18,6 +18,7 @@ class FakeGoogle:
         self.events, self.busy, self.api_off, self.unreadable = {}, [], None, False
         self.signed_out = self.revoked = False
         self.fail_send = None  # an httpx exception class or a status code
+        self.calendar_reads = 0
         self.n = 0x19000000
 
     def _id(self):
@@ -33,6 +34,7 @@ class FakeGoogle:
         if self.api_off == "calendar":
             return httpx.Response(403, json={"error": {"message": "accessNotConfigured"}})
         if path == "freeBusy":
+            self.calendar_reads += 1
             cid = body["items"][0]["id"]
             if self.unreadable:
                 return httpx.Response(200, json={"calendars": {cid: {"errors": [{"reason": "notFound"}], "busy": []}}})

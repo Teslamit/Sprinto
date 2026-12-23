@@ -54,10 +54,11 @@ def _check_placeholders(body: str) -> None:
         raise ApprovalError("Fill in the bracketed placeholder(s) before approving", 422)
 
 
-def _run_checks(d: dict, company: dict | None, contact: dict | None, verb: str) -> None:
+def _run_checks(d: dict, company: dict | None, contact: dict | None, verb: str, calendar: bool = True) -> None:
     """The same checks the screen shows, enforced here: a stale time, a private event, a wrong company name or an
-    address nobody confirmed stops the email whatever the client sent."""
-    found = draft_checks.blocking(draft_checks.check(d, company, contact, full=True))
+    address nobody confirmed stops the email whatever the client sent. `calendar=False` only for a send in the same
+    click as its approval, which has just asked the calendar."""
+    found = draft_checks.blocking(draft_checks.check(d, company, contact, full=calendar))
     if found:
         db.log_event("approval", "gate", f"Stopped {verb} draft #{d['id']}: {found[0]['title']}", company_id=d["company_id"])
         raise ApprovalError(f"{found[0]['title']}: {found[0]['detail']}" if found[0]["detail"] else found[0]["title"],
@@ -197,7 +198,7 @@ def regenerate(draft_id: int, instruction: str | None) -> int:
                         input={"draft_id": draft_id, "instruction": instruction or None}, dedupe=False)
 
 
-def send(draft_id: int) -> dict:
+def send(draft_id: int, *, just_approved: bool = False) -> dict:
     """Deliver an approved draft. Raises ApprovalError when any rule blocks it."""
     d = _draft(draft_id)
     company = db.one("SELECT * FROM companies WHERE id = ?", (d["company_id"],))
@@ -228,7 +229,7 @@ def send(draft_id: int) -> dict:
     if d["in_reply_to"] and db.one("SELECT id FROM drafts WHERE in_reply_to = ? AND status IN ('sent','sending','unconfirmed') AND id <> ?",
                                    (d["in_reply_to"], draft_id)):
         raise ApprovalError("This reply was already answered: one email per reply")
-    _run_checks(d, company, contact, "sending")
+    _run_checks(d, company, contact, "sending", calendar=not just_approved)
 
     # Claim the draft first so two concurrent sends cannot both deliver.
     # a single conditional UPDATE is atomic on its own, on SQLite and on a shared Turso database alike

@@ -460,15 +460,8 @@
 .hl-back mark.warn { background: color-mix(in srgb, var(--amber) 28%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--amber) 28%, transparent); }
 
 .toast.sending { align-items: center; }
-.send-ring { width: 22px; height: 22px; flex: none; }
-.send-ring svg { width: 22px; height: 22px; transform: rotate(-90deg); }
-.send-ring circle { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 59.7; stroke-dashoffset: 0; stroke-linecap: round;
-  animation: send-ring var(--dur, 10s) linear forwards; }
-@keyframes send-ring { to { stroke-dashoffset: 59.7; } }
-.toast.sending .sec { font-variant-numeric: tabular-nums; }
 .toast-undo kbd { margin-left: 4px; font-size: 10.5px; padding: 0 4px; border-radius: 4px; border: 1px solid currentColor; opacity: .7; }
 button.toast-act { background: none; border: 0; font: inherit; cursor: pointer; }
-@media (prefers-reduced-motion: reduce) { .send-ring circle { animation-duration: var(--dur, 10s); } }
 
 /* ================================================================ Inbox: the drafted answer inside the conversation */
 .answer { border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); background: var(--accent-soft); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; display: grid; gap: 8px; }

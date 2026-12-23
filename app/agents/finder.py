@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import re
 import threading
+import time
+import uuid
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
@@ -227,11 +229,24 @@ def verify_homepage(client: httpx.Client, domain: str, name: str, headline: str 
 
 
 def resolve_domain(client: httpx.Client, name: str, headline: str = "") -> dict | None:
-    """Check every likely address at the same time, then take the best-ranked one that verified (.com first)."""
+    """Check every likely address at the same time, then take the best-ranked one that verified (.com first). It never
+    waits for an address that ranks lower than one already confirmed."""
     domains = candidate_domains(name)
-    with ThreadPoolExecutor(max_workers=len(domains)) as pool:
-        results = list(pool.map(lambda d: verify_homepage(client, d, name, headline), domains))
-    return next((r for r in results if r), None)
+    pool = ThreadPoolExecutor(max_workers=len(domains))
+    try:
+        for asked in [pool.submit(verify_homepage, client, d, name, headline) for d in domains]:
+            found = asked.result()
+            if found:
+                return found
+        return None
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
+def resolve_all(client: httpx.Client, items: list[dict]) -> list[dict | None]:
+    """The confirmed website of each company, several companies at a time."""
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        return list(pool.map(lambda it: resolve_domain(client, it["name"], it["headline"]), items))
 
 
 # ---------------------------------------------------------------- what every article led to
@@ -252,13 +267,84 @@ def already_read() -> dict[str, dict]:
     """Companies earlier searches settled. Those on hold come back: at once if there was simply no room for them,
     after two weeks if their website could not be confirmed."""
     retry = (datetime.now(timezone.utc) - timedelta(days=RETRY_DAYS)).isoformat()
-    return {r["name_key"]: r for r in db.q("SELECT name_key, name, outcome, reason, company_id, created_at FROM articles")
+    return {r["name_key"]: r for r in db.q("SELECT name_key, name, outcome, reason, company_id, run_id, created_at FROM articles")
             if not (r["outcome"] == "on_hold" and (r["reason"].startswith("Enough") or r["created_at"] < retry))}
 
 
 # ---------------------------------------------------------------- the run
 
+# A hosted instance can be paused or stopped in the middle of a search. So a search belongs to whoever gives a sign of
+# life for it: when the signs stop, another instance carries on from the last point that was written down.
+HOLD, SIGN = 10, 2  # seconds: silent for this long means nobody is running it; how often the holder gives a sign
+_mine = threading.local()
+
+
+class _Lost(Exception):
+    """Another instance carries on with this search. This one stops without touching it again."""
+
+
+def _hold(run_id: int, me: str, *, first: bool = False) -> bool:
+    now = datetime.now(timezone.utc)
+    free = "(held_at IS NULL OR held_at < ?)" if first else "held_by = ?"
+    return bool(db.q(f"UPDATE runs SET held_by = ?, held_at = ? WHERE id = ? AND status = 'running' AND {free} RETURNING id",
+                     (me, now.isoformat(), run_id, (now - timedelta(seconds=HOLD)).isoformat() if first else me)))
+
+
+def _still_mine(run_id: int) -> None:
+    me = getattr(_mine, "me", None)
+    if me and db.scalar("SELECT held_by FROM runs WHERE id = ?", (run_id,)) != me:
+        raise _Lost()
+
+
+def _run_here(run_id: int, me: str) -> None:
+    """Do this search in a thread of its own, giving a sign of life until it ends."""
+    over = threading.Event()
+    with orch._awake_lock:
+        orch.searches += 1
+
+    def signs():
+        try:
+            while not over.wait(SIGN):
+                try:
+                    if not _hold(run_id, me):
+                        return
+                except Exception:  # noqa: BLE001 - one missed sign is fine; a longer silence hands the search on
+                    continue
+        finally:
+            db.close_thread_connection()
+
+    def search():
+        _mine.me = me
+        try:
+            summary = db.loads(db.scalar("SELECT summary_json FROM runs WHERE id = ?", (run_id,)), {}) or {}
+            find_companies(int(summary.get("limit") or 10), run_id=run_id)
+        except _Lost:
+            pass
+        finally:
+            over.set()
+            with orch._awake_lock:
+                orch.searches -= 1
+            db.close_thread_connection()
+
+    threading.Thread(target=signs, name=f"finder-sign-{run_id}", daemon=True).start()
+    threading.Thread(target=search, name=f"finder-{run_id}", daemon=True).start()
+
+
+def take_over() -> int | None:
+    """Start or carry on a search that nobody is running. Only one instance can win it."""
+    quiet = (datetime.now(timezone.utc) - timedelta(seconds=HOLD)).isoformat()
+    for r in db.q("SELECT id, summary_json FROM runs WHERE source = 'finder' AND status = 'running' AND (held_at IS NULL OR held_at < ?)", (quiet,)):
+        if not (db.loads(r["summary_json"], {}) or {}).get("searching"):
+            continue  # it has stopped searching; its last steps finish by themselves
+        me = uuid.uuid4().hex
+        if _hold(r["id"], me, first=True):
+            _run_here(r["id"], me)
+            return r["id"]
+    return None
+
+
 def _note(run_id: int, **fields) -> None:
+    _still_mine(run_id)
     row = db.one("SELECT summary_json FROM runs WHERE id = ?", (run_id,)) or {}
     summary = db.loads(row.get("summary_json"), {}) or {}
     summary.update(fields)
@@ -267,13 +353,15 @@ def _note(run_id: int, **fields) -> None:
 
 def _wait_for_scoring(run_id: int, timeout: float = 420) -> None:
     """Block until the run's research and scoring tasks are done. Waiting for the whole round means the final
-    shortlist is the true best by score, not just the first few that finished."""
-    import time
+    shortlist is the true best by score, not just the first few that finished. Copying to the CRM, and steps held back
+    because a service is down, are not worth waiting for."""
     end = time.time() + timeout
     while time.time() < end:
+        _still_mine(run_id)
         if (db.one("SELECT status FROM runs WHERE id = ?", (run_id,)) or {}).get("status") != "running":
             return
-        if not db.scalar("SELECT COUNT(*) FROM tasks WHERE run_id = ? AND status IN ('queued','running')", (run_id,)):
+        if not db.scalar("SELECT COUNT(*) FROM tasks WHERE run_id = ? AND agent IN ('research','qualify') AND waiting_on IS NULL "
+                         "AND status IN ('queued','running')", (run_id,)):
             return
         time.sleep(0.5)
 
@@ -338,28 +426,53 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
     stages = target_stages(rubric)
     wait = wait or _wait_for_scoring
     client = http or httpx.Client(follow_redirects=True, headers={"User-Agent": UA})
-    totals = {"headlines": 0, "candidates": 0, "resolved": 0, "created": 0}
-    skipped = {"outside_stage": 0, "already_known": 0, "unresolved": 0, "duplicate_headline": 0, "competitor": 0, "already_read": 0}
-    known: list[dict] = []      # already in Sprinto or settled by an earlier search, with where
+    before = db.loads(db.scalar("SELECT summary_json FROM runs WHERE id = ?", (run_id,)), {}) or {}
+    at = before.get("at") or {}  # where another instance left this search: the round, and whether its companies are being scored
+    totals = {k: before.get(k) or 0 for k in ("headlines", "candidates", "resolved", "created")} if at else {"headlines": 0, "candidates": 0, "resolved": 0, "created": 0}
+    skipped = {"outside_stage": 0, "already_known": 0, "unresolved": 0, "duplicate_headline": 0, "competitor": 0, "already_read": 0, **(before.get("skipped") or {} if at else {})}
+    known: list[dict] = list(before.get("known") or []) if at else []  # already in Sprinto or settled by an earlier search, with where
     rivals = {slug(n) for n in competitors()}
-    read_before = already_read()
-    seen: set[str] = set()      # company names already handled in this run, so each round brings new ones
+    read_before = {k: r for k, r in already_read().items() if r["run_id"] != run_id}
+    seen: set[str] = set(at.get("seen", []))  # company names already handled in this run, so each round brings new ones
+    if at:  # what this search had already settled when the other instance stopped
+        seen |= {r["name_key"] for r in db.q("SELECT name_key FROM articles WHERE run_id = ?", (run_id,))}
     errors: list[str] = []
-    rounds = 0
+    rounds = at["round"] + 1 if at else 0
     stopped = "target reached"
     feeder = ThreadPoolExecutor(max_workers=1)
-    prefetch: dict = {}  # round number -> future: the next round's feeds are read while this round is being scored
+    prefetch: dict = {}  # round number -> future: the next round's feeds and websites are read while this round is being scored
+
+    def ahead(rnd: int, done: set[str]):
+        got = fetch_headlines(client, build_queries(rubric, rnd), techcrunch_urls(rnd), week_window(rnd))
+        todo: dict[str, dict] = {}
+        for it in got[0]:
+            key = slug(it["name"])
+            if key not in done and key not in read_before and key not in rivals and not (stages and it["stage"] and it["stage"] not in stages):
+                todo.setdefault(key, it)
+        picks = list(todo.values())[:max_resolve]
+        return got, dict(zip([slug(it["name"]) for it in picks], resolve_all(client, picks)))
+
     try:
-        _note(run_id, searching=True, phase="Starting", limit=limit, sources=SOURCES, skipped=skipped, rounds=0, max_rounds=max_rounds, qualified=0, **totals)
-        for rnd in range(max_rounds):
+        if not at:
+            _note(run_id, searching=True, phase="Starting", limit=limit, sources=SOURCES, skipped=skipped, rounds=0, max_rounds=max_rounds, qualified=0, **totals)
+        else:
+            wait(run_id)
+            _note(run_id, qualified=_qualified(run_id), rounds=at["round"] + 1)
+        for rnd in range(at.get("round", 0) + bool(at.get("scoring")), max_rounds):
+            if at and _qualified(run_id) >= limit:
+                break
             if (db.one("SELECT status FROM runs WHERE id = ?", (run_id,)) or {}).get("status") != "running":
                 stopped = "cancelled"
                 break
             queries = build_queries(rubric, rnd)
             rounds = rnd + 1
             _note(run_id, phase=("Reading this week's funding news" if not rnd else f"Reading funding news from {rnd} week{'s' if rnd > 1 else ''} earlier"),
-                  round=rounds, queries=queries, weeks_back=rnd)
-            items, counts, errs = (prefetch.pop(rnd).result() if rnd in prefetch else fetch_headlines(client, queries, techcrunch_urls(rnd), week_window(rnd)))
+                  round=rounds, queries=queries, weeks_back=rnd, at={"round": rnd, "scoring": False, "seen": sorted(seen)})
+            sites: dict[str, dict | None] = {}
+            if rnd in prefetch:
+                (items, counts, errs), sites = prefetch.pop(rnd).result()
+            else:
+                items, counts, errs = fetch_headlines(client, queries, techcrunch_urls(rnd), week_window(rnd))
             errors += errs
             if errs and not items:
                 problems.record("news", "connection", "; ".join(errs[:2]), "discovery")
@@ -402,25 +515,20 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
                     break
                 continue  # nothing new this week: look one week further back
 
-            def work(it):
-                c = http or httpx.Client(follow_redirects=True, headers={"User-Agent": UA})
-                try:
-                    return it, resolve_domain(c, it["name"], it["headline"])
-                finally:
-                    if http is None:
-                        c.close()
-
+            todo = [it for it in picks if slug(it["name"]) not in sites]
+            sites.update(zip([slug(it["name"]) for it in todo], resolve_all(client, todo)))
+            _still_mine(run_id)
             resolved: list[tuple[dict, str, list[str]]] = []
-            with ThreadPoolExecutor(max_workers=8) as pool:
-                for it, found in pool.map(work, picks):
-                    if found and found.get("rival"):
-                        skipped["competitor"] += 1
-                        remember(run_id, it, "rejected", "Its website sells compliance automation, so it competes with you")
-                    elif found:
-                        resolved.append((it, found["domain"], found["evidence"]))
-                    else:
-                        skipped["unresolved"] += 1
-                        remember(run_id, it, "on_hold", "No website could be confirmed as theirs. Tried again in two weeks")
+            for it in picks:
+                found = sites.get(slug(it["name"]))
+                if found and found.get("rival"):
+                    skipped["competitor"] += 1
+                    remember(run_id, it, "rejected", "Its website sells compliance automation, so it competes with you")
+                elif found:
+                    resolved.append((it, found["domain"], found["evidence"]))
+                else:
+                    skipped["unresolved"] += 1
+                    remember(run_id, it, "on_hold", "No website could be confirmed as theirs. Tried again in two weeks")
             totals["resolved"] += len(resolved)
             _note(run_id, skipped=skipped, resolved=totals["resolved"])
             if resolved:
@@ -431,7 +539,7 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
                     remember(run_id, it, "on_hold", "Enough companies this time. First in line for the next search")
                 _note(run_id, phase=f"Researching and scoring {len(take)} companies")
                 if rnd + 1 < max_rounds:
-                    prefetch[rnd + 1] = feeder.submit(fetch_headlines, client, build_queries(rubric, rnd + 1), techcrunch_urls(rnd + 1), week_window(rnd + 1))
+                    prefetch[rnd + 1] = feeder.submit(ahead, rnd + 1, seen | set(known_names))
                 result = discovery.import_entries([{"value": d, "name": it["name"]} for it, d, _ in take], "finder",
                                                   "Found from funding news", run_id=run_id)
                 by_domain = {d: (it, ev) for it, d, ev in take}
@@ -450,7 +558,7 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
                         skipped["already_known"] += 1
                         remember(run_id, hit[0], "known", "Its website is already in Sprinto", dup.get("company_id"))
                 totals["created"] += len(result["created"])
-                _note(run_id, created=totals["created"])
+                _note(run_id, created=totals["created"], skipped=skipped, at={"round": rnd, "scoring": True, "seen": sorted(seen)})
                 wait(run_id)
             have = _qualified(run_id)
             _note(run_id, qualified=have, rounds=rounds)
@@ -471,6 +579,8 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
                 "SELECT COUNT(*) FROM tasks WHERE run_id = ? AND status IN ('queued','running')", (run_id,)):
             db.update("runs", run_id, {"status": "completed", "finished_at": db.now_iso()})
         return {**totals, "qualified": have, "rounds": rounds, "stopped": stopped, "shortlisted": len(shortlist)}
+    except _Lost:
+        raise
     except Exception as exc:  # noqa: BLE001 - the run must record why it stopped, never hang as "running"
         _note(run_id, searching=False, phase="Stopped", error=str(exc)[:300])
         db.update("runs", run_id, {"status": "completed_with_errors", "finished_at": db.now_iso()})
@@ -485,17 +595,15 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
 def start(limit: int = 10) -> int:
     """Create the run and do the search in a background thread, so the request returns at once."""
     limit = max(1, min(MAX_KEEP, int(limit)))
-    run_id = orch.create_run("discovery", "finder", {"phase": "Starting", "limit": limit, "sources": SOURCES})
+    run_id = orch.create_run("discovery", "finder", {"phase": "Starting", "limit": limit, "sources": SOURCES, "searching": True})
     db.log_event("discovery", "run", f"Company finder started: best {limit} companies from TechCrunch and Google News",
                  run_id=run_id)
 
-    def target():
-        try:
-            find_companies(limit, run_id=run_id)
-        finally:
-            db.close_thread_connection()
-
-    threading.Thread(target=target, name=f"finder-{run_id}", daemon=True).start()
+    # On a host that pauses instances, the page's next request takes it: that instance is then kept awake for it.
+    if not config.settings.serverless:
+        me = uuid.uuid4().hex
+        if _hold(run_id, me, first=True):
+            _run_here(run_id, me)
     return run_id
 
 
@@ -529,6 +637,7 @@ def results(run_id: int) -> dict:
     if not run:
         raise LookupError("Run not found")
     summary = db.loads(run.get("summary_json"), {}) or {}
+    summary.pop("at", None)
     ids = [r["company_id"] for r in db.q("SELECT DISTINCT company_id FROM tasks WHERE run_id = ? AND company_id IS NOT NULL", (run_id,))]
     rows = []
     if ids:

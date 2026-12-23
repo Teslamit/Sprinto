@@ -48,6 +48,13 @@ const checkList = (checks) => (checks || []).length ? `<ul class="checks" aria-l
 // Send was pressed on an email that fails a check. Times that have passed are replaced at once, and the person reads the
 // new ones before pressing Send again: nothing goes out that nobody has seen. Anything else needs their own decision.
 let newTimes = null; // the email whose times were just replaced, so the page can point at them
+// An answer whose offered times have passed gets new ones as it is opened. The person reads the text that will go out,
+// and one click sends it. A time already agreed with the prospect is never changed without asking.
+async function withFreshTimes(x) {
+  if (!x || x.status !== "draft" || x.meeting_id || !(x.checks || []).some((k) => k.fix?.kind === "times")) return x;
+  try { const now = await api("POST", `/api/drafts/${x.id}/fix`, { kind: "times" }); newTimes = x.id; return { ...x, ...now }; }
+  catch { return x; } // the check stays on the page and says what is wrong
+}
 async function handleStop(d, stop, after) {
   await noteStop(d.id);
   if (stop.fix?.kind !== "times") return false;

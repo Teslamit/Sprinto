@@ -15,6 +15,9 @@ split = sys.argv[1] if len(sys.argv) > 1 else "all"
 tmp = tempfile.mkdtemp()
 os.environ.update(SPRINTO_DB_PATH=os.path.join(tmp, "eval.db"), SPRINTO_DISABLE_WORKER="1",
                   SPRINTO_DISABLE_LLM="1", SPRINTO_DISABLE_WEB="1")
+# never the real keys or the site password from .env: this run must stay on its own and offline
+os.environ.update({k: "" for k in ("SPRINTO_PASSWORD", "HUNTER_API_KEY", "GROQ_API_KEY", "HUBSPOT_ACCESS_TOKEN", "GOOGLE_CLIENT_ID",
+                                   "GOOGLE_CLIENT_SECRET", "DATABASE_URL", "TURSO_DATABASE_URL")})
 import eval_cases as E
 from app import config, db, demo_data, orchestrator as orch
 config.reload_settings(); db.init(os.environ["SPRINTO_DB_PATH"])

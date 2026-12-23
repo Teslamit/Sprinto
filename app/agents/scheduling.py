@@ -64,10 +64,12 @@ def _calendar(is_demo: bool):
     return cal.get_calendar(for_demo_company=is_demo and not (config.FIXED_RECIPIENT and mailer.live()))
 
 
-def _busy(start: datetime, end: datetime, is_demo: bool, exclude_meeting: int | None) -> list[tuple[datetime, datetime, str]]:
+def _busy(start: datetime, end: datetime, is_demo: bool, exclude_meeting: int | None, *, recent: bool = False) -> list[tuple[datetime, datetime, str]]:
     adapter = _calendar(is_demo)
+    read = lambda fn: problems.call("calendar", "schedule", fn)  # noqa: E731
     try:
-        blocks = list(adapter.busy(start, end) if adapter.simulated else problems.call("calendar", "schedule", lambda: adapter.busy(start, end)))
+        blocks = list(adapter.busy(start, end) if adapter.simulated else cal.recent_busy(adapter, start, end, read) if recent
+                      else read(lambda: adapter.busy(start, end)))
     except (cal.CalendarError, problems.ServicePaused) as exc:
         raise CalendarDown("Your calendar can't be read right now, so no time is offered or booked until it works again") from exc
     meetings = db.q("SELECT m.*, c.name AS company FROM meetings m JOIN companies c ON c.id = m.company_id "
@@ -108,12 +110,25 @@ def violations(start: datetime, *, is_demo: bool = True, exclude_meeting: int | 
     return out
 
 
+def taken(starts: list[datetime], *, is_demo: bool = True, exclude_meeting: int | None = None, recent: bool = False) -> list[datetime]:
+    """The start times that break a rule, with one look at the calendar for all of them. `recent` is only for showing a page."""
+    if not starts:
+        return []
+    r = rules()
+    room = timedelta(minutes=r["buffer_minutes"]) + timedelta(hours=1)
+    blocks = _busy(min(starts) - room, max(starts) + DURATION + room, is_demo, exclude_meeting, recent=recent)
+    return [s for s in starts if violations(s, is_demo=is_demo, r=r, blocks=blocks)]
+
+
 def propose_slots(n: int = 3, *, is_demo: bool = True, after: datetime | None = None,
                   exclude_meeting: int | None = None) -> list[dict]:
     r = rules()
     start = max(after or utcnow(), utcnow())
     day = start.astimezone(IST).date()
     slots: list[dict] = []
+    # one look at the calendar for the whole period, not one for every time that is tried
+    room = timedelta(minutes=r["buffer_minutes"]) + timedelta(hours=1)
+    blocks = _busy(start - room, start + timedelta(days=r["horizon_days"] + 8), is_demo, exclude_meeting)
     for _ in range(r["horizon_days"] + 7):
         if len(slots) >= n:
             break
@@ -121,7 +136,7 @@ def propose_slots(n: int = 3, *, is_demo: bool = True, after: datetime | None = 
             t = datetime.combine(day, DAY_START, IST)
             while t.astimezone(IST).time() <= time(17, 30):
                 cand = t.astimezone(timezone.utc)
-                if cand > start and not violations(cand, is_demo=is_demo, exclude_meeting=exclude_meeting):
+                if cand > start and not violations(cand, is_demo=is_demo, r=r, blocks=blocks):
                     slots.append({"start": cand.isoformat(), "label": fmt(cand)})
                     break  # one slot per day spreads options across the week
                 t += timedelta(minutes=30)

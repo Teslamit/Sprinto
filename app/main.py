@@ -157,7 +157,7 @@ def _company_row(c: dict) -> dict:
     return _company_rows([c])[0]
 
 
-def _draft_rows(rows: list[dict], *, full: bool = False) -> list[dict]:
+def _draft_rows(rows: list[dict], *, full: bool = False, viewing: bool = False) -> list[dict]:
     cm, cids = _in(d["company_id"] for d in rows)
     companies = {c["id"]: c for c in db.q(f"SELECT id, name, domain, status, icp_score, is_demo FROM companies WHERE id IN ({cm})", cids)}
     km, kids = _in(d["contact_id"] for d in rows)
@@ -169,7 +169,7 @@ def _draft_rows(rows: list[dict], *, full: bool = False) -> list[dict]:
     return [{**d, "company": companies.get(d["company_id"]), "contact": contacts.get(d["contact_id"]),
              "evidence": [evidence[i] for i in ev_ids[d["id"]] if i in evidence],
              "preferences_applied": db.loads(d["preferences_applied_json"], []),
-             "checks": draft_checks.check(d, companies.get(d["company_id"]), contacts.get(d["contact_id"]), prefs=prefs, full=full)
+             "checks": draft_checks.check(d, companies.get(d["company_id"]), contacts.get(d["contact_id"]), prefs=prefs, full=full, viewing=viewing)
              if d["status"] in ("draft", "approved") else [],
              "edited": d["body"].strip() != d["original_body"].strip() or d["subject"].strip() != d["original_subject"].strip()}
             for d in rows]
@@ -197,46 +197,45 @@ def _run_row(r: dict) -> dict:
 
 @app.get("/api/overview")
 def overview():
-    count = lambda sql, p=(): db.scalar(sql, p) or 0  # noqa: E731
-    researched = count("SELECT COUNT(*) FROM companies WHERE business_model IS NOT NULL")
-    succeeded = count("SELECT COUNT(*) FROM tasks WHERE status = 'succeeded'")
-    failed = count("SELECT COUNT(*) FROM tasks WHERE status = 'failed'")
+    week_ago, now = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(), db.now_iso()
     minutes = sum(orch.MINUTES_SAVED.get(r["agent"], 0) * r["n"] for r in
                   db.q("SELECT agent, COUNT(*) n FROM tasks WHERE status = 'succeeded' GROUP BY agent"))
-    metrics = {
-        "discovered": count("SELECT COUNT(*) FROM companies"),
-        "researched": researched,
-        "qualified": count("SELECT COUNT(*) FROM companies WHERE icp_decision = 'qualified'"),
-        "contacts": count("SELECT COUNT(DISTINCT company_id) FROM contacts"),
+    asked = {
+        "discovered": "SELECT COUNT(*) FROM companies",
+        "researched": "SELECT COUNT(*) FROM companies WHERE business_model IS NOT NULL",
+        "qualified": "SELECT COUNT(*) FROM companies WHERE icp_decision = 'qualified'",
+        "contacts": "SELECT COUNT(DISTINCT company_id) FROM contacts",
         # one definition everywhere: an email you still have to read, approve or send
-        "awaiting_approval": count("SELECT COUNT(*) FROM drafts WHERE status IN ('draft','approved')"),
-        "waiting_first": count("SELECT COUNT(*) FROM drafts WHERE status IN ('draft','approved') AND kind = 'initial'"),
-        "pending_replies": count("SELECT COUNT(*) FROM drafts WHERE status IN ('draft','approved') AND kind = 'reply'"),
-        "sent": count("SELECT COUNT(*) FROM messages WHERE direction = 'out'"),
-        "replies": count("SELECT COUNT(*) FROM messages WHERE direction = 'in'"),
-        "interested": count("SELECT COUNT(DISTINCT company_id) FROM messages WHERE direction = 'in' AND classification IN "
+        "awaiting_approval": "SELECT COUNT(*) FROM drafts WHERE status IN ('draft','approved')",
+        "waiting_first": "SELECT COUNT(*) FROM drafts WHERE status IN ('draft','approved') AND kind = 'initial'",
+        "pending_replies": "SELECT COUNT(*) FROM drafts WHERE status IN ('draft','approved') AND kind = 'reply'",
+        "sent": "SELECT COUNT(*) FROM messages WHERE direction = 'out'",
+        "replies": "SELECT COUNT(*) FROM messages WHERE direction = 'in'",
+        "interested": ("SELECT COUNT(DISTINCT company_id) FROM messages WHERE direction = 'in' AND classification IN "
                             "('interested','meeting_requested','meeting_proposed','reschedule_requested')"),
-        "meetings": count("SELECT COUNT(*) FROM meetings WHERE status = 'confirmed'"),
+        "meetings": "SELECT COUNT(*) FROM meetings WHERE status = 'confirmed'",
         # outreach counted per company, so the step-to-step rates compare like with like
-        "reached": count("SELECT COUNT(DISTINCT company_id) FROM messages WHERE direction = 'out'"),
-        "replied_companies": count("SELECT COUNT(DISTINCT company_id) FROM messages WHERE direction = 'in'"),
-        "meeting_companies": count("SELECT COUNT(DISTINCT company_id) FROM meetings WHERE status = 'confirmed'"),
-        "minutes_saved": minutes,
-        "success_rate": round(succeeded / (succeeded + failed), 3) if succeeded + failed else None,
-        "failed_tasks": failed,
-        "active_tasks": count("SELECT COUNT(*) FROM tasks WHERE status IN ('queued','running')"),
-        "decisions": count("SELECT COUNT(*) FROM companies WHERE status IN ('failed','needs_review','contact_missing','rejected','cancelled')"),
+        "reached": "SELECT COUNT(DISTINCT company_id) FROM messages WHERE direction = 'out'",
+        "replied_companies": "SELECT COUNT(DISTINCT company_id) FROM messages WHERE direction = 'in'",
+        "meeting_companies": "SELECT COUNT(DISTINCT company_id) FROM meetings WHERE status = 'confirmed'",
+        "failed_tasks": "SELECT COUNT(*) FROM tasks WHERE status = 'failed'",
+        "succeeded": "SELECT COUNT(*) FROM tasks WHERE status = 'succeeded'",
+        "active_tasks": "SELECT COUNT(*) FROM tasks WHERE status IN ('queued','running')",
+        "decisions": "SELECT COUNT(*) FROM companies WHERE status IN ('failed','needs_review','contact_missing','rejected','cancelled')",
     }
-    week_ago, now = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(), db.now_iso()
     # what moved in the last seven days, counted per company like the totals beside it
-    week = {
-        "found": count("SELECT COUNT(*) FROM companies WHERE created_at >= ?", (week_ago,)),
-        "qualified": count("SELECT COUNT(DISTINCT q.company_id) FROM qualifications q JOIN companies c ON c.id = q.company_id "
+    asked_week = {
+        "found": ("SELECT COUNT(*) FROM companies WHERE created_at >= ?", (week_ago,)),
+        "qualified": ("SELECT COUNT(DISTINCT q.company_id) FROM qualifications q JOIN companies c ON c.id = q.company_id "
                            "WHERE q.decision = 'qualified' AND c.icp_decision = 'qualified' AND q.created_at >= ?", (week_ago,)),
-        "emailed": count("SELECT COUNT(*) FROM (SELECT company_id, MIN(created_at) t FROM messages WHERE direction = 'out' GROUP BY company_id) f WHERE t >= ?", (week_ago,)),
-        "replied": count("SELECT COUNT(*) FROM (SELECT company_id, MIN(created_at) t FROM messages WHERE direction = 'in' GROUP BY company_id) f WHERE t >= ?", (week_ago,)),
-        "meetings": count("SELECT COUNT(DISTINCT company_id) FROM meetings WHERE status = 'confirmed' AND created_at >= ?", (week_ago,)),
+        "emailed": ("SELECT COUNT(*) FROM (SELECT company_id, MIN(created_at) t FROM messages WHERE direction = 'out' GROUP BY company_id) f WHERE t >= ?", (week_ago,)),
+        "replied": ("SELECT COUNT(*) FROM (SELECT company_id, MIN(created_at) t FROM messages WHERE direction = 'in' GROUP BY company_id) f WHERE t >= ?", (week_ago,)),
+        "meetings": ("SELECT COUNT(DISTINCT company_id) FROM meetings WHERE status = 'confirmed' AND created_at >= ?", (week_ago,)),
     }
+    got = db.counts({**asked, **{f"week_{k}": v for k, v in asked_week.items()}})
+    metrics, week = {k: got[k] for k in asked}, {k: got[f"week_{k}"] for k in asked_week}
+    succeeded, failed = metrics.pop("succeeded"), metrics["failed_tasks"]
+    metrics |= {"minutes_saved": minutes, "success_rate": round(succeeded / (succeeded + failed), 3) if succeeded + failed else None}
     calls = db.q("SELECT m.id, m.company_id, m.start_utc, m.end_utc, m.status, m.simulated, c.name AS company, c.is_demo, ct.name AS contact_name "
                  "FROM meetings m JOIN companies c ON c.id = m.company_id LEFT JOIN contacts ct ON ct.id = m.contact_id "
                  "WHERE m.status = 'confirmed' AND m.end_utc > ? ORDER BY m.start_utc LIMIT 3", (now,))
@@ -306,25 +305,37 @@ def trust():
 
 @app.get("/api/meta")
 def meta():
+    n = db.counts({
+        "demo_companies": "SELECT COUNT(*) FROM companies WHERE is_demo = 1",
+        "awaiting_approval": "SELECT COUNT(*) FROM drafts WHERE status IN ('draft','approved')",
+        "needs_attention": "SELECT COUNT(*) FROM messages WHERE direction='in' AND needs_human = 1 "
+            "AND company_id IN (SELECT id FROM companies WHERE status = 'replied')",
+        "active_tasks": "SELECT COUNT(*) FROM tasks WHERE status IN ('queued','running')",
+        "companies": "SELECT COUNT(*) FROM companies",
+        "problems": "SELECT COUNT(*) FROM service_problems WHERE resolved_at IS NULL",
+        "pending_replies": "SELECT COUNT(*) FROM drafts WHERE status = 'draft' AND kind = 'reply'",
+        "needs_fixing": "SELECT COUNT(*) FROM companies WHERE status IN "
+            "('failed','needs_review','contact_missing','cancelled')",
+        "finder_running": "SELECT COUNT(*) FROM runs WHERE source = 'finder' AND status = 'running'",
+    })
+    ctl = controls.get()
     return {"llm": {"available": get_llm().available, "model": get_llm().name},
-            "demo_companies": db.scalar("SELECT COUNT(*) FROM companies WHERE is_demo = 1") or 0,
-            "awaiting_approval": db.scalar("SELECT COUNT(*) FROM drafts WHERE status IN ('draft','approved')") or 0,
-            "needs_attention": db.scalar("SELECT COUNT(*) FROM messages WHERE direction='in' AND needs_human = 1 "
-                                         "AND company_id IN (SELECT id FROM companies WHERE status = 'replied')") or 0,
-            "active_tasks": db.scalar("SELECT COUNT(*) FROM tasks WHERE status IN ('queued','running')") or 0,
+            "demo_companies": n["demo_companies"],
+            "awaiting_approval": n["awaiting_approval"],
+            "needs_attention": n["needs_attention"],
+            "active_tasks": n["active_tasks"],
             "status_labels": orch.STATUS_LABELS, "agent_labels": orch.AGENT_LABELS,
             "sender_name": db.get_setting("sender_name", "Alex from Sprinto"), "asset_version": asset_version(),
-            "companies": db.scalar("SELECT COUNT(*) FROM companies") or 0,
+            "companies": n["companies"],
             "icp_threshold": qualification.get_rubric().get("threshold", 65),
             "hunter_live": bool(config.settings.hunter_api_key), "paused": controls.paused(), "sign_in": auth.enabled(),
-            "reads_mail": mailbox.configured(), "mail_every": mailbox.every(), "sends_to": config.FIXED_RECIPIENT,
-            "test_inbox": controls.get()["test_inbox"] if controls.get()["test_inbox_on"] else None,
-            "problems": db.scalar("SELECT COUNT(*) FROM service_problems WHERE resolved_at IS NULL") or 0,
+            "reads_mail": mailbox.configured(), "mail_every": mailbox.every(), "sends_to": config.FIXED_RECIPIENT, "sends_mail": mailer.live(),
+            "test_inbox": ctl["test_inbox"] if ctl["test_inbox_on"] else None,
+            "problems": n["problems"],
             "serverless": config.settings.serverless,
-            "finder_running": bool(db.scalar("SELECT COUNT(*) FROM runs WHERE source = 'finder' AND status = 'running'")),
-            "pending_replies": db.scalar("SELECT COUNT(*) FROM drafts WHERE status = 'draft' AND kind = 'reply'") or 0,
-            "needs_fixing": db.scalar("SELECT COUNT(*) FROM companies WHERE status IN "
-                                      "('failed','needs_review','contact_missing','cancelled')") or 0}
+            "finder_running": bool(n["finder_running"]),
+            "pending_replies": n["pending_replies"],
+            "needs_fixing": n["needs_fixing"]}
 
 
 # ---------------------------------------------------------------- discovery
@@ -691,7 +702,7 @@ def draft_detail(draft_id: int):
     d = db.one("SELECT * FROM drafts WHERE id = ?", (draft_id,))
     if not d:
         raise LookupError("Draft not found")
-    out = _draft_rows([d], full=True)[0]
+    out = _draft_rows([d], full=True, viewing=True)[0]
     out["versions"] = db.q("SELECT * FROM draft_versions WHERE draft_id = ? ORDER BY version", (draft_id,))
     qual = db.one("SELECT score, decision, rationale, criteria_json FROM qualifications WHERE company_id = ? ORDER BY id DESC LIMIT 1",
                   (d["company_id"],))
@@ -721,11 +732,10 @@ class ApproveBody(BaseModel):
 @app.post("/api/drafts/{draft_id}/approve")
 def approve_draft(draft_id: int, body: ApproveBody):
     d = approval.approve(draft_id, body.subject, body.body, body.reason)
-    result: dict[str, Any] = {"draft": _draft_row(d)}
-    if body.send:
-        sent = approval.send(draft_id)
-        result.update({"draft": _draft_row(sent["draft"]), "delivery": sent["delivery"]})
-    return result
+    if not body.send:
+        return {"draft": _draft_row(d)}
+    sent = approval.send(draft_id, just_approved=True)
+    return {"draft": _draft_row(sent["draft"]), "delivery": sent["delivery"]}
 
 
 @app.post("/api/drafts/{draft_id}/stopped")
@@ -788,7 +798,7 @@ class FixBody(BaseModel):
 @app.post("/api/drafts/{draft_id}/fix")
 def fix_draft(draft_id: int, body: FixBody):
     """Repair one finding on a waiting email. It never approves anything."""
-    return _draft_rows([draft_checks.apply_fix(draft_id, body.kind)], full=True)[0]
+    return _draft_rows([draft_checks.apply_fix(draft_id, body.kind)], full=True, viewing=True)[0]
 
 
 @app.post("/api/drafts/apply-rules")
@@ -818,20 +828,29 @@ def inbox(filter: str = "all"):
     rows = db.q("SELECT c.*, (SELECT MAX(id) FROM messages m WHERE m.company_id = c.id) AS last_msg "
                 "FROM companies c WHERE EXISTS (SELECT 1 FROM messages m WHERE m.company_id = c.id) ORDER BY last_msg DESC")
     out, prefs = [], learning.active_preferences()
+    # everything the page needs in a fixed number of questions, however many conversations there are
+    marks, ids = _in(c["id"] for c in rows)
+    by_company = lambda items: {i: [x for x in items if x["company_id"] == i] for i in ids}  # noqa: E731
+    all_msgs = by_company(db.q(f"SELECT * FROM messages WHERE company_id IN ({marks}) ORDER BY id", ids))
+    waiting = db.q("SELECT id, company_id, kind, subject, body, original_subject, original_body, status, meeting_id, contact_id, created_at "
+                   f"FROM drafts WHERE company_id IN ({marks}) AND status IN ('draft','approved') AND kind != 'initial' ORDER BY id", ids)
+    all_pending = by_company(waiting)
+    mm, mids = _in(p["meeting_id"] for p in waiting)
+    calls = {m["id"]: m for m in db.q(f"SELECT id, start_utc, status, simulated FROM meetings WHERE id IN ({mm})", mids)}
+    km, kids = _in(p["contact_id"] for p in waiting)
+    people = {k["id"]: k for k in db.q(f"SELECT * FROM contacts WHERE id IN ({km})", kids)}
+    shown = {c["id"]: c for c in _company_rows(rows)}
     for c in rows:
-        msgs = db.q("SELECT * FROM messages WHERE company_id = ? ORDER BY id", (c["id"],))
+        msgs = all_msgs[c["id"]]
         last_in = next((m for m in reversed(msgs) if m["direction"] == "in"), None)
-        pending = db.q("SELECT id, kind, subject, body, original_subject, original_body, status, meeting_id, contact_id, created_at FROM drafts WHERE company_id = ? "
-                       "AND status IN ('draft','approved') AND kind != 'initial'", (c["id"],))
+        pending = all_pending[c["id"]]
         for p in pending:
-            p["meeting"] = db.one("SELECT id, start_utc, status, simulated FROM meetings WHERE id = ?",
-                                  (p["meeting_id"],)) if p["meeting_id"] else None
-            p["checks"] = draft_checks.check(p, c, db.one("SELECT * FROM contacts WHERE id = ?", (p["contact_id"],))
-                                             if p["contact_id"] else None, prefs=prefs, full=True)
+            p["meeting"] = calls.get(p["meeting_id"])
+            p["checks"] = draft_checks.check(p, c, people.get(p["contact_id"]), prefs=prefs, full=True, viewing=True)
         if last_in:
             last_in = {**last_in, "why_words": replies.why_words(last_in["classification"], last_in["body"]),
                        "can_relabel": last_in["id"] == msgs[-1]["id"] and not c["opted_out"]}
-        item = {"company": _company_row(c), "messages": msgs, "last_inbound": last_in, "pending_drafts": pending}
+        item = {"company": shown[c["id"]], "messages": msgs, "last_inbound": last_in, "pending_drafts": pending}
         if filter == "needs_action" and not (pending or (last_in and last_in["needs_human"] and c["status"] == "replied")
                                              or c["status"] == "follow_up_due"):
             continue
@@ -977,7 +996,7 @@ def busy(days: int = 7):
     now = datetime.now(timezone.utc)
     adapter = cal.get_calendar()
     try:
-        blocks = adapter.busy(now, now + timedelta(days=days))
+        blocks = cal.recent_busy(adapter, now, now + timedelta(days=days))
     except cal.CalendarError as exc:  # the page still opens; the Integrations page says what to do
         problems.record("calendar", exc.kind if exc.kind in problems.KINDS else "unexpected", str(exc), "schedule")
         blocks = []
@@ -1356,7 +1375,7 @@ def _integration_items(origin: str | None = None) -> list[dict]:
          "status": "connected" if (g["sending"] and works) or (s.smtp_enabled and not g["sending"]) else "simulated",
          "mode": "Gmail" if g["sending"] else "Live SMTP" if s.smtp_enabled else "Simulated outbox: nothing leaves this machine",
          "env": env, "smtp": s.smtp_enabled and not g["sending"], "google": g,
-         "note": "Gmail sends once you signed in with Google and switched sending on. Demo recipients are always simulated."},
+         "note": "Gmail sends once you signed in with Google and switched sending on. " + (f"Every email goes to {config.FIXED_RECIPIENT}." if config.FIXED_RECIPIENT else "Demo recipients are always simulated.")},
         {"key": "calendar", "name": "Google Calendar", "purpose": "Availability and meeting booking",
          "status": "connected" if g["calendar"] and works else "simulated",
          "mode": "Google Calendar" if g["calendar"] else "Demo calendar (simulated bookings)",
@@ -1554,7 +1573,7 @@ def cron_morning(request: Request):
             except mailbox.MailboxError:
                 out["replies"] = None
         out["search"] = controls.run_morning()
-        orch.stay_awake(45, _busy)  # the host pauses this instance once the answer is sent
+        orch.stay_awake(45, _more())  # the host pauses this instance once the answer is sent
     return out
 
 
@@ -1588,14 +1607,26 @@ def _busy() -> bool:
                 or db.scalar("SELECT COUNT(*) FROM runs WHERE source = 'finder' AND status = 'running'"))
 
 
+def _more():
+    """Is there work left? Every two seconds it also takes over a company search that no instance is running."""
+    looked = [0.0]
+
+    def more() -> bool:
+        if time.monotonic() - looked[0] > 2 and not controls.paused():
+            looked[0] = time.monotonic()
+            finder.take_over()
+        return _busy()
+    return more
+
+
 @app.post("/api/worker/keepalive")
 def keepalive(seconds: float = Query(25, ge=0, le=50)):
     """Serverless hosts (Vercel) pause an instance between requests, which would also pause the agent threads.
     While agents have work, the page keeps one of these requests open so the work runs to completion.
     Returns as soon as the queue is empty; costs almost nothing while it waits."""
     orch.requeue_abandoned()
-    orch.stay_awake(seconds, _busy)
-    return {"busy": _busy()}
+    orch.stay_awake(seconds, _more())
+    return {"busy": _busy(), "searching": bool(orch.searches)}
 
 
 @app.get("/")

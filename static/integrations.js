@@ -171,10 +171,10 @@ function connPanel(it, hosted, reload) {
 }
 
 async function pageIntegrations(main, r) {
-  const d = await api("GET", "/api/integrations"), by = Object.fromEntries(d.items.map((it) => [it.key, it])), reload = () => pageIntegrations(main);
+  const [d, broken] = await Promise.all([api("GET", "/api/integrations"), api("GET", "/api/problems")]), by = Object.fromEntries(d.items.map((it) => [it.key, it])), reload = () => pageIntegrations(main);
   googleConns(by);
   const count = (s) => d.items.filter((it) => connState(it).s === s).length, live = d.items.filter((it) => connState(it).s === "on");
-  const todo = CONN_FIRST.filter((k) => by[k] && connState(by[k]).s !== "on"), next = todo[0], groups = errorGroups(d.recent_errors), broken = await api("GET", "/api/problems");
+  const todo = CONN_FIRST.filter((k) => by[k] && connState(by[k]).s !== "on"), next = todo[0], groups = errorGroups(d.recent_errors);
   const node = (k) => { const c = CONNS[k], st = connState(by[k]); return `<button type="button" class="ig-n s-${st.s}" data-conn="${k}">${connLogo(k, st, false)}<span><b>${esc(c.name)}</b><small>${st.say}</small></span></button>`; };
   const tally = [["on", count("on"), "live"], ["part", count("part"), "only inside Sprinto"], ["off", count("off"), "not connected"]].filter((x) => x[1]);
   const nowSay = (k) => (by[k].status === "disabled" && CONNS[k].off) || CONNS[k].now;

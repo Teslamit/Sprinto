@@ -187,6 +187,7 @@ def enqueue(agent: str, company_id: int | None = None, run_id: int | None = None
 
 
 def claim_next(ignore_backoff: bool = False) -> dict | None:
+    # Copying to the CRM comes after work a person is waiting for.
     # One atomic statement: pick the oldest eligible queued task and mark it running only if it is still queued.
     # Safe across threads and across server instances sharing one database (no read-then-write gap).
     now = db.now_iso()
@@ -197,7 +198,7 @@ def claim_next(ignore_backoff: bool = False) -> dict | None:
     params = (now, now)
     rows = db.q(
         "UPDATE tasks SET status = 'running', attempts = attempts + 1, started_at = ?, error = NULL, waiting_on = NULL "
-        f"WHERE id = (SELECT id FROM tasks WHERE status = 'queued'{due}{gate} ORDER BY id LIMIT 1) AND status = 'queued' "
+        f"WHERE id = (SELECT id FROM tasks WHERE status = 'queued'{due}{gate} ORDER BY (agent = 'crm'), id LIMIT 1) AND status = 'queued' "
         "RETURNING id", params)  # read every row so the statement always completes and releases its lock
     return db.one("SELECT * FROM tasks WHERE id = ?", (rows[0]["id"],)) if rows else None
 
@@ -402,8 +403,8 @@ def recover_interrupted() -> int:
     shared = config.settings.shared_db
     task_cut = (datetime.now(timezone.utc) - timedelta(minutes=10)).replace(microsecond=0).isoformat() if shared else None
     run_cut = (datetime.now(timezone.utc) - timedelta(minutes=15)).replace(microsecond=0).isoformat() if shared else None
-    for run in db.q("SELECT id, summary_json, created_at FROM runs WHERE source = 'finder' AND status = 'running'"):
-        if run_cut and (run["created_at"] or "") > run_cut:
+    for run in db.q("SELECT id, summary_json, created_at, held_at FROM runs WHERE source = 'finder' AND status = 'running'"):
+        if run_cut and max(run["created_at"] or "", run["held_at"] or "") > run_cut:
             continue  # recent: probably still searching on another instance
         summary = db.loads(run["summary_json"], {}) or {}
         if summary.get("searching"):  # its search thread died with the old process: close it instead of hanging
@@ -477,17 +478,20 @@ def run_until_idle(max_tasks: int = 1000, ignore_backoff: bool = True) -> int:
 # A paused instance that has just taken steps leaves them frozen, so there a worker takes steps only while a request
 # holds this instance awake, and that request stays open until the steps it took are done.
 _awake = 0      # requests holding this instance awake right now
+searches = 0    # company searches running on this instance: a request stays open for them, or they would freeze half way
 _in_hand = 0    # steps this instance is doing right now
 _awake_lock = threading.Lock()
 
 
-def stay_awake(seconds: float, more: Callable[[], bool], limit: float = 170) -> None:
+def stay_awake(seconds: float, more: Callable[[], bool], limit: float = 170, search_limit: float = 130) -> None:
+    """Keep this instance running for `seconds` while there is `more` to do, and longer while it runs a company search.
+    `search_limit` leaves its last steps time to finish before the host cuts the request off."""
     global _awake
     start = time.monotonic()
     with _awake_lock:
         _awake += 1
     try:
-        while time.monotonic() - start < seconds and more():
+        while time.monotonic() - start < (search_limit if searches else seconds) and more():
             time.sleep(0.5)
     finally:
         with _awake_lock:

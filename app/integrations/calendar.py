@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import hashlib
 import re
-from datetime import datetime
+import threading
+import time
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 import httpx
@@ -56,6 +58,8 @@ class GoogleCalendar:
         self.video_link: str | None = None
 
     def _req(self, method: str, path: str, **kw) -> dict:
+        if path != "freeBusy":
+            forget_busy()  # something in the calendar is about to change
         try:
             head = {"Authorization": f"Bearer {google.access_token()}"}
             resp = google.http.request(method, f"https://www.googleapis.com/calendar/v3/{path}", headers=head, **kw)
@@ -119,12 +123,39 @@ class GoogleCalendar:
                 raise
 
 
+# Pages that only show a calendar may reuse one reading for a short while. Approving, sending and booking never do.
+RECENT_SECONDS, RECENT_DAYS = 30, 30
+_recent: dict[str, tuple[float, datetime, datetime, list]] = {}
+_recent_lock = threading.Lock()
+
+
+def forget_busy() -> None:
+    _recent.clear()
+
+
+def recent_busy(adapter, start: datetime, end: datetime, read=lambda fn: fn()) -> list[tuple[datetime, datetime, str]]:
+    """Busy time for showing on a page. One wide reading serves every page for `RECENT_SECONDS`. `read` wraps the real
+    call, so a reused reading is never counted as a working connection."""
+    if adapter.simulated:
+        return adapter.busy(start, end)
+    first = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0) - timedelta(hours=3)
+    last = first + timedelta(days=RECENT_DAYS)
+    if start < first or end > last:
+        return read(lambda: adapter.busy(start, end))
+    with _recent_lock:  # two pages opening together ask Google once
+        got = _recent.get(adapter.calendar_id)
+        if not got or time.monotonic() - got[0] > RECENT_SECONDS or got[1] > start or got[2] < end:
+            got = _recent[adapter.calendar_id] = (time.monotonic(), first, last, read(lambda: adapter.busy(first, last)))
+    return [b for b in got[3] if b[1] > start and b[0] < end]
+
+
 _override = None
 
 
 def set_calendar(adapter) -> None:
     global _override
     _override = adapter
+    forget_busy()
 
 
 def get_calendar(for_demo_company: bool = False):

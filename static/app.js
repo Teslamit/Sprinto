@@ -9,7 +9,19 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 // ICONS and DUO come from icons.js (Phosphor Icons)
 const icon = (n, cls = "") => `<svg class="svg ph ${cls}" viewBox="0 0 256 256" aria-hidden="true">${ICONS[n] || ""}</svg>`;
 
+// Answers asked for early: when the app opens, and when the pointer rests on a link. Each is used once, within a few
+// seconds, and all are thrown away as soon as anything is changed.
+const early = new Map(), EARLY_MS = 6000;
+function askEarly(paths) {
+  for (const p of paths) if (!(Date.now() - early.get(p)?.t < EARLY_MS)) early.set(p, { t: Date.now(), res: fetch(p).then((r) => (r.ok ? r.json() : Promise.reject(r))).then((data) => ({ data }), () => null) });
+}
 async function api(method, path, body, opts = {}) {
+  if (method !== "GET") early.clear();
+  else {
+    const hit = early.get(path); early.delete(path);
+    const got = hit && Date.now() - hit.t < EARLY_MS && await hit.res;
+    if (got) return got.data; // a failed early answer is simply asked again below, where errors are explained
+  }
   const init = { method, headers: {} };
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) { init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(body); }
@@ -18,6 +30,7 @@ async function api(method, path, body, opts = {}) {
   try { res = await fetch(path, init); }
   catch { throw Object.assign(new Error(method === "GET" ? "Can't reach the server. Check your connection, then try again."
     : "Can't reach the server, so this wasn't saved. Check your connection, then try again."), { network: true }); }
+  if (method !== "GET") early.clear(); // also what was asked while this change was being saved
   let data = null;
   const text = await res.text();
   try { data = text ? JSON.parse(text) : null; } catch { data = { detail: text }; }
@@ -60,7 +73,7 @@ function pump() {
   pumping = true;
   fetch("/api/worker/keepalive?seconds=25", { method: "POST" })
     .then((r) => r.ok ? r.json() : { busy: false }).catch(() => ({ busy: false }))
-    .then((r) => { pumping = false; if (r.busy && document.visibilityState === "visible") pump(); });
+    .then((r) => { pumping = false; if (r.busy && (r.searching || document.visibilityState === "visible")) pump(); });
 }
 
 // Confirmations say what happened and, where useful, offer the obvious next place to go.
@@ -88,40 +101,21 @@ function toast(message, type = "ok", action = null) {
   run();
 }
 
-// Sending can't be recalled once the email has left, so "Undo" means a short send window (the pattern Superhuman and
-// Artisan use). The email waits 10 seconds in an outbox; the ring in the toast empties as the time to undo runs out.
-// Undo (or Z) puts the draft back in the queue untouched; "Send now" skips the wait. Leaving the page during the
-// window cancels the send, and the browser warns first. Nothing reaches the server until the window closes.
-const SEND_WINDOW = 10000;
+// Approve and send: the click is the approval, so the email leaves at once. The toast says where it stands, the next
+// email opens meanwhile, and a failed send puts this one back in the queue with the reason.
 const outbox = new Map();
 function scheduleSend({ key, who, run, onSent, onUndo }) {
+  if (outbox.has(key)) return; // already on its way
   const el = document.createElement("div");
-  el.className = "toast sending";
-  el.innerHTML = `<span class="send-ring" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/></svg></span>
-    <div class="toast-msg">Sending to <b>${esc(who)}</b> in <span class="sec">${SEND_WINDOW / 1000}</span>s</div>
-    <div class="toast-acts"><button class="toast-undo" type="button" data-u>${icon("undo", "sm")}Undo <kbd>Z</kbd></button><button class="toast-act" type="button" data-now>Send now</button></div>`;
+  el.className = "toast sending"; el.setAttribute("role", "status");
+  el.innerHTML = `<span class="spinner" aria-hidden="true"></span><div class="toast-msg">Sending to <b>${esc(who)}</b></div>`;
   $("#toasts").appendChild(el);
-  el.style.setProperty("--dur", `${SEND_WINDOW}ms`);
-  const t0 = Date.now();
-  const tick = setInterval(() => { const sec = $(".sec", el); if (sec) sec.textContent = Math.max(0, Math.ceil((SEND_WINDOW - (Date.now() - t0)) / 1000)); }, 250);
-  const close = () => { clearInterval(tick); clearTimeout(timer); outbox.delete(key); el.classList.add("out"); setTimeout(() => el.remove(), reducedMotion() ? 0 : 200); };
-  const fire = async () => {
-    close();
-    try { const res = await run(); await refreshMeta(); onSent?.(res); }
-    catch (e) { toast(`Not sent to ${who}: ${e.message}`, "error"); onUndo?.(true); }
-  };
-  const undo = () => { close(); toast(`Not sent. The email to ${who} is back in your queue, unchanged.`); onUndo?.(false); };
-  const timer = setTimeout(fire, SEND_WINDOW);
-  $("[data-u]", el).onclick = undo;
-  $("[data-now]", el).onclick = fire;
-  outbox.set(key, { undo, fire, who });
+  outbox.set(key, { who });
+  (async () => {
+    try { const res = await run(); el.remove(); await onSent?.(res); outbox.delete(key); refreshMeta(); }
+    catch (e) { el.remove(); outbox.delete(key); toast(`Not sent to ${who}: ${e.message}`, "error"); onUndo?.(true); }
+  })();
 }
-// Z takes back the most recent send while its window is open (not while typing)
-document.addEventListener("keydown", (e) => {
-  if (e.key.toLowerCase() !== "z" || e.ctrlKey || e.metaKey || e.altKey || !outbox.size) return;
-  if (e.target.closest?.("input, textarea, select, [contenteditable]")) return;
-  e.preventDefault(); [...outbox.values()].pop().undo();
-});
 
 // The button you pressed confirms the result itself ("Sent ✓") before the item leaves: a clear, satisfying finish.
 async function doneMorph(btn, label) {
@@ -1325,8 +1319,8 @@ document.addEventListener("click", (e) => {
   }
 });
 
-function parseRoute() {
-  const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
+function parseRoute(hash = location.hash) {
+  const [path, qs] = hash.replace(/^#\/?/, "").split("?");
   const [name, id] = path.split("/");
   return { name: name || "overview", id: id ? +id : null, query: Object.fromEntries(new URLSearchParams(qs || "")) };
 }
@@ -2206,7 +2200,7 @@ async function pageApprovals(main, r) {
   const oldEditor = $("#editor", main), prevScroll = $("#queue", main)?.scrollLeft || 0;
   const prevEditor = !oldEditor ? "" : $(".letter-away, .discard", oldEditor) ? " " : oldEditor.innerHTML; // a sent/rejected email stays gone
   main.innerHTML = page(head("Approvals", `${plural(drafts.length, "email")} waiting. Nothing is sent without your approval; your edits teach the agent.`,
-      `<span class="kbd-hint" title="J / K move through the queue · Ctrl+Enter approves and sends · Z takes back a send for 10 seconds"><kbd>J</kbd><kbd>K</kbd><kbd>Ctrl</kbd><kbd>Enter</kbd><kbd>Z</kbd></span>`),
+      `<span class="kbd-hint" title="J / K move through the queue · Ctrl+Enter approves and sends"><kbd>J</kbd><kbd>K</kbd><kbd>Ctrl</kbd><kbd>Enter</kbd></span>`),
     `${unsureCards(unsure)}<section class="card work ap"><div class="work-tabs" role="tablist">${KINDS.map(([k, l]) => { const n = drafts.filter((x) => !k || x.kind === k).length;
         return n || !k ? `<a role="tab" class="${kind === k ? "active" : ""}" href="#/approvals${k ? `?kind=${k}` : ""}">${l} <span class="n">${n}</span></a>` : ""; }).join("")}</div>
       <div class="ap-h"><h3>${plural(list.length, "email")} to review</h3><div class="ap-n"><button type="button" class="key" id="ap-prev" aria-label="Previous email">${icon("chevron")}</button><span id="ap-at"></span><button type="button" class="key" id="ap-next" aria-label="Next email">${icon("chevron")}</button><button type="button" class="key ap-all" id="ap-all" aria-pressed="false">See all</button></div></div>
@@ -2310,7 +2304,7 @@ async function loadDraft(id) {
   const hit = draftCache.get(id);
   draftCache.set(id, undefined);
   const got = hit && await hit;
-  return got && Date.now() - got.t < 20000 ? got.d : api("GET", `/api/drafts/${id}`);
+  return withFreshTimes(got && Date.now() - got.t < 20000 ? got.d : await api("GET", `/api/drafts/${id}`));
 }
 
 async function renderEditor(id, main, r) {
@@ -2335,7 +2329,7 @@ async function renderEditor(id, main, r) {
     <div class="email-foot lt-f">${isApproved ? `<button class="btn primary big3d" id="send">${icon("send")}<span>Send now</span></button>` : `<button class="btn primary big3d" id="approve-send" title="Ctrl+Enter">${icon("send")}<span>Approve & send</span></button>`}
       <div class="lt-b"><button class="btn k3" id="save" disabled>Save changes</button>${isApproved ? "" : '<button class="btn k3" id="approve">Approve, send later</button>'}
         ${d.kind === "initial" ? `<button class="btn k3" id="regen">${icon("edit", "sm")}Write it again</button>` : ""}<button class="btn k3 danger" id="reject">${icon("x", "sm")}Reject</button></div></div></div>
-    <p class="fp-note ap-note">${icon("clock", "sm")}<span>${d.company.is_demo ? "Demo company: sending is simulated, no email leaves this machine." : "It leaves 10 seconds after you click, so you can still take it back."}${isApproved ? ` You approved this ${relTime(d.approved_at)}; editing it again needs a new approval.` : ""}</span></p>`;
+    <p class="fp-note ap-note">${icon("clock", "sm")}<span>${!state.meta?.sends_mail || (d.company.is_demo && !state.meta.sends_to) ? "Practice only: this email is recorded here and never sent." : `It leaves as soon as you click Approve and send${state.meta.sends_to ? `, to ${esc(state.meta.sends_to)}` : ""}.`}${isApproved ? ` You approved this ${relTime(d.approved_at)}; editing it again needs a new approval.` : ""}</span></p>`;
 
   const qual = d.qualification, host = (u) => { try { return pagePath(u).replace(/^www\./, ""); } catch { return u; } };
   $("#why").innerHTML = `<div class="why3">
@@ -2375,10 +2369,10 @@ async function renderEditor(id, main, r) {
 
   save.onclick = () => withBusy(save, async () => { const said = why(); await api("PUT", `/api/drafts/${id}`, { subject: subj.value, body: body.value }); if (said.reason) await api("POST", `/api/drafts/${id}/edit-reason`, said); state.dirty = false; draftCache.clear(); toast("Draft saved"); await renderEditor(id, main, r); });
   // Sending can't be undone (the email has left), so the button confirms it plainly instead of offering Undo.
-  // Approve & send: the email enters the 10-second send window and the next draft opens straight away
+  // Approve & send: the email leaves at once and the next draft opens straight away
   const queueSend = async (btn, run) => {
     const key = `d${id}`, payload = { subject: subj.value, body: body.value, ...why() };
-    await doneMorph(btn, "Sending in 10s");
+    const shown = doneMorph(btn, "Sending");
     scheduleSend({ key, who, run: () => run(payload),
       onSent: (res) => d.meeting && d.meeting.status !== "cancelled"
         ? celebrateBooking({ company: d.company.name, start: d.meeting.start_utc, meetingId: d.meeting.id, simulated: d.meeting.simulated, note: "Reply sent · intro call confirmed" })
@@ -2387,7 +2381,7 @@ async function renderEditor(id, main, r) {
         draftCache.clear(); if (location.hash.startsWith("#/approvals")) { const want = `#/approvals?draft=${id}`; if (location.hash === want) route(); else location.hash = want; } } });
     state.dirty = false; draftCache.clear();
     state.review = state.review || { done: 0 }; state.review.done += 1; state.review.send = (state.review.send || 0) + 1;
-    await mailAway();
+    await shown; await mailAway();
     const kind = r.query.kind; history.replaceState(null, "", `#/approvals${kind ? `?kind=${kind}` : ""}`);
     await pageApprovals(main, { ...r, query: kind ? { kind } : {} });
   };
@@ -2395,7 +2389,7 @@ async function renderEditor(id, main, r) {
   const why = () => { const v = $("#why-c")?.value.trim(); return v && !$("#why-ch").hidden ? { reason: v } : {}; };
   const saveEdits = async () => { if (state.dirty) { await api("PUT", `/api/drafts/${id}`, { subject: subj.value, body: body.value }); state.dirty = false; draftCache.clear(); } };
   $$("#editor [data-fix]").forEach((b) => b.onclick = () => withBusy(b, () => runFix(d, d.checks[+b.dataset.fix], { before: saveEdits, after: redraw })));
-  // the server refuses an email that fails a check, so say it now rather than after the countdown
+  // the server refuses an email that fails a check, so say it at once
   const clear = async () => {
     if (state.dirty) { await saveEdits(); d.checks = (await api("GET", `/api/drafts/${id}`)).checks; if (firstStop(d.checks)) await redraw(); }
     const stop = firstStop(d.checks); if (!stop) return true;
@@ -2488,7 +2482,8 @@ const TRAY = { needs: "#e59a2c", interested: "#23a86f", questions: "#8468e0", no
   const c = sel.company;
   const reload = () => pageInbox(main, { ...r, query: { f: filter, c: c.id } });
   const canFollow = ["sent", "follow_up_due", "nurture"].includes(c.status) && !sel.pending_drafts.length;
-  const li = sel.last_inbound, dr = sel.pending_drafts.find((p) => p.kind === "reply") || sel.pending_drafts[0];
+  const li = sel.last_inbound, dr = await withFreshTimes(sel.pending_drafts.find((p) => p.kind === "reply") || sel.pending_drafts[0]);
+  if (!$("#conv")) return; // another page was opened meanwhile
   const times = dr ? offeredTimes(dr.body) : [], held = dr?.meeting && dr.meeting.status !== "cancelled" ? dr.meeting : null;
   const sending = dr && outbox.has(`d${dr.id}`);
   // the conversation as three steps: what they said, your answer, and what happens after it
@@ -2502,10 +2497,10 @@ const TRAY = { needs: "#e59a2c", interested: "#23a86f", questions: "#8468e0", no
       ${held ? `<div class="tps"><p>${held.status === "tentative" ? "This time is held until you send" : "This time is confirmed"}</p><div>${timePage(fmtIST(held.start_utc), true)}</div></div>` : times.length ? `<div class="tps"><p>${times.length > 1 ? `${esc(first)} picks one of these` : "The time you offer"}</p><div>${times.map((t) => timePage(t)).join("")}</div></div>` : ""}
       <div class="ans-l pre">${esc(dr.body)}</div>
       ${sending ? "" : checkList(dr.checks)}
-      ${sending ? `<p class="mean">${icon("send", "sm")}<span>Sending. You can still undo it in the corner for a few seconds.</span></p>`
+      ${sending ? `<p class="mean">${icon("send", "sm")}<span>Sending now.</span></p>`
         : `<div class="ans-a"><button class="btn primary big3d" id="send-ans">${icon("send")}<span>${held && held.status === "tentative" ? `Send & book ${esc(fmtIST(held.start_utc).replace(" IST", ""))}` : `Send to ${esc(first)}`}</span></button><a class="btn k3" href="#/approvals?draft=${dr.id}">${icon("edit", "sm")}Edit first</a></div>`}</div>`)
     : step(2, c.opted_out ? "They opted out" : canFollow ? "No answer yet" : "Nothing to answer", c.opted_out ? "<p>Nothing more will be sent to them.</p>" : canFollow ? `<p>Give them a gentle nudge. You review it before it goes.</p><button class="btn k3" id="fu">${icon("edit", "sm")}Draft a follow-up</button>` : "<p>You are up to date with this person.</p>");
-  const three = step(3, "What happens next", `<p><b>${esc(c.next_action || "Nothing planned")}</b>${c.follow_up_due ? `, follow-up due ${relTime(c.follow_up_due)}` : ""}</p><div class="next-a">${sel.pending_drafts.filter((p) => p !== dr).map((p) => `<a class="btn k3" href="#/approvals?draft=${p.id}">${icon("mailcheck", "sm")}Review ${KIND_LABEL[p.kind].toLowerCase()}</a>`).join("")}
+  const three = step(3, "What happens next", `<p><b>${esc(c.next_action || "Nothing planned")}</b>${c.follow_up_due ? `, follow-up due ${relTime(c.follow_up_due)}` : ""}</p><div class="next-a">${sel.pending_drafts.filter((p) => p.id !== dr?.id).map((p) => `<a class="btn k3" href="#/approvals?draft=${p.id}">${icon("mailcheck", "sm")}Review ${KIND_LABEL[p.kind].toLowerCase()}</a>`).join("")}
       ${c.opted_out ? "" : `<button class="btn k3" id="sim">${icon("inbox", "sm")}Simulate a reply</button>`}${c.is_demo ? `<button class="btn k3" id="again">${icon("refresh", "sm")}Start again</button>` : ""}</div>`);
   $("#conv").innerHTML = `<section class="card cvx"><header class="cvx-h">${face({ name: c.contact?.name || c.name }, "avatar")}<div><h3>${esc(c.contact?.name || c.name)}</h3><p>${c.contact?.title ? `${esc(c.contact.title)}, ` : ""}<a class="link" href="#/company/${c.id}">${esc(c.name)}</a> ${demoTag(c)}</p></div>${c.status === "meeting_booked" ? '<span class="pill green">Meeting booked</span>' : ""}</header>
     <div class="fp">${one}${two}${three}</div>
@@ -2516,7 +2511,7 @@ const TRAY = { needs: "#e59a2c", interested: "#23a86f", questions: "#8468e0", no
   $("#send-ans")?.addEventListener("click", (e) => withBusy(e.currentTarget, async () => {
     const stop = firstStop(dr.checks); if (stop) { if (await handleStop(dr, stop, reload)) return; toast(`${stop.title}. Fix it, then send.`, "error"); return; }
     const who = c.contact?.name || c.name, key = `d${dr.id}`;
-    scheduleSend({ key, who, run: () => dr.status === "approved" ? api("POST", `/api/drafts/${dr.id}/send`) : api("POST", `/api/drafts/${dr.id}/approve`, { send: true }),
+    scheduleSend({ key, who, run: () => dr.status === "approved" ? api("POST", `/api/drafts/${dr.id}/send`) : api("POST", `/api/drafts/${dr.id}/approve`, { subject: dr.subject, body: dr.body, send: true }),
       onSent: (res) => { if (held) celebrateBooking({ company: c.name, start: held.start_utc, meetingId: held.id, simulated: held.simulated, note: "Answer sent · intro call confirmed" });
         else toast(`Answer sent to ${who}${res.delivery === "simulated" ? " (simulated: demo outbox)" : ""}.`); if (location.hash.startsWith("#/inbox")) reload(); },
       onUndo: () => { if (location.hash.startsWith("#/inbox")) reload(); } });
@@ -2719,4 +2714,23 @@ function wordDiff(a, b) {
 const PAGES = { overview: pageOverview, discovery: pageDiscovery, pipeline: pagePipeline, company: pageCompany, approvals: pageApprovals, inbox: pageInbox, meetings: pageMeetings, activity: pageActivity, learning: pageLearning, integrations: pageIntegrations, settings: pageSettings };
 window.addEventListener("hashchange", route);
 window.addEventListener("beforeunload", (e) => { if (state.dirty || outbox.size) { e.preventDefault(); e.returnValue = ""; } });
-(async () => { syncDrawerMode(); await refreshMeta(); await route(); })();
+// What each page asks for first. Must match the addresses the pages use, otherwise the early answer is just not used.
+const FIRST_ASKS = {
+  overview: () => ["/api/overview", "/api/results"], approvals: () => ["/api/drafts?status=draft,approved,unconfirmed"], inbox: () => ["/api/inbox?filter=all"],
+  pipeline: (r) => (Object.keys(r.query).length || smallScreen() || (localStorage.getItem("sprinto.pipeView") || "board") !== "board" ? [] : ["/api/companies?sort=recent&moves=true"]),
+  company: (r) => (r.id ? [`/api/companies/${r.id}`] : []), learning: () => ["/api/learning"], integrations: () => ["/api/integrations", "/api/problems"],
+  meetings: () => ["/api/meetings", "/api/calendar/busy?days=9"], activity: () => ["/api/agents", "/api/activity/runs?limit=400"], settings: () => ["/api/settings", "/api/trust", "/api/learning"],
+};
+const askFor = (hash) => { const r = parseRoute(hash); askEarly(FIRST_ASKS[r.name]?.(r) || []); };
+// Resting on a link for a moment is a good sign it will be clicked: by then the page is already on its way.
+let restTimer = null;
+document.addEventListener("pointerover", (e) => {
+  const a = e.target.closest?.('a[href^="#/"]'); clearTimeout(restTimer);
+  if (a && e.pointerType !== "touch" && a.getAttribute("href") !== location.hash) restTimer = setTimeout(() => askFor(a.getAttribute("href")), 70);
+});
+(async () => {
+  syncDrawerMode();
+  $("#main").innerHTML = `<div class="page">${skeleton(5)}</div>`;
+  askFor(location.hash); // together with the menu's numbers, not after them
+  await refreshMeta(); await route();
+})();

@@ -27,7 +27,7 @@ _init_lock = threading.Lock()
 _db_path: str | None = None
 
 SCHEMA_VERSION = 1
-SCHEMA_REV = 5  # raise it with every change to the tables, columns or gates below
+SCHEMA_REV = 6  # raise it with every change to the tables, columns or gates below
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -372,6 +372,7 @@ CREATE TABLE IF NOT EXISTS crm_links (
 
 # Columns added after the first version, for databases that already exist. Additive only: nothing is ever dropped.
 NEW_COLUMNS = {
+    "runs": {"held_by": "TEXT", "held_at": "TEXT"},  # which server instance is doing this company search, and its last sign of life
     "tasks": {"duration_ms": "INTEGER", "waiting_on": "TEXT"},
     "contacts": {"address_confirmed_at": "TEXT", "score_json": "TEXT"},
     "companies": {"employees": "INTEGER", "silent_since": "TEXT"},
@@ -543,22 +544,23 @@ class _PgConnection:
     IDLE = 20  # seconds: Neon drops connections while it or the server sleeps
 
     def __init__(self, raw):
-        self._raw, self._used = raw, time.monotonic()
+        self._raw, self._used, self._seen = raw, time.monotonic(), time.time()
 
     def alive(self) -> bool:
         """False when the database has hung up. Asks it only after a pause, so busy pages pay nothing."""
         if self._raw.closed:
             return False
-        if time.monotonic() - self._used > self.IDLE:
+        # both clocks: while the host pauses this instance, its running clock can stop but the time of day moves on
+        if max(time.monotonic() - self._used, time.time() - self._seen) > self.IDLE:
             try:
                 self._raw.execute("SELECT 1")
             except Exception:
                 return False
-            self._used = time.monotonic()
+            self._used, self._seen = time.monotonic(), time.time()
         return True
 
     def execute(self, sql: str, params: Iterable[Any] = ()):
-        self._used = time.monotonic()
+        self._used, self._seen = time.monotonic(), time.time()
         params = tuple(int(p) if isinstance(p, bool) else p for p in params)
         text, returned_id = _pg_sql(sql, bool(params))
         return _PgCursor(self._raw.execute(text, params or None), returned_id)
@@ -718,18 +720,40 @@ def transaction():
         _local.in_tx = False
 
 
+def _run(sql: str, params: tuple = ()):
+    """Run one statement. If the database hung up a moment ago, a read is asked again on a new connection. A write is not:
+    it may have been saved before the line went dead."""
+    c = conn()
+    try:
+        return c.execute(sql, params)
+    except Exception:
+        if not (isinstance(c, _PgConnection) and c._raw.closed) or getattr(_local, "in_tx", False) or not sql.lstrip().upper().startswith("SELECT"):
+            raise
+        close_thread_connection()
+        return conn().execute(sql, params)
+
+
 def q(sql: str, params: Iterable[Any] = ()) -> list[dict]:
-    return [dict(r) for r in conn().execute(sql, tuple(params)).fetchall()]
+    return [dict(r) for r in _run(sql, tuple(params)).fetchall()]
 
 
 def one(sql: str, params: Iterable[Any] = ()) -> dict | None:
-    r = conn().execute(sql, tuple(params)).fetchone()
+    r = _run(sql, tuple(params)).fetchone()
     return dict(r) if r else None
 
 
 def scalar(sql: str, params: Iterable[Any] = ()) -> Any:
-    r = conn().execute(sql, tuple(params)).fetchone()
+    r = _run(sql, tuple(params)).fetchone()
     return r[0] if r else None
+
+
+def counts(asked: dict[str, str | tuple]) -> dict[str, int]:
+    """Many small counts in one trip to the database: {"name": sql} or {"name": (sql, params)}. On a hosted database the
+    trip costs more than the count, so a page asks for all of its numbers together."""
+    parts = [(a, ()) if isinstance(a, str) else a for a in asked.values()]
+    row = _run("SELECT " + ", ".join(f"({sql}) AS n{i}" for i, (sql, _) in enumerate(parts)),
+                         tuple(v for _, params in parts for v in params)).fetchone()
+    return {name: row[i] or 0 for i, name in enumerate(asked)}
 
 
 def execute(sql: str, params: Iterable[Any] = ()) -> int:

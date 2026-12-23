@@ -1,5 +1,6 @@
 """Company finder: rubric-driven searches, headline parsing, website verification, and a full offline run."""
 import httpx
+import pytest
 
 from app import db
 from app.agents import finder, qualification
@@ -241,3 +242,87 @@ def test_find_api_plan_and_one_search_at_a_time(client):
         assert client.post("/api/discovery/find", json={"limit": bad}).status_code == 422
     assert client.post("/api/discovery/find", json={"limit": finder.MAX_KEEP}).status_code == 409  # valid, only blocked by the running search
     assert client.get("/api/discovery/find/9999").status_code == 404
+
+
+# ---------------------------------------------------------------- speed, and a host that pauses instances
+
+def test_a_paused_search_is_carried_on_by_another_instance(client, monkeypatch):
+    """Live, a search stood still for two minutes: its instance was paused while the page kept another one awake."""
+    from datetime import datetime, timedelta, timezone
+    from app import orchestrator as orch
+    run_id = orch.create_run("discovery", "finder", {"limit": 3, "searching": True, "created": 6, "headlines": 70, "at": {"round": 1, "scoring": True, "seen": ["acme"]}})
+    ran = []
+    monkeypatch.setattr(finder, "_run_here", lambda rid, me: ran.append((rid, me)))
+    assert finder.take_over() == run_id and finder.take_over() is None  # the first one has it
+    ago = (datetime.now(timezone.utc) - timedelta(seconds=30)).isoformat()
+    db.update("runs", run_id, {"held_at": ago})
+    assert finder.take_over() == run_id and len(ran) == 2 and ran[0][1] != ran[1][1]
+    finder._mine.me = ran[0][1]  # the paused one wakes up: it may not touch the search any more
+    try:
+        with pytest.raises(finder._Lost):
+            finder._note(run_id, phase="old")
+        assert not finder._hold(run_id, ran[0][1])
+        finder._mine.me = ran[1][1]
+        finder._note(run_id, phase="new")
+    finally:
+        finder._mine.me = None
+    assert db.loads(db.scalar("SELECT summary_json FROM runs WHERE id = ?", (run_id,)))["phase"] == "new"
+
+
+def test_a_search_goes_on_from_the_round_it_had_reached(client):
+    from app import orchestrator as orch
+    feeds = {"techcrunch.com": rss("Acme Pay raises $20M Series A to automate invoices")}
+    web = fake_web(feeds, {"acmepay.com": page("Acme Pay - Invoice automation", "automate invoices for finance teams")})
+    run_id = orch.create_run("discovery", "finder", {"limit": 1, "searching": True})
+    rounds = []
+
+    def stop(rid):
+        rounds.append(1)
+        raise finder._Lost()
+
+    with pytest.raises(finder._Lost):
+        finder.find_companies(1, run_id=run_id, http=web, wait=stop, max_rounds=3)
+    run = db.one("SELECT status, summary_json FROM runs WHERE id = ?", (run_id,))
+    assert run["status"] == "running" and db.loads(run["summary_json"])["at"]["scoring"] is True
+    out = finder.find_companies(1, run_id=run_id, http=web, wait=mark_qualified, max_rounds=3)
+    assert out["created"] == 1 and out["qualified"] == 1 and out["rounds"] == 1  # nothing read or added twice
+    assert db.scalar("SELECT COUNT(*) FROM companies") == 1
+    assert "at" not in finder.results(run_id)["summary"]
+
+
+def test_the_search_does_not_wait_for_the_crm_or_a_service_that_is_down(client):
+    import time
+    from app import orchestrator as orch
+    run_id = orch.create_run("discovery", "finder", {"limit": 1})
+    orch.enqueue("crm", run_id=run_id, input={"n": 1})
+    held = orch.enqueue("research", run_id=run_id, input={"n": 2})
+    db.update("tasks", held, {"waiting_on": "llm"})
+    began = time.monotonic()
+    finder._wait_for_scoring(run_id, timeout=5)
+    assert time.monotonic() - began < 1
+    db.update("tasks", held, {"waiting_on": None})
+    assert orch.claim_next()["id"] == held  # research goes before copying to the CRM
+
+
+def test_a_confirmed_address_does_not_wait_for_slower_ones(client, monkeypatch):
+    import time
+
+    def check(c, domain, name, headline=""):
+        if domain.endswith(".com") and domain.startswith("acme."):
+            return {"domain": domain, "evidence": []}
+        time.sleep(1.5)
+
+    monkeypatch.setattr(finder, "verify_homepage", check)
+    began = time.monotonic()
+    assert finder.resolve_domain(None, "Acme")["domain"] == "acme.com" and time.monotonic() - began < 1
+
+
+def test_a_request_stays_open_while_its_instance_runs_a_search(client, monkeypatch):
+    import threading
+    import time
+    from app import orchestrator as orch
+    monkeypatch.setattr(orch, "searches", 1)
+    threading.Timer(0.8, lambda: setattr(orch, "searches", 0)).start()
+    began = time.monotonic()
+    orch.stay_awake(0.1, lambda: True)
+    assert 0.7 < time.monotonic() - began < 3

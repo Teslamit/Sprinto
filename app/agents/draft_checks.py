@@ -108,9 +108,10 @@ def _rule_phrases(d: dict, prefs: list[dict]) -> list[str]:
 
 
 def check(d: dict, company: dict | None, contact: dict | None, *, prefs: list[dict] | None = None,
-          full: bool = False) -> list[dict]:
+          full: bool = False, viewing: bool = False) -> list[dict]:
     """`full` also asks the calendar whether each offered time is still free (used on open, approve and send; the list
-    only checks the clock, because a live calendar call per row would be slow)."""
+    only checks the clock, because a live calendar call per row would be slow). `viewing` may reuse a calendar reading of
+    the last half minute. Approving and sending never pass it, so they always ask the calendar again."""
     out: list[dict] = []
     company = company or {}
     prefs = learning.active_preferences() if prefs is None else prefs
@@ -121,12 +122,9 @@ def check(d: dict, company: dict | None, contact: dict | None, *, prefs: list[di
         gone = [t for t in times if t["start"] < now + lead]
         taken = []
         if full:
-            for t in times:
-                if t in gone:
-                    continue
-                why = scheduling.violations(t["start"], is_demo=bool(company.get("is_demo")), exclude_meeting=d.get("meeting_id"))
-                if why:
-                    taken.append(t)
+            bad_starts = scheduling.taken([t["start"] for t in times if t not in gone], is_demo=bool(company.get("is_demo")),
+                                          exclude_meeting=d.get("meeting_id"), recent=viewing)
+            taken = [t for t in times if t not in gone and t["start"] in bad_starts]
         if gone or taken:
             held = bool(d.get("meeting_id"))
             bad = gone + taken
