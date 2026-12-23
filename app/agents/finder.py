@@ -24,7 +24,7 @@ from urllib.parse import quote_plus
 
 import httpx
 
-from app import db, problems
+from app import config, db, problems
 from app.agents import discovery, qualification
 
 UA = "SprintoGrowthAgent/1.0 (+company discovery from public news feeds)"
@@ -279,23 +279,50 @@ def _wait_for_scoring(run_id: int, timeout: float = 420) -> None:
 
 
 def release_shortlist(run_id: int, limit: int) -> list[dict]:
-    """Send ONLY the best `limit` qualified companies of this search to contact lookup (Hunter). The rest stay
-    qualified and can be looked up one at a time with "Find contact" on the company page."""
-    rows = db.q("SELECT c.id, c.name, c.icp_score FROM companies c WHERE c.status = 'qualified' AND c.id IN "
+    """Send ONLY the best `limit` qualified companies of this batch to contact lookup (Hunter). The rest stay
+    qualified and can be looked up one at a time with "Find contact" on the company page. Safe to call twice, also
+    from two workers at once: places already taken are counted, and each company is claimed in one statement."""
+    limit = min(limit, config.TOP_PICKS)
+    rows = db.q("SELECT c.id, c.name, c.icp_score, c.status FROM companies c WHERE c.icp_decision = 'qualified' AND c.id IN "
                 "(SELECT company_id FROM tasks WHERE run_id = ? AND company_id IS NOT NULL) "
-                "ORDER BY c.icp_score DESC, c.id LIMIT ?", (run_id, limit))
-    for r in rows:
-        orch.transition(r["id"], "finding_contact", f"in the top {limit} of this search (score {r['icp_score']:g})",
-                        agent="discovery", run_id=run_id, next_action="Find decision-maker")
+                "ORDER BY c.icp_score DESC, c.icp_confidence DESC, c.id", (run_id,))
+    free = limit - sum(r["status"] != "qualified" for r in rows)
+    waiting, picked = [r for r in rows if r["status"] == "qualified"], []
+    for r in waiting:
+        if len(picked) >= free:
+            break
+        if not db.q("UPDATE companies SET status = 'finding_contact', next_action = 'Find decision-maker', updated_at = ? "
+                    "WHERE id = ? AND status = 'qualified' RETURNING id", (db.now_iso(), r["id"])):
+            free -= 1  # another worker has just taken this one
+            continue
+        labels = orch.STATUS_LABELS
+        db.log_event("discovery", "transition", f"{labels['qualified']} → {labels['finding_contact']}: in the top {limit} of this batch (score {r['icp_score']:g})",
+                     company_id=r["id"], run_id=run_id, detail={"from": "qualified", "to": "finding_contact"})
         orch.enqueue("contacts", company_id=r["id"], run_id=run_id)
-    rest = db.q("SELECT c.id FROM companies c WHERE c.status = 'qualified' AND c.id IN "
-                "(SELECT company_id FROM tasks WHERE run_id = ? AND company_id IS NOT NULL)", (run_id,))
+        picked.append(r)
+    rest = [r for r in waiting if r not in picked]
     for r in rest:
-        db.update("companies", r["id"], {"next_action": f"Outside this search's top {limit}: use Find contact if you want it"})
-    db.log_event("discovery", "decision",
-                 f"Shortlist: looking up emails for the top {len(rows)} of {len(rows) + len(rest)} qualified companies; "
-                 f"{len(rest)} left without a lookup to save Hunter credits", run_id=run_id)
-    return rows
+        db.execute("UPDATE companies SET next_action = ? WHERE id = ? AND status = 'qualified'",
+                   (f"Outside the top {limit}: use Find contact if you want it", r["id"]))
+    if picked:
+        db.log_event("discovery", "decision",
+                     f"Top {limit}: looking up prospects for {', '.join(r['name'] for r in picked)}; "
+                     f"{len(rest)} more fit but get no email, to save Hunter credits", run_id=run_id)
+    return picked
+
+
+def release_batch(run_id: int) -> None:
+    """For a pasted list or a CSV: once every website is read and scored, let the best ones through."""
+    run = db.one("SELECT source, status, summary_json FROM runs WHERE id = ?", (run_id,))
+    summary = db.loads((run or {}).get("summary_json"), {}) or {}
+    if not run or run["status"] != "running" or run["source"] not in ("manual", "csv") or "created" not in summary:
+        return  # "created" is written last, so a fast worker cannot pick from half a list
+    if db.scalar("SELECT COUNT(*) FROM tasks WHERE run_id = ? AND agent IN ('research','qualify') AND status IN ('queued','running') "
+                 "AND waiting_on IS NULL", (run_id,)):
+        return
+    if db.scalar("SELECT COUNT(*) FROM companies WHERE status = 'qualified' AND next_action = 'Waiting for the shortlist' AND id IN "
+                 "(SELECT company_id FROM tasks WHERE run_id = ?)", (run_id,)):
+        release_shortlist(run_id, config.TOP_PICKS)
 
 
 def _qualified(run_id: int) -> int:
@@ -434,7 +461,7 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
         have = _qualified(run_id)
         shortlist = []
         if have:
-            _note(run_id, phase=f"Finding emails for the best {min(have, limit)}", qualified=have)
+            _note(run_id, phase=f"Finding prospects for the best {min(have, limit, config.TOP_PICKS)}", qualified=have)
             shortlist = release_shortlist(run_id, limit)
         if not totals["created"] and not (known or skipped["duplicate_headline"] or db.scalar("SELECT COUNT(*) FROM articles WHERE run_id = ?", (run_id,))):
             raise RuntimeError("The news sources returned nothing to read. " + ("; ".join(errors[-3:]) if errors else "Try again later or upload a CSV."))

@@ -194,3 +194,15 @@ marked "Demo only" while the fixed address is on, and four proofs sit under the 
 own judgement, what the gate stopped, and AI cost for each meeting). All are counted from records and start at zero.
 Checked in the browser on a copy of the data: one judgement of each kind, an invalid address stopped and counted once, and
 an edited email compared word by word.
+
+## 10. Ten websites, the best three get an email (23 Dec 2026)
+
+Ten real websites were run on an empty test copy without Hunter or Groq keys. All ten were read and scored in 9 seconds.
+Only the best three got a prospect and a draft. The three emails were sent through a stand-in Google and all three were
+addressed to info@dayoneconsulting.in, and a reply to one of them was matched to its company. Automated:
+`tests/test_top_three.py`, on SQLite and Postgres.
+
+When Hunter finds nobody, is not connected or has no searches left, the email greets the team ("Hi Attio team") while every
+email goes to the fixed address. No name is guessed. That contact is never written to HubSpot.
+
+Not verified: a live Hunter search for these companies (it would use the monthly searches), and a real email.

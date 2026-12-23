@@ -229,6 +229,6 @@ def team_size(pages: list) -> int | None:
         for m in TEAM_SIZE.finditer(p.text):
             before = p.text[max(0, m.start() - 40): m.start()].lower()
             n = int(m[1].replace(",", ""))
-            if 2 <= n <= 50000 and not re.search(r"(help|serve|for|trusted by|companies with|used by|reach)\w*\s*$", before.strip()):
+            if 5 <= n <= 50000 and not re.search(r"(help|serve|for|trusted by|companies with|used by|reach)\w*\s*$", before.strip()):
                 return n
     return None

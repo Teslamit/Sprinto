@@ -75,7 +75,7 @@ def import_entries(entries: list[dict], source: str, source_detail: str | None =
     seen: set[str] = set()
     created, duplicates, invalid = [], [], []
     existing_run = run_id is not None
-    run_id = run_id if existing_run else orch.create_run("discovery", source, {})
+    run_id = run_id if existing_run else orch.create_run("discovery", source, {"batch": len(entries)})
     for entry in entries:
         n = normalize(str(entry.get("value", "")))
         if n.error:
@@ -105,7 +105,7 @@ def import_entries(entries: list[dict], source: str, source_detail: str | None =
         created.append({"company_id": cid, "domain": n.domain, "name": name})
 
     summary = {"created": len(created), "duplicates": len(duplicates), "invalid": len(invalid)}
-    prior = (db.loads((db.one("SELECT summary_json FROM runs WHERE id = ?", (run_id,)) or {}).get("summary_json"), {}) or {}) if existing_run else {}
+    prior = (db.loads((db.one("SELECT summary_json FROM runs WHERE id = ?", (run_id,)) or {}).get("summary_json"), {}) or {})
     db.update("runs", run_id, {"summary_json": db.dumps({**prior, **summary, "duplicates_detail": duplicates,
                                                          "invalid_detail": invalid})})
     db.log_event("discovery", "run",
@@ -113,6 +113,8 @@ def import_entries(entries: list[dict], source: str, source_detail: str | None =
                  run_id=run_id, detail=summary)
     if not created and not existing_run:
         db.update("runs", run_id, {"status": "completed", "finished_at": db.now_iso()})
+    elif not existing_run:
+        orch._refresh_run(run_id)  # quick workers may have scored everything already
     return {"run_id": run_id, "created": created, "duplicates": duplicates, "invalid": invalid}
 
 

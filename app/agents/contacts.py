@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from app import db, demo_data, problems
+from app import config, db, demo_data, problems
 from app import orchestrator as orch
 from app.integrations import contacts as source
 
@@ -33,7 +33,7 @@ LADDER = [t[0] for t in TIERS]
 TIER = {t[0]: t for t in TIERS}
 SMALL_TEAM = 50         # below this, nobody owns compliance yet: go straight to a founder
 MAX_PEOPLE = 4          # at most this many named people are looked up one by one
-MAX_PAID_SEARCHES = 3   # Hunter credits are limited: at most this many searches that return people, per company
+MAX_PAID_SEARCHES = 2   # Hunter credits are limited: at most this many searches that return people, per company
 
 
 def role_group(title: str) -> str | None:
@@ -72,13 +72,29 @@ def ladder_search(ctx, domain: str, order: list[str]) -> tuple[list[source.RawCo
         if usable:
             return usable, steps
         if paid >= MAX_PAID_SEARCHES:
-            break
+            return [], steps
     # last resort: any executive, so a company is not left empty-handed while a leader with an email exists
     people = ctx.tool("Hunter search: any executive", lambda: problems.call("hunter", "contacts", lambda: source.search_live(domain, seniority="executive", department="executive,management,it")),
                       lambda r: f"{len(r)} people")
     usable = [c for c in people if c.email and c.email_status not in ("invalid", "demo-invalid")]
     steps.append({"step": "any executive", "people": len(people), "usable": len(usable)})
     return usable, steps
+
+
+def _team(company: dict) -> list[source.RawContact]:
+    """While every email goes to one fixed inbox, a company without a known address is written to as a team. Names read
+    from its website are not used: such pages also name investors and customers, so that would be a guess."""
+    if not config.FIXED_RECIPIENT:
+        return []
+    team = f"{company['name']} team"
+    return [source.RawContact(name=team, first_name=team, title="No person found yet", email=config.FIXED_RECIPIENT, email_status="unverified",
+                              profile_url=None, source="Team", confidence=0.0)]
+
+
+def _out_of_reach(exc: Exception) -> str | None:
+    """Why Hunter cannot answer for a long while (no searches left, or the key is refused). A short outage is waited out."""
+    p = problems.open_for("hunter") if isinstance(exc, problems.ServicePaused) else None
+    return p["message"] if p and p["kind"] in ("limit", "connection") else str(exc) if getattr(exc, "kind", None) in ("limit", "connection") else None
 
 
 PERSON = r"[A-Z][a-z]+(?: [A-Z]\.?)?(?: (?:de|van|von|di|la))? [A-Z][A-Za-z'’-]+"
@@ -140,6 +156,12 @@ def rank(raw: list[source.RawContact], order: list[str]) -> list[tuple[source.Ra
     return out
 
 
+def _no_source(ctx, exc: Exception) -> orch.AgentResult:
+    ctx.log("decision", f"No contact source available: {exc}")
+    ctx.transition("contact_missing", "no contact source", next_action="Add a contact manually")
+    return orch.AgentResult(summary="No contact source", output={"reason": str(exc)})
+
+
 @orch.register("contacts")
 def run(ctx: orch.AgentContext) -> orch.AgentResult:
     company = ctx.company()
@@ -156,20 +178,29 @@ def run(ctx: orch.AgentContext) -> orch.AgentResult:
         else:
             raw, steps = ladder_search(ctx, company["domain"], order)
             label = "Hunter.io"
-            if not raw:
+            if not raw and sum(bool(s["people"]) for s in steps) < MAX_PAID_SEARCHES:
                 article = db.one("SELECT link FROM articles WHERE company_id = ? ORDER BY id DESC LIMIT 1", (company["id"],))
                 raw, looked = people_from_pages(ctx, {**company, "article_link": (article or {}).get("link")})
                 steps.append({"step": "people named on the website or in the news", "people": len(looked), "usable": len(raw)})
                 if looked:
                     ctx.log("decision", "Looked for people by name: " + "; ".join(looked), {"people": looked})
-    except source.ContactSourceUnavailable as exc:
-        ctx.log("decision", f"No contact source available: {exc}")
-        ctx.transition("contact_missing", "no contact source", next_action="Add a contact manually")
-        return orch.AgentResult(summary="No contact source", output={"reason": str(exc)})
-    except source.ContactSourceError as exc:
-        raise orch.AgentFailure(str(exc)) from exc
+    except (source.ContactSourceError, problems.ServicePaused) as exc:
+        away = str(exc) if isinstance(exc, source.ContactSourceUnavailable) else _out_of_reach(exc)
+        raw = _team(company) if away else []
+        if raw:
+            label = "Hunter.io"
+            ctx.log("decision", f"{away.rstrip('.')}. The email is written to the {raw[0].name} instead")
+        elif isinstance(exc, problems.ServicePaused):
+            raise
+        elif isinstance(exc, source.ContactSourceUnavailable):
+            return _no_source(ctx, exc)
+        else:
+            raise orch.AgentFailure(str(exc)) from exc
 
     usable = [c for c in raw if c.email and c.email_status not in ("invalid", "demo-invalid")]
+    if not usable and _team(company) and not demo_data.is_demo_domain(company["domain"]):
+        usable = _team(company)
+        ctx.log("decision", f"Nobody with a work email was found at {company['domain']}. The email is written to the {usable[0].name} instead", {"steps": steps})
     if not usable:
         tried = ", ".join(f"{x['step']} ({x['people']})" for x in steps) or "the directory"
         ctx.log("decision", f"{label} returned no usable work emails for {company['domain']}. Steps tried: {tried}", {"steps": steps})
@@ -189,7 +220,7 @@ def run(ctx: orch.AgentContext) -> orch.AgentResult:
     primary_id = None
     for i, (c, score, group) in enumerate(ranked[:5]):
         is_primary = i == 0 and not manual_primary
-        reason = (f"{c.title} — best match because {company['name']} {why_order}.{climb}" if i == 0
+        reason = ("No person with a work email was found, so the email greets the team." if c.source == "Team" else f"{c.title} — best match because {company['name']} {why_order}.{climb}" if i == 0
                   else f"{c.title} — backup contact ({group or 'other role'}).")
         cid = db.insert("contacts", {
             "company_id": company["id"], "name": c.name, "first_name": c.first_name, "title": c.title,
@@ -202,7 +233,8 @@ def run(ctx: orch.AgentContext) -> orch.AgentResult:
     if manual_primary:
         primary_id = manual_primary["id"]
     verified = top.email_status.endswith("verified")
-    ctx.log("decision", f"Chose {top.name} ({top.title}) — {why_order}.{climb} Email {top.email_status.replace('demo-', 'demo · ')}"
+    if top.source != "Team":
+        ctx.log("decision", f"Chose {top.name} ({top.title}) — {why_order}.{climb} Email {top.email_status.replace('demo-', 'demo · ')}"
                         + ("" if verified else " (not verified: review before sending)"),
             {"order": order, "steps": steps, "candidates": [{"name": c.name, "title": c.title, "score": s} for c, s, _ in ranked[:5]]})
     ctx.transition("drafting", "decision-maker identified", next_action="Draft personalised email")

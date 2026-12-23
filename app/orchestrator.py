@@ -297,6 +297,9 @@ def _refresh_run(run_id: int | None) -> None:
         return
     if run["source"] == "finder" and (db.loads(run["summary_json"], {}) or {}).get("searching"):
         return  # the company search is between rounds; it closes its own run when it stops searching
+    if run["source"] in ("manual", "csv"):
+        from app.agents import finder
+        finder.release_batch(run_id)
     # steps waiting for a failing service finish on their own later: they must not keep the whole run open
     active = db.scalar("SELECT COUNT(*) FROM tasks WHERE run_id = ? AND status IN ('queued','running') AND waiting_on IS NULL", (run_id,))
     if active:

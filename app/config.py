@@ -50,6 +50,9 @@ def _model(name: str | None) -> str:
 
 # Every email Sprinto sends goes to this one address, whoever it is written for. Hard-coded on purpose: no setting,
 # environment variable or request can point an email at a real prospect. Calendar invitations follow the same rule.
+# Of every batch of websites, only this many get a prospect search and an email: the best by score. The rest stay
+# scored and can be written to one at a time. It also keeps Hunter lookups inside a small monthly plan.
+TOP_PICKS = 3
 FIXED_RECIPIENT: str | None = "info@dayoneconsulting.in"
 
 # Only for showing the AI cost in rupees. The rate of 17 December 2026, rounded; the page says which rate it used.

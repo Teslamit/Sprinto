@@ -67,7 +67,8 @@ def _agreement(kind: str) -> dict:
 _NEXT = {
     "fit": "SELECT {} FROM companies c WHERE c.icp_decision IN ('qualified','disqualified') AND c.icp_score IS NOT NULL AND NOT EXISTS "
            "(SELECT 1 FROM judgements j WHERE j.company_id = c.id AND j.kind = ?) AND NOT EXISTS (SELECT 1 FROM qualifications q WHERE q.company_id = c.id AND q.overridden = 1)",
-    "website": "SELECT {} FROM companies c WHERE c.source = 'finder' AND NOT EXISTS (SELECT 1 FROM judgements j WHERE j.company_id = c.id AND j.kind = ?)",
+    "website": "SELECT {} FROM companies c WHERE (c.source = 'finder' OR (c.is_demo = 0 AND EXISTS "
+               "(SELECT 1 FROM evidence e WHERE e.company_id = c.id AND e.kind = 'fact'))) AND NOT EXISTS (SELECT 1 FROM judgements j WHERE j.company_id = c.id AND j.kind = ?)",
 }
 
 
@@ -80,7 +81,7 @@ def next_question(kind: str) -> dict | None:
     """A company to judge, with what you need to decide and without what the agent decided."""
     if kind not in _NEXT:
         raise ValueError("Unknown question")
-    c = db.one(_NEXT[kind].format("c.id, c.name, c.domain, c.website, c.product, c.source_detail, c.funding_stage, c.business_model, c.employees")
+    c = db.one(_NEXT[kind].format("c.id, c.name, c.domain, c.website, c.product, c.source, c.source_detail, c.funding_stage, c.business_model, c.employees")
                + " ORDER BY c.updated_at DESC, c.id DESC LIMIT 1", (kind,))
     if not c:
         return None
@@ -99,7 +100,7 @@ def judge(company_id: int, kind: str, answer: str) -> dict:
     if not db.one("SELECT id FROM judgements WHERE company_id = ? AND kind = ?", (company_id, kind)):
         db.insert("judgements", {"company_id": company_id, "kind": kind, "answer": answer, "agent_answer": agent, "agreed": agreed, "created_at": db.now_iso()})
         if not agreed:
-            db.log_event("learning", "learning", "You judged this company differently from the agent" if kind == "fit" else "You marked this website as the wrong company",
+            db.log_event("learning", "learning", "You judged this company differently from the agent" if kind == "fit" else "You marked what the agent read on this website as wrong",
                          company_id=company_id)
     return {"agreed": bool(agreed), "agent": agent, "score": c["icp_score"] if kind == "fit" else None, "name": c["name"]}
 

@@ -146,11 +146,11 @@ def _marks(rows) -> tuple[str, list]:
 
 def _fits() -> tuple[list[dict], int]:
     total = db.scalar("SELECT COUNT(*) FROM companies WHERE icp_decision = 'qualified' AND opted_out = 0") or 0
-    rows = db.q("SELECT c.id, c.name, c.product, c.business_model, c.funding_stage, c.employees, c.icp_score, c.is_demo, ct.name AS contact, ct.title, ct.email, "
+    rows = db.q("SELECT c.id, c.name, c.product, c.business_model, c.funding_stage, c.employees, c.icp_score, c.is_demo, c.status, ct.name AS contact, ct.title, ct.email, "
                 "ct.email_status, ct.address_confirmed_at, (SELECT MAX(d.id) FROM drafts d WHERE d.company_id = c.id AND d.status IN ('draft','approved')) AS draft_id, "
                 "(SELECT MAX(m.id) FROM messages m WHERE m.company_id = c.id) AS talked FROM companies c LEFT JOIN contacts ct ON ct.company_id = c.id AND ct.is_primary = 1 "
                 "WHERE c.icp_decision = 'qualified' AND c.opted_out = 0 "
-                "ORDER BY CASE WHEN ct.email IS NULL THEN 1 ELSE 0 END, CASE WHEN (SELECT MAX(m.id) FROM messages m WHERE m.company_id = c.id) IS NULL THEN 1 ELSE 0 END, "
+                "ORDER BY c.is_demo, CASE WHEN ct.email IS NULL THEN 1 ELSE 0 END, CASE WHEN (SELECT MAX(m.id) FROM messages m WHERE m.company_id = c.id) IS NULL THEN 1 ELSE 0 END, "
                 "c.icp_score DESC, c.id LIMIT 8")
     marks, ids = _marks(r["id"] for r in rows)
     facts: dict[int, list] = {}
@@ -162,6 +162,7 @@ def _fits() -> tuple[list[dict], int]:
         status = (r["email_status"] or "").replace("demo-", "")
         r["demo"] = bool(r["is_demo"]) or (r["email"] or "").lower().endswith(".example")
         r["address"] = None if not r["email"] else "demo" if r["demo"] else "invalid" if status == "invalid" else "verified" if status == "verified" else "confirmed" if r["address_confirmed_at"] else "unverified"
+        r["outside"] = r.pop("status") == "qualified" and not r["email"]  # it fits, but others in its batch scored higher
         for k in ("email_status", "address_confirmed_at", "product", "business_model", "funding_stage", "employees", "is_demo"):
             r.pop(k)
     return rows, total
@@ -328,7 +329,7 @@ def board(company_id: int | None = None) -> dict:
     chosen = next((t for t in talks if t["id"] == company_id), None) or next((t for t in talks if t["replied"]), None) or (talks[0] if talks else None)
     chain, reading = _chain(chosen["id"]) if chosen else ([], None)
     queue = db.q("SELECT d.id, d.company_id, d.kind, d.status, d.subject, d.updated_at, c.name AS company FROM drafts d JOIN companies c ON c.id = d.company_id "
-                 "WHERE d.status IN ('draft','approved') ORDER BY CASE d.kind WHEN 'reply' THEN 0 WHEN 'follow_up' THEN 1 ELSE 2 END, c.icp_score DESC, d.id LIMIT 100")
+                 "WHERE d.status IN ('draft','approved') ORDER BY CASE d.kind WHEN 'reply' THEN 0 WHEN 'follow_up' THEN 1 ELSE 2 END, c.is_demo, c.icp_score DESC, d.id LIMIT 100")
     return {"sender": sender(), "groups": GROUPS, "set_to": SET_TO, "fits": fits, "fits_total": total, "queue": queue,
             "counters": {"sent": count("SELECT COUNT(*) FROM messages WHERE direction = 'out'"), "replies": count("SELECT COUNT(*) FROM messages WHERE direction = 'in'"),
                          "meetings": count("SELECT COUNT(*) FROM meetings WHERE status = 'confirmed'"), "reply_time": reply_times(),

@@ -56,7 +56,7 @@ def push(external, company: dict, record: dict) -> str:
     if not hasattr(external, "upsert_contact"):
         return ext
     person = None
-    contact = db.one("SELECT * FROM contacts WHERE company_id = ? AND is_primary = 1 AND email IS NOT NULL", (company["id"],))
+    contact = db.one("SELECT * FROM contacts WHERE company_id = ? AND is_primary = 1 AND email IS NOT NULL AND source <> 'Team'", (company["id"],))  # a team shares one address, so it is no person
     if contact:
         first, _, last = contact["name"].partition(" ")
         cprops = {"firstname": first, "lastname": last, "jobtitle": contact["title"] or ""}

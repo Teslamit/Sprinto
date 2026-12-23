@@ -97,6 +97,9 @@ person. Replies from that address are matched to a company by the email conversa
 subject. A reply that fits more than one company is left alone. With real sending on, demo companies also use the
 connected calendar. Set the constant to `None` to write to the real people.
 
+From a list of more than three websites, all are read and scored, and only the best three get a prospect search and an email
+(`TOP_PICKS` in `app/config.py`). The others keep a **Find contact** button. A company uses at most two Hunter searches.
+
 The disagreement score reads each reply a second time with another Groq model (`SPRINTO_SECOND_MODEL`) that is not told the
 first answer. Without Groq, or when it is busy, a weighted word check does the second reading, and the box says so.
 

@@ -1700,7 +1700,7 @@ async function pageDiscovery(main, r) {
     let runId = state.finderRun || (await api("GET", "/api/discovery/find/latest"))?.run_id || null;
     const must = plan.criteria.every((c) => c.required), top = Math.max(1, ...plan.criteria.map((c) => c.weight));
     const SRC_SAY = { techcrunch: "Funding news as it is published", google_news: "Searches built from your rules" };
-    body.innerHTML = `<div class="fp"><p class="fp-lead">Finds companies that just raised money, checks each one against your rules, and keeps the best.</p>
+    body.innerHTML = `<div class="fp"><p class="fp-lead">Finds companies that just raised money, checks each one against your rules, and writes to the best 3.</p>
         <section class="fp-s"><span class="fp-no">1</span><div><div class="fp-h"><h4>Who counts as a good fit</h4><a class="btn sm" href="#/settings">Change rules</a></div>
           <p>${esc(plan.stages.length ? plan.stages.join(", ") : "Any funding stage")}. A company needs <b>${plan.threshold} of 100 points</b>${must ? ", and every rule below is a must-have" : ""}.</p>
           <ul class="fp-rules">${plan.criteria.map((c) => `<li><span>${esc(c.label)}${c.required && !must ? " <em>must-have</em>" : ""}</span><b>${c.weight}</b><i class="rod" style="--v:${(100 * c.weight) / top}%"></i></li>`).join("")}</ul></div></section>
@@ -1736,9 +1736,9 @@ async function pageDiscovery(main, r) {
       const head = running ? `<div class="row" style="gap:10px"><span class="spinner"></span><b>${esc(sm.phase || "Working")}</b></div>
           <div class="find-meter"><div class="progress live"><span style="width:${Math.min(100, (100 * found) / target)}%"></span></div><b>${found}</b> of ${target} found${sm.rounds ? ` · round ${sm.rounds}` : ""}</div>
           ${f.tasks_total ? `<div class="small faint" style="margin-top:4px">${f.tasks_total - f.tasks_active} of ${f.tasks_total} research steps done</div>` : ""}
-          <div class="small faint" style="margin-top:4px">It keeps searching new feeds and industries until it has ${target} companies that fit your rules. Emails are looked up only for the final ${target}.</div>`
+          <div class="small faint" style="margin-top:4px">It keeps searching new feeds and industries until it has ${target} companies that fit your rules. Then it writes to the best 3.</div>`
         : sm.error ? `<div class="notice error">${icon("alert")}<div><b>The search stopped.</b> ${esc(sm.error)}</div></div>`
-        : sm.reached || found >= target ? `<b>Found ${Math.min(found, target)} of ${target} companies that fit your rules</b> <span class="muted">in ${sm.rounds || 1} ${(sm.rounds || 1) === 1 ? "round" : "rounds"}. Emails were looked up for the top ${sm.shortlisted ?? target} only${sm.shortlisted && found > sm.shortlisted ? `; ${found - sm.shortlisted} more qualified companies have a Find contact button.` : "."}</span>`
+        : sm.reached || found >= target ? `<b>Found ${Math.min(found, target)} of ${target} companies that fit your rules</b> <span class="muted">in ${sm.rounds || 1} ${(sm.rounds || 1) === 1 ? "round" : "rounds"}. Emails are written for the top ${sm.shortlisted ?? 3} only${sm.shortlisted && found > sm.shortlisted ? `; ${found - sm.shortlisted} more qualified companies have a Find contact button.` : "."}</span>`
         : `<b>Found ${found} of ${target} after ${sm.rounds || 1} rounds.</b> <span class="muted">The feeds have no more matching companies right now. Run it again later for fresh headlines, or loosen the rules in Settings.</span>`;
       const row = (c) => `<a class="witem find-row" href="#/company/${c.id}">${face({ name: c.name }, "avatar")}
           <div style="min-width:0"><div class="title">${esc(c.name)}</div><div class="sub">${esc(c.domain)}${c.source_detail ? ` · ${esc(c.source_detail.split(". Website")[0])}` : ""}</div></div>
@@ -1779,9 +1779,9 @@ async function pageDiscovery(main, r) {
     const baseLive = () => { loadRuns(); };
     state.live = async () => { if (state.finderRunning || agentsBusy()) { await showFind(); baseLive(); } };
   } else if (tab === "paste") {
-    body.innerHTML = `<div class="fp"><p class="fp-lead">Already have a list? Paste the websites and the agents research each one.</p>
+    body.innerHTML = `<div class="fp"><p class="fp-lead">Already have a list? Paste 10 websites, for example. The agents read every one, score it, and write an email for the best 3.</p>
       ${step(1, '<label for="urls">Paste the websites</label>', `<textarea id="urls" class="textarea" rows="7" placeholder="acme.com&#10;https://www.example.io&#10;northwind.co" aria-describedby="urls-say"></textarea><p class="fp-say" id="urls-say" aria-live="polite">One on each line, or separated by commas.</p>`)}
-      ${step(2, "Start the research", `${bigBtn("Research these companies", "play", true)}<p class="fp-note">${icon("shield", "sm")}<span>Duplicates and broken links are skipped and listed for you. No email goes out.</span></p>`)}</div>`;
+      ${step(2, "Start the research", `${bigBtn("Research these companies", "play", true)}<p class="fp-note">${icon("shield", "sm")}<span>Duplicates and broken links are skipped and listed for you. No email goes out until you press send.</span></p>`)}</div>`;
     $("#go").onclick = (e) => withBusy(e.currentTarget, async () => {
       const text = $("#urls").value.trim();
       if (!text) { $("#urls").classList.add("invalid"); throw new Error("Enter at least one company website"); }
@@ -1793,7 +1793,7 @@ async function pageDiscovery(main, r) {
   } else if (tab === "csv") {
     body.innerHTML = `<div class="fp"><p class="fp-lead">Have a spreadsheet of companies? Save it as CSV and drop it here.</p>
       ${step(1, "Choose the file", `<div class="fp-drop">${pic("upload")}<div><b id="csv-name">Drop your CSV here, or click to choose</b><span>It needs a column called website, url or domain. A name column is optional.</span></div><input id="csv" type="file" accept=".csv,text/csv" aria-label="Choose a CSV file"></div>`)}
-      ${step(2, "Start the research", `${bigBtn("Upload and research", "play", true)}<p class="fp-note">${icon("shield", "sm")}<span>Duplicates and broken links are skipped and listed for you. No email goes out.</span></p>`)}</div>`;
+      ${step(2, "Start the research", `${bigBtn("Upload and research", "play", true)}<p class="fp-note">${icon("shield", "sm")}<span>Duplicates and broken links are skipped and listed for you. No email goes out until you press send.</span></p>`)}</div>`;
     $("#csv").onchange = (e) => { $("#csv-name").textContent = e.target.files[0]?.name || "Drop your CSV here, or click to choose"; $(".fp-drop").classList.toggle("has", !!e.target.files.length); $("#go").disabled = !e.target.files.length; };
     $("#go").onclick = (e) => withBusy(e.currentTarget, async () => {
       const fd = new FormData(); fd.append("file", $("#csv").files[0]);

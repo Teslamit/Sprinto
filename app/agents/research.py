@@ -154,7 +154,20 @@ def detect_funding(facts: list[dict]) -> str | None:
     return best
 
 
-def company_name(pages: list[web.Page], meta: dict, fallback: str) -> str:
+def _like(name: str, domain: str) -> bool:
+    label, plain = re.sub(r"[^a-z0-9]", "", domain.split(".")[0].lower()), re.sub(r"[^a-z0-9]", "", name.lower())
+    return bool(plain) and (label in plain or plain in label)
+
+
+def company_name(pages: list[web.Page], meta: dict, fallback: str, domain: str = "") -> str:
+    """The name, not the slogan beside it: "Resend · Email for developers" is Resend."""
+    said = [meta.get("og:site_name") or "", pages[0].title or "" if pages else ""]
+    parts = [p.strip() for s in said for p in re.split(r"\s*[|·•—–:]\s*|\s-\s", s)]
+    named = [p for p in parts if 1 < len(p) <= 40 and domain and len(p.split()) <= 4 and _like(p, domain)]
+    if named:
+        return named[0]
+    if domain and any(len(s.split()) > 4 for s in said if s) and not (said[0] and len(said[0].split()) <= 4):
+        return fallback
     if meta.get("og:site_name"):
         return meta["og:site_name"].strip()[:80]
     if pages and pages[0].title:
@@ -307,7 +320,7 @@ def run(ctx: orch.AgentContext) -> orch.AgentResult:
         is_saas, is_b2b = tri.get(interp.get("is_saas")), tri.get(interp.get("is_b2b"))
         model = interp.get("business_model") or "Unclear"
         product = interp.get("product_summary") or None
-        name = (interp.get("company_name") or "").strip()[:80] or company_name(pages, meta, company["name"])
+        name = (interp.get("company_name") or "").strip()[:80] or company_name(pages, meta, company["name"], company["domain"])
     else:
         is_saas = 1 if "saas" in cats and "services" not in cats else (0 if "services" in cats else None)
         is_b2b = 1 if "b2b" in cats else (0 if "consumer" in cats else None)
@@ -320,7 +333,7 @@ def run(ctx: orch.AgentContext) -> orch.AgentResult:
         else:
             model = "Unclear"
         product = meta.get("description") or meta.get("og:description") or (_sentences(pages[0].text)[0] if pages and pages[0].text else None)
-        name = company_name(pages, meta, company["name"])
+        name = company_name(pages, meta, company["name"], company["domain"])
 
     funding = detect_funding(facts)
     summary_bits = [model, funding or "funding unknown", f"{len(facts)} facts", f"{len(inferences)} inferences"]

@@ -10,7 +10,7 @@ when configured, or from rules otherwise. Either way:
 """
 from __future__ import annotations
 
-from app import db
+from app import config, db
 from app import orchestrator as orch
 from app.llm import LLMError, get_llm, obj
 
@@ -211,7 +211,11 @@ def _llm_verdicts(ctx, rubric, company, evidence) -> tuple[list[dict], str] | No
 
 
 def _held_for_shortlist(run_id: int | None) -> bool:
-    return bool(run_id) and (db.one("SELECT source FROM runs WHERE id = ?", (run_id,)) or {}).get("source") == "finder"
+    """A batch is scored as a whole before anybody is looked up, so the best are picked from all of it."""
+    run = db.one("SELECT source, summary_json FROM runs WHERE id = ?", (run_id,)) if run_id else None
+    if not run:
+        return False
+    return run["source"] == "finder" or (run["source"] in ("manual", "csv") and ((db.loads(run["summary_json"], {}) or {}).get("batch") or 0) > config.TOP_PICKS)
 
 
 @orch.register("qualify")
@@ -248,7 +252,7 @@ def run(ctx: orch.AgentContext) -> orch.AgentResult:
 
     nxt: list[tuple[str, dict]] = [("crm", {"reason": "qualification"})]
     if result["decision"] == "qualified" and _held_for_shortlist(ctx.run_id):
-        # A company search scores many companies to find the best few. Contact lookups cost Hunter credits, so
+        # A search or a pasted list scores many companies to find the best few. Contact lookups cost Hunter credits, so
         # they wait until the search has picked its final shortlist (finder.release_shortlist).
         ctx.transition("qualified", "qualified: waiting for the final shortlist before looking up emails",
                        next_action="Waiting for the shortlist")
