@@ -76,3 +76,49 @@ def test_instances_starting_together_never_deadlock_on_schema_setup(client):
     [t.join(60) for t in threads]
     assert not errors, errors
     assert db.scalar("SELECT COUNT(*) FROM companies") == 0  # the schema is complete and usable
+
+
+def test_a_connection_is_asked_only_after_a_pause():
+    class Raw:
+        closed, broken, asked = False, False, 0
+
+        def execute(self, *a):
+            self.asked += 1
+            if self.broken:
+                raise OSError("server closed the connection")
+
+    raw = Raw()
+    c = db._PgConnection(raw)
+    assert c.alive() and raw.asked == 0  # in use: no extra question
+    c._used -= 60
+    assert c.alive() and raw.asked == 1 and c.alive() and raw.asked == 1
+    c._used -= 60
+    raw.broken = True
+    assert not c.alive()
+    raw.closed, raw.broken = True, False
+    assert not c.alive()
+
+
+@pytest.mark.skipif(not os.environ.get("SPRINTO_TEST_PG_URL"), reason="needs Postgres (SPRINTO_TEST_PG_URL)")
+def test_a_dropped_connection_is_replaced_but_never_inside_a_transaction(client):
+    """Neon hangs up on idle connections. Each worker kept its dead one, so every page failed until a restart."""
+    import psycopg
+
+    def hang_up():
+        pid = db.scalar("SELECT pg_backend_pid()")
+        with psycopg.connect(os.environ["SPRINTO_TEST_PG_URL"], autocommit=True) as other:
+            other.execute("SELECT pg_terminate_backend(%s)", (pid,))
+        return pid
+
+    old = hang_up()
+    db._local.conn._used -= 60  # it sat idle
+    assert db.scalar("SELECT pg_backend_pid()") != old
+
+    before = db.scalar("SELECT COUNT(*) FROM tasks")
+    with pytest.raises(Exception):
+        with db.transaction():
+            orch.enqueue("crm", input={"half": 1})
+            hang_up()
+            db._local.conn._used -= 60
+            orch.enqueue("crm", input={"half": 2})
+    assert db.scalar("SELECT COUNT(*) FROM tasks") == before  # all or nothing, and the next request works

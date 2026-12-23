@@ -14,6 +14,7 @@ import json
 import re
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -538,10 +539,25 @@ class _PgCursor(_Cursor):
 
 
 class _PgConnection:
+    IDLE = 20  # seconds: Neon drops connections while it or the server sleeps
+
     def __init__(self, raw):
-        self._raw = raw
+        self._raw, self._used = raw, time.monotonic()
+
+    def alive(self) -> bool:
+        """False when the database has hung up. Asks it only after a pause, so busy pages pay nothing."""
+        if self._raw.closed:
+            return False
+        if time.monotonic() - self._used > self.IDLE:
+            try:
+                self._raw.execute("SELECT 1")
+            except Exception:
+                return False
+            self._used = time.monotonic()
+        return True
 
     def execute(self, sql: str, params: Iterable[Any] = ()):
+        self._used = time.monotonic()
         params = tuple(int(p) if isinstance(p, bool) else p for p in params)
         text, returned_id = _pg_sql(sql, bool(params))
         return _PgCursor(self._raw.execute(text, params or None), returned_id)
@@ -663,6 +679,10 @@ def conn() -> sqlite3.Connection:
     if _db_path is None:
         init()
     c = getattr(_local, "conn", None)
+    # never swapped inside a transaction: its first half would be lost and the second half saved
+    if isinstance(c, _PgConnection) and not getattr(_local, "in_tx", False) and not c.alive():
+        close_thread_connection()
+        c = None
     if c is None or getattr(_local, "path", None) != _db_path:
         c = _connect(_db_path)  # type: ignore[arg-type]
         _local.conn, _local.path = c, _db_path
@@ -683,12 +703,18 @@ def close_thread_connection() -> None:
 def transaction():
     c = conn()
     c.execute("BEGIN IMMEDIATE" if backend() == "sqlite" else "BEGIN")
+    _local.in_tx = True
     try:
         yield c
         c.execute("COMMIT")
     except Exception:
-        c.execute("ROLLBACK")
+        try:
+            c.execute("ROLLBACK")
+        except Exception:  # the connection is gone, and the database has undone the work itself
+            pass
         raise
+    finally:
+        _local.in_tx = False
 
 
 def q(sql: str, params: Iterable[Any] = ()) -> list[dict]:
