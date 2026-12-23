@@ -1536,9 +1536,7 @@ def cron_morning(request: Request):
             except mailbox.MailboxError:
                 out["replies"] = None
         out["search"] = controls.run_morning()
-        end = time.monotonic() + 45  # the host pauses this instance once the answer is sent
-        while _busy() and time.monotonic() < end:
-            time.sleep(0.5)
+        orch.stay_awake(45, _busy)  # the host pauses this instance once the answer is sent
     return out
 
 
@@ -1577,10 +1575,8 @@ def keepalive(seconds: float = Query(25, ge=0, le=50)):
     """Serverless hosts (Vercel) pause an instance between requests, which would also pause the agent threads.
     While agents have work, the page keeps one of these requests open so the work runs to completion.
     Returns as soon as the queue is empty; costs almost nothing while it waits."""
-    end = time.monotonic() + seconds
     orch.requeue_abandoned()
-    while _busy() and time.monotonic() < end:
-        time.sleep(0.5)
+    orch.stay_awake(seconds, _busy)
     return {"busy": _busy()}
 
 

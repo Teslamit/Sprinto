@@ -469,6 +469,51 @@ def run_until_idle(max_tasks: int = 1000, ignore_backoff: bool = True) -> int:
 
 # ---------------------------------------------------------------- background worker
 
+# On a serverless host only an instance with an open request really runs; the others are paused, threads included.
+# A paused instance that has just taken steps leaves them frozen, so there a worker takes steps only while a request
+# holds this instance awake, and that request stays open until the steps it took are done.
+_awake = 0      # requests holding this instance awake right now
+_in_hand = 0    # steps this instance is doing right now
+_awake_lock = threading.Lock()
+
+
+def stay_awake(seconds: float, more: Callable[[], bool], limit: float = 55) -> None:
+    global _awake
+    start = time.monotonic()
+    with _awake_lock:
+        _awake += 1
+    try:
+        while time.monotonic() - start < seconds and more():
+            time.sleep(0.5)
+    finally:
+        with _awake_lock:
+            _awake -= 1
+    while _in_hand and not _awake and time.monotonic() - start < limit:
+        time.sleep(0.2)
+
+
+def _take() -> dict | None:
+    """The next step, counted as in hand from before it is taken, so the instance cannot fall asleep in between."""
+    global _in_hand
+    with _awake_lock:
+        if config.settings.serverless and not _awake:
+            return None
+        _in_hand += 1
+    task = None
+    try:
+        task = claim_next()
+        return task
+    finally:
+        if task is None:
+            _done()
+
+
+def _done() -> None:
+    global _in_hand
+    with _awake_lock:
+        _in_hand -= 1
+
+
 class Worker:
     def __init__(self, threads: int = 2):
         self.threads = max(1, threads)
@@ -491,9 +536,12 @@ class Worker:
     def _loop(self) -> None:
         while not self._stop.is_set():
             try:
-                task = claim_next()
+                task = _take()
                 if task:
-                    execute(task)
+                    try:
+                        execute(task)
+                    finally:
+                        _done()
                     continue
                 if threading.current_thread().name.endswith("-0") and time.time() - self._last_sweep > 30:
                     self._last_sweep = time.time()

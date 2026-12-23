@@ -135,3 +135,29 @@ def test_a_step_the_host_cut_off_starts_again_within_minutes(client, monkeypatch
     monkeypatch.setattr(type(config.settings), "shared_db", property(lambda self: True))
     assert orch.requeue_abandoned() == 2 and orch.requeue_abandoned() == 0
     assert [db.scalar("SELECT status FROM tasks WHERE id = ?", (t,)) for t in (lost, fresh, worn)] == ["queued", "running", "failed"]
+
+
+def test_a_paused_instance_never_takes_a_step_it_would_freeze(client, monkeypatch):
+    """Vercel pauses instances without an open request. One took four research steps and froze with them in hand."""
+    import time
+    import dataclasses
+    monkeypatch.setattr(config, "settings", dataclasses.replace(config.settings, serverless=True))
+    t = orch.enqueue("crm", input={})
+    assert orch._take() is None and db.scalar("SELECT status FROM tasks WHERE id = ?", (t,)) == "queued"
+
+    def slow(task):
+        time.sleep(1.2)
+        db.update("tasks", task["id"], {"status": "succeeded"})
+
+    monkeypatch.setattr(orch, "execute", slow)
+    w = orch.Worker(1)
+    th = threading.Thread(target=w._loop, daemon=True)
+    th.start()
+    began = time.monotonic()
+    orch.stay_awake(0.6, lambda: True)  # the request is due to end while the step is still running
+    assert time.monotonic() - began >= 1 and db.scalar("SELECT status FROM tasks WHERE id = ?", (t,)) == "succeeded"
+    late = orch.enqueue("crm", input={"late": 1})
+    time.sleep(0.8)
+    assert db.scalar("SELECT status FROM tasks WHERE id = ?", (late,)) == "queued" and orch._in_hand == 0 and orch._awake == 0
+    w._stop.set()
+    th.join(3)
