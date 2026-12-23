@@ -1,7 +1,7 @@
 """Personalization Agent: writes the outreach email from stored evidence.
 
 The draft is built as structured parts (greeting, sentences tagged with the
-evidence they rely on, CTA, sign-off). Claude writes the parts when
+evidence they rely on, CTA, sign-off). Groq writes the parts when
 configured; otherwise a composer builds them from the strongest verbatim
 facts. In both cases learned preferences are then applied deterministically,
 and a grounding check rejects any number that does not appear in evidence.
@@ -188,7 +188,7 @@ def _llm_compose(ctx, company, contact, evidence, prefs, instruction, qualificat
               + (f"Special instruction for this version: {INSTRUCTIONS[instruction]}.\n" if instruction in INSTRUCTIONS else "")
               + "Return the email as structured parts.")
     try:
-        data = ctx.tool(f"Claude ({llm.name}): draft email", lambda: llm.json(
+        data = ctx.tool(f"Groq ({llm.name}): draft email", lambda: llm.json(
             system=SYSTEM, prompt=prompt, schema=DRAFT_SCHEMA, effort="medium", max_tokens=3000),
             lambda r: f"subject “{r.get('subject', '')[:60]}”")
     except LLMError as exc:

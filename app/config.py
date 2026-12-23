@@ -61,8 +61,8 @@ class Settings:
     def shared_db(self) -> bool:
         return bool(self.pg_url) or bool(self.turso_url and self.turso_token)
     # LLM
-    anthropic_api_key: str | None = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY") or None)
-    llm_model: str = field(default_factory=lambda: os.environ.get("SPRINTO_LLM_MODEL", "claude-opus-5-5"))
+    groq_api_key: str | None = field(default_factory=lambda: os.environ.get("GROQ_API_KEY") or None)
+    llm_model: str = field(default_factory=lambda: os.environ.get("SPRINTO_LLM_MODEL", "openai/gpt-oss-120b"))
     llm_disabled: bool = field(default_factory=lambda: _flag("SPRINTO_DISABLE_LLM"))
     llm_timeout: float = field(default_factory=lambda: float(os.environ.get("SPRINTO_LLM_TIMEOUT", "90")))
     # Contact discovery
@@ -89,7 +89,7 @@ class Settings:
 
     @property
     def llm_enabled(self) -> bool:
-        return bool(self.anthropic_api_key) and not self.llm_disabled
+        return bool(self.groq_api_key) and not self.llm_disabled
 
     @property
     def google_calendar_enabled(self) -> bool:

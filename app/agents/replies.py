@@ -1,6 +1,6 @@
 """Reply Intelligence Agent.
 
-Classifies each inbound reply (Claude when configured, keyword rules
+Classifies each inbound reply (Groq when configured, keyword rules
 otherwise), then picks the next action with deterministic rules:
 opt-outs are enforced immediately, negatives close the lead, scheduling
 requests go to the Scheduling agent, objections / questions / unclear replies
@@ -109,7 +109,7 @@ def _llm_classify(ctx, company, history, body):
               "Sprinto features, prices or integrations — write [Add answer: ...] where a fact is needed. Use {first} for their name.")
     system = "You triage sales email replies for Sprinto's Growth Lead. Be conservative: when in doubt, use 'unclear'."
     try:
-        return ctx.tool(f"Claude ({llm.name}): classify reply", lambda: llm.json(
+        return ctx.tool(f"Groq ({llm.name}): classify reply", lambda: llm.json(
             system=system, prompt=prompt, schema=SCHEMA, effort="low", max_tokens=1500),
             lambda r: f"{r.get('classification')} ({r.get('confidence')})")
     except LLMError as exc:

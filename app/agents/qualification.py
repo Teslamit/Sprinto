@@ -1,6 +1,6 @@
 """ICP Qualification Agent.
 
-Per-criterion verdicts (met / partial / not_met / unknown) come from Claude
+Per-criterion verdicts (met / partial / not_met / unknown) come from Groq
 when configured, or from rules otherwise. Either way:
 * a "met"/"partial" verdict must cite stored evidence, or it is downgraded to
   "unknown" (no unsupported claims);
@@ -179,7 +179,7 @@ def _llm_verdicts(ctx, rubric, company, evidence) -> tuple[list[dict], str] | No
               f"Funding: {company.get('funding_stage') or 'unknown'}.\n\nRubric:\n{crit}\n\nEvidence:\n{ev or '(none)'}\n\n"
               "Return one verdict per criterion and a one-sentence summary.")
     try:
-        data = ctx.tool(f"Claude ({llm.name}): judge ICP criteria",
+        data = ctx.tool(f"Groq ({llm.name}): judge ICP criteria",
                         lambda: llm.json(system=SYSTEM, prompt=prompt, schema=schema, effort="low", max_tokens=3000),
                         lambda r: f"{len(r.get('verdicts', []))} verdicts")
     except LLMError as exc:

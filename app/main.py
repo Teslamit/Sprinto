@@ -862,7 +862,7 @@ class RubricPreview(BaseModel):
 @app.post("/api/settings/rubric/preview")
 def preview_rubric(body: RubricPreview):
     """What a draft rubric would decide for every researched company, from their stored evidence. Saves nothing.
-    Uses the deterministic rules engine, so it is fast and free; companies scored by Claude may differ slightly."""
+    Uses the deterministic rules engine, so it is fast and free; companies scored by Groq may differ slightly."""
     import copy
     rubric = qualification.validate_rubric(copy.deepcopy(body.rubric))
     companies = db.q("SELECT * FROM companies WHERE business_model IS NOT NULL")
@@ -905,9 +905,9 @@ def integrations():
                  else "Temporary file per server instance: data can differ between visits and resets"),
          "env": ["DATABASE_URL"],
          "note": "On Vercel, connect a Neon Postgres database (Storage tab) so all visitors see the same data and it is kept."},
-        {"key": "llm", "name": "Claude (Anthropic)", "purpose": "Research interpretation, qualification, drafting, reply triage",
+        {"key": "llm", "name": "Groq", "purpose": "Research interpretation, qualification, drafting, reply triage",
          "status": "connected" if llm.available else "not_configured", "mode": llm.name if llm.available else "Rules engine",
-         "env": ["ANTHROPIC_API_KEY", "SPRINTO_LLM_MODEL"],
+         "env": ["GROQ_API_KEY", "SPRINTO_LLM_MODEL"],
          "note": "Without a key every agent uses its deterministic rules engine and labels its output 'rules'."},
         {"key": "web", "name": "Website research", "purpose": "Fetches public company pages",
          "status": "connected" if s.web_research_enabled else "disabled", "mode": "Live HTTPS fetch (demo domains use canned pages)",

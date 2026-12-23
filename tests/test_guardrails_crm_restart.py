@@ -6,7 +6,7 @@ from tests.conftest import draft_for, drain, send_initial
 
 
 class FakeLLM:
-    """Stands in for Claude so the model path can be tested deterministically and offline."""
+    """Stands in for Groq so the model path can be tested deterministically and offline."""
     available = True
     name = "fake-model"
 

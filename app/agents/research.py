@@ -3,7 +3,7 @@
 1. Fetch the company's public pages (tool: website fetch).
 2. Extract verbatim facts with deterministic signal patterns. Every fact keeps
    its sentence and source URL.
-3. Interpret: Claude (when configured) reads the pages and proposes extra facts
+3. Interpret: Groq (when configured) reads the pages and proposes extra facts
    and inferences. Facts are kept only if the quoted text really appears on
    the cited page; inferences are kept only if they cite stored facts. Without
    an LLM, rule-based inferences are derived from the facts.
@@ -230,7 +230,7 @@ def _llm_interpret(ctx, pages, facts) -> dict | None:
               "Inferences should be about likely compliance or security pressure and must cite fact numbers "
               "(existing numbers, or new facts numbered after them in the order you list them).")
     try:
-        return ctx.tool(f"Claude ({llm.name}): interpret website", lambda: llm.json(
+        return ctx.tool(f"Groq ({llm.name}): interpret website", lambda: llm.json(
             system=SYSTEM, prompt=prompt, schema=RESEARCH_SCHEMA, effort="low", max_tokens=6000),
             lambda r: f"{len(r.get('facts', []))} extra facts, {len(r.get('inferences', []))} inferences")
     except LLMError as exc:
