@@ -1578,6 +1578,7 @@ def keepalive(seconds: float = Query(25, ge=0, le=50)):
     While agents have work, the page keeps one of these requests open so the work runs to completion.
     Returns as soon as the queue is empty; costs almost nothing while it waits."""
     end = time.monotonic() + seconds
+    orch.requeue_abandoned()
     while _busy() and time.monotonic() < end:
         time.sleep(0.5)
     return {"busy": _busy()}

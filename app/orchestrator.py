@@ -424,6 +424,37 @@ def recover_interrupted() -> int:
     return len(rows)
 
 
+ABANDONED = 3  # minutes: a request on the host lives 60 seconds and a step takes well under a minute
+
+
+def requeue_abandoned() -> int:
+    """The host can stop an instance in the middle of a step, and with a shared database nobody noticed until the next
+    start: a search then waited minutes for steps no one was doing. Each one is taken back once, in one statement."""
+    if not config.settings.shared_db:
+        return 0  # one local process: whatever is running really is running
+    cut = (datetime.now(timezone.utc) - timedelta(minutes=ABANDONED)).replace(microsecond=0).isoformat()
+    lost = db.q("SELECT id, attempts, max_attempts, started_at FROM tasks WHERE status = 'running' AND started_at <= ?", (cut,))
+    n = 0
+    for t in lost:
+        out = t["attempts"] >= t["max_attempts"]
+        rows = db.q("UPDATE tasks SET status = ?, error = 'The server stopped during this step', next_attempt_at = NULL, finished_at = ? "
+                    "WHERE id = ? AND status = 'running' AND started_at = ? RETURNING company_id, run_id, agent",
+                    ("failed" if out else "queued", db.now_iso() if out else None, t["id"], t["started_at"]))
+        for r in rows:
+            n += 1
+            db.log_event(r["agent"], "error" if out else "retry", "This step kept stopping. Press Retry on the company" if out else "The server stopped during this step; it starts again",
+                         company_id=r["company_id"], run_id=r["run_id"], task_id=t["id"])
+            if out:
+                if r["company_id"] and r["agent"] in WORKING_STATUS:
+                    try:
+                        transition(r["company_id"], "failed", "the step kept stopping", agent=r["agent"], run_id=r["run_id"], next_action="Retry")
+                        db.update("companies", r["company_id"], {"failed_stage": r["agent"], "last_error": "The server stopped during this step"})
+                    except TransitionError:
+                        pass
+                _refresh_run(r["run_id"])
+    return n
+
+
 def run_until_idle(max_tasks: int = 1000, ignore_backoff: bool = True) -> int:
     """Process the queue synchronously (used by tests and the CLI)."""
     done = 0
@@ -466,6 +497,7 @@ class Worker:
                     continue
                 if threading.current_thread().name.endswith("-0") and time.time() - self._last_sweep > 30:
                     self._last_sweep = time.time()
+                    requeue_abandoned()
                     from app.agents import controls, followups
                     if not controls.paused():
                         followups.work()

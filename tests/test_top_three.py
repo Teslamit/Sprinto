@@ -111,3 +111,17 @@ def test_a_read_website_can_be_checked_and_demo_ones_are_left_out(client, monkey
     assert q["id"] == cid and q["source"] == "manual"
     client.post("/api/proof/judge", json={"company_id": cid, "kind": "website", "answer": "yes"})
     assert client.get("/api/results").json()["evidence"]["website"] == {"answered": 1, "agreed": 1, "left": 0}
+
+
+def test_the_table_waits_for_the_whole_batch_and_can_look_up_one_more(client, fixed):
+    run = paste(client, list(demo_data.COMPANIES)[:10])
+    left = next(f for f in client.get("/api/results").json()["fits"] if f["outside"])
+    db.update("companies", left["id"], {"next_action": "Waiting for the shortlist"})
+    row = next(f for f in client.get("/api/results").json()["fits"] if f["id"] == left["id"])
+    assert row["pending"] and not row["outside"]  # others may still score higher
+    db.update("companies", left["id"], {"next_action": "Outside the top 3"})
+    client.post(f"/api/companies/{left['id']}/resume", json={"stage": "contacts"})
+    row = next(f for f in client.get("/api/results").json()["fits"] if f["id"] == left["id"])
+    assert row["looking"] and not row["outside"]
+    drain()
+    assert db.scalar("SELECT email FROM contacts WHERE company_id = ? AND is_primary = 1", (left["id"],)) and run

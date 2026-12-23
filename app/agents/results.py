@@ -146,9 +146,9 @@ def _marks(rows) -> tuple[str, list]:
 
 def _fits() -> tuple[list[dict], int]:
     total = db.scalar("SELECT COUNT(*) FROM companies WHERE icp_decision = 'qualified' AND opted_out = 0") or 0
-    rows = db.q("SELECT c.id, c.name, c.product, c.business_model, c.funding_stage, c.employees, c.icp_score, c.is_demo, c.status, ct.name AS contact, ct.title, ct.email, "
+    rows = db.q("SELECT c.id, c.name, c.product, c.business_model, c.funding_stage, c.employees, c.icp_score, c.is_demo, c.status, c.next_action, ct.name AS contact, ct.title, ct.email, "
                 "ct.email_status, ct.address_confirmed_at, (SELECT MAX(d.id) FROM drafts d WHERE d.company_id = c.id AND d.status IN ('draft','approved')) AS draft_id, "
-                "(SELECT MAX(m.id) FROM messages m WHERE m.company_id = c.id) AS talked FROM companies c LEFT JOIN contacts ct ON ct.company_id = c.id AND ct.is_primary = 1 "
+                "(SELECT MAX(m.id) FROM messages m WHERE m.company_id = c.id) AS talked, EXISTS (SELECT 1 FROM tasks t WHERE t.company_id = c.id AND t.agent IN ('contacts','personalize') AND t.status IN ('queued','running')) AS busy FROM companies c LEFT JOIN contacts ct ON ct.company_id = c.id AND ct.is_primary = 1 "
                 "WHERE c.icp_decision = 'qualified' AND c.opted_out = 0 "
                 "ORDER BY c.is_demo, CASE WHEN ct.email IS NULL THEN 1 ELSE 0 END, CASE WHEN (SELECT MAX(m.id) FROM messages m WHERE m.company_id = c.id) IS NULL THEN 1 ELSE 0 END, "
                 "c.icp_score DESC, c.id LIMIT 8")
@@ -162,7 +162,11 @@ def _fits() -> tuple[list[dict], int]:
         status = (r["email_status"] or "").replace("demo-", "")
         r["demo"] = bool(r["is_demo"]) or (r["email"] or "").lower().endswith(".example")
         r["address"] = None if not r["email"] else "demo" if r["demo"] else "invalid" if status == "invalid" else "verified" if status == "verified" else "confirmed" if r["address_confirmed_at"] else "unverified"
-        r["outside"] = r.pop("status") == "qualified" and not r["email"]  # it fits, but others in its batch scored higher
+        # it fits, but others in its batch scored higher. Until the whole batch is scored, nobody knows that yet
+        state, step = r.pop("status"), r.pop("next_action") or ""
+        r["looking"] = bool(r.pop("busy")) or state in ("finding_contact", "drafting")
+        r["pending"] = state == "qualified" and step == "Waiting for the shortlist"
+        r["outside"] = state == "qualified" and not (r["email"] or r["looking"] or r["pending"])
         for k in ("email_status", "address_confirmed_at", "product", "business_model", "funding_stage", "employees", "is_demo"):
             r.pop(k)
     return rows, total

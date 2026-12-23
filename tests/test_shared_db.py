@@ -122,3 +122,16 @@ def test_a_dropped_connection_is_replaced_but_never_inside_a_transaction(client)
             db._local.conn._used -= 60
             orch.enqueue("crm", input={"half": 2})
     assert db.scalar("SELECT COUNT(*) FROM tasks") == before  # all or nothing, and the next request works
+
+
+def test_a_step_the_host_cut_off_starts_again_within_minutes(client, monkeypatch):
+    """A live search waited seven minutes for five steps whose instance was gone."""
+    ago = lambda m: (datetime.now(timezone.utc) - timedelta(minutes=m)).replace(microsecond=0).isoformat()  # noqa: E731
+    lost, fresh, worn = (orch.enqueue("crm", input={"n": i}) for i in range(3))
+    db.update("tasks", lost, {"status": "running", "attempts": 1, "started_at": ago(5)})
+    db.update("tasks", fresh, {"status": "running", "attempts": 1, "started_at": ago(1)})
+    db.update("tasks", worn, {"status": "running", "attempts": 3, "started_at": ago(5)})
+    assert orch.requeue_abandoned() == 0  # one local process never loses a step while it runs
+    monkeypatch.setattr(type(config.settings), "shared_db", property(lambda self: True))
+    assert orch.requeue_abandoned() == 2 and orch.requeue_abandoned() == 0
+    assert [db.scalar("SELECT status FROM tasks WHERE id = ?", (t,)) for t in (lost, fresh, worn)] == ["queued", "running", "failed"]
