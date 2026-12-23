@@ -232,14 +232,14 @@ def test_your_edits_score_how_far_your_version_is_from_the_draft(client, demo, f
 
 def test_the_proofs_are_counted_from_the_records(client, demo, fixed):
     p = client.get("/api/results").json()["evidence"]
-    assert p["fit"] == p["website"] == {"answered": 0, "agreed": 0} and p["guards"]["latest"] is None
+    assert p["fit"]["left"] > 1 and p["website"] == {"answered": 0, "agreed": 0, "left": 0} and p["guards"]["latest"] is None
     assert p["guards"]["stopped"] == p["cost"]["calls"] == p["cost"]["rupees"] == 0 and p["cost"]["each"] is None
     c = client.get("/api/proof/next?kind=fit").json()["question"]
     agent = "yes" if db.scalar("SELECT icp_decision FROM companies WHERE id = ?", (c["id"],)) == "qualified" else "no"
     client.post("/api/proof/judge", json={"company_id": c["id"], "kind": "fit", "answer": agent})
     c2 = client.get("/api/proof/next?kind=fit").json()["question"]
     client.post("/api/proof/judge", json={"company_id": c2["id"], "kind": "fit", "answer": "no" if db.scalar("SELECT icp_decision FROM companies WHERE id = ?", (c2["id"],)) == "qualified" else "yes"})
-    assert client.get("/api/results").json()["evidence"]["fit"] == {"answered": 2, "agreed": 1}
+    assert client.get("/api/results").json()["evidence"]["fit"] == {"answered": 2, "agreed": 1, "left": p["fit"]["left"] - 2}
 
 
 def test_an_invalid_address_is_stopped_and_counted_once(client, demo, fixed):

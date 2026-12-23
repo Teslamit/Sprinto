@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
 from app import config, db
-from app.agents import learning, replies
+from app.agents import learning, proof, replies
 from app.integrations import gmail, google, mailer
 from app.llm import LLMError, get_second, obj
 
@@ -296,7 +296,8 @@ def _your_edits() -> dict:
 def _evidence() -> dict:
     """The four proofs, counted from the records: your own judgements, what the gate stopped, and what the AI used."""
     judged = {r["kind"]: r for r in db.q("SELECT kind, COUNT(*) AS answered, SUM(agreed) AS agreed FROM judgements GROUP BY kind")}
-    both = {k: {"answered": int(judged[k]["answered"]) if k in judged else 0, "agreed": int(judged[k]["agreed"] or 0) if k in judged else 0} for k in ("website", "fit")}
+    both = {k: {"answered": int(judged[k]["answered"]) if k in judged else 0, "agreed": int(judged[k]["agreed"] or 0) if k in judged else 0,
+                "left": proof.left(k)} for k in ("website", "fit")}
     # pressing send twice on the same email is one stop, not two
     stops = db.q("SELECT e.company_id, e.summary, MAX(e.id) AS id, c.name AS company FROM events e LEFT JOIN companies c ON c.id = e.company_id "
                  "WHERE e.kind = 'gate' AND (e.summary LIKE 'Stopped%' OR e.summary LIKE 'Blocked%') GROUP BY e.company_id, e.summary, c.name ORDER BY MAX(e.id) DESC")

@@ -61,7 +61,7 @@ def _agreement(kind: str) -> dict:
     rows = db.q("SELECT j.agreed, j.answer, j.agent_answer, j.company_id, c.name AS company FROM judgements j JOIN companies c ON c.id = j.company_id "
                 "WHERE j.kind = ? ORDER BY j.id DESC", (kind,))
     return {"answered": len(rows), "agreed": sum(r["agreed"] for r in rows), "different": [r for r in rows if not r["agreed"]][:6],
-            "left": db.scalar(_NEXT[kind].format("COUNT(*)"), (kind,)) or 0}
+            "left": left(kind)}
 
 
 _NEXT = {
@@ -69,6 +69,11 @@ _NEXT = {
            "(SELECT 1 FROM judgements j WHERE j.company_id = c.id AND j.kind = ?) AND NOT EXISTS (SELECT 1 FROM qualifications q WHERE q.company_id = c.id AND q.overridden = 1)",
     "website": "SELECT {} FROM companies c WHERE c.source = 'finder' AND NOT EXISTS (SELECT 1 FROM judgements j WHERE j.company_id = c.id AND j.kind = ?)",
 }
+
+
+def left(kind: str) -> int:
+    """How many companies you have not judged yet."""
+    return db.scalar(_NEXT[kind].format("COUNT(*)"), (kind,)) or 0
 
 
 def next_question(kind: str) -> dict | None:
