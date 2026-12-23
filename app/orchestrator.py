@@ -430,6 +430,10 @@ ABANDONED = 3  # minutes: a request on the host lives 60 seconds and a step take
 def requeue_abandoned() -> int:
     """The host can stop an instance in the middle of a step, and with a shared database nobody noticed until the next
     start: a search then waited minutes for steps no one was doing. Each one is taken back once, in one statement."""
+    # scored after its batch had picked the best, or the search was stopped: nothing will come for it by itself
+    db.execute("UPDATE companies SET next_action = ? WHERE status = 'qualified' AND next_action = 'Waiting for the shortlist' AND NOT EXISTS "
+               "(SELECT 1 FROM tasks t JOIN runs r ON r.id = t.run_id WHERE t.company_id = companies.id AND r.status = 'running')",
+               (f"Outside the top {config.TOP_PICKS}: use Find contact if you want it",))
     if not config.settings.shared_db:
         return 0  # one local process: whatever is running really is running
     cut = (datetime.now(timezone.utc) - timedelta(minutes=ABANDONED)).replace(microsecond=0).isoformat()

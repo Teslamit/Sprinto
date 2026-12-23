@@ -125,3 +125,15 @@ def test_the_table_waits_for_the_whole_batch_and_can_look_up_one_more(client, fi
     assert row["looking"] and not row["outside"]
     drain()
     assert db.scalar("SELECT email FROM contacts WHERE company_id = ? AND is_primary = 1", (left["id"],)) and run
+
+
+def test_a_company_scored_after_the_pick_does_not_wait_for_ever(client):
+    run = paste(client, list(demo_data.COMPANIES)[:10])
+    cid = db.scalar("SELECT id FROM companies WHERE status = 'qualified'")
+    db.update("companies", cid, {"next_action": "Waiting for the shortlist"})
+    db.update("runs", run, {"status": "running"})
+    orch.requeue_abandoned()
+    assert db.scalar("SELECT next_action FROM companies WHERE id = ?", (cid,)) == "Waiting for the shortlist"
+    db.update("runs", run, {"status": "completed"})
+    orch.requeue_abandoned()
+    assert "Outside the top 3" in db.scalar("SELECT next_action FROM companies WHERE id = ?", (cid,))
