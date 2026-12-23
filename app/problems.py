@@ -72,11 +72,12 @@ def redact(text: str) -> str:
     """Take keys and private data out of an error before it is stored or shown."""
     out = str(text or "")
     s = config.settings
-    for secret in (s.groq_api_key, s.hunter_api_key, s.smtp_password, s.google_client_secret, s.google_refresh_token,
-                   s.hubspot_token, s.turso_token, s.pg_url, s.password, s.cron_secret, s.imap_password):
+    for secret in (s.groq_api_key, s.hunter_api_key, s.smtp_password, s.google_client_secret,
+                   s.google_client_id, s.hubspot_token, s.turso_token, s.pg_url, s.password, s.cron_secret, s.imap_password):
         if secret and len(secret) >= 4:
             out = out.replace(secret, "[hidden]")
     out = re.sub(r"\b(sk|pk|pat|key|ya29)[-_.][A-Za-z0-9_\-.]{8,}", "[hidden]", out)
+    out = re.sub(r"\b(1//|4/)[A-Za-z0-9_\-]{10,}|\bGOCSPX-[A-Za-z0-9_\-]{6,}", "[hidden]", out)  # Google's keys
     out = re.sub(r"(?i)\b(bearer|api[_-]?key|access[_-]?token|token|password|secret)\b(\s*[=:]\s*|\s+)[^\s&,;'\"]{6,}", r"\1 [hidden]", out)
     out = re.sub(r"://[^/\s:@]+:[^/\s@]+@", "://[hidden]@", out)
     return re.sub(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", "[address hidden]", out)
@@ -180,6 +181,7 @@ def try_now(problem_id: int) -> dict:
 
 def listing() -> list[dict]:
     from app import orchestrator as orch
+    from app.integrations import google
     waiting = {r["waiting_on"]: r["n"] for r in db.q("SELECT waiting_on, COUNT(*) n FROM tasks WHERE status = 'queued' "
                                                      "AND waiting_on IS NOT NULL GROUP BY waiting_on")}
     if not db.scalar("SELECT COUNT(*) FROM companies WHERE status = 'failed' AND failed_stage = 'research'"):
@@ -193,10 +195,18 @@ def listing() -> list[dict]:
             "down": f"{NAMES.get(p['service'], p['service'])} is not answering right now.",
             "bad_data": f"{NAMES.get(p['service'], p['service'])} sent an answer Sprinto could not use.",
         }.get(p["kind"], f"{NAMES.get(p['service'], p['service'])} failed in a way Sprinto did not expect.")
+        advice = ADVICE[p["kind"]]
+        if p["service"] == "calendar" and p["kind"] == "connection":
+            advice = "Open Google Calendar on this page and sign in with Google again."
+        if p["service"] == "email" and google.connected("gmail"):
+            if p["kind"] == "connection":
+                broke, advice = "Gmail did not accept the sign-in.", "Open Gmail on this page and sign in with Google again."
+            elif p["kind"] == "limit":
+                broke, advice = "Gmail has reached its limit for now.", "Wait a while, then send again. Gmail limits how much one address can send in a day."
         out.append({"id": p["id"], "service": p["service"], "name": NAMES.get(p["service"], p["service"]), "kind": p["kind"],
                     "kind_label": KINDS[p["kind"]], "broke": broke, "detail": p["message"], "count": p["count"], "steps": steps,
                     "waiting": n, "effect": f"{n} step{'s' if n != 1 else ''} waiting for it. Everything else carries on." if n
                     else EFFECT.get(p["service"], "Nothing is waiting for it right now."),
-                    "advice": ADVICE[p["kind"]], "retry_at": p["retry_at"] if p["holds"] and n else None,
+                    "advice": advice, "retry_at": p["retry_at"] if p["holds"] and n else None,
                     "first_seen": p["first_seen"], "last_seen": p["last_seen"]})
     return out

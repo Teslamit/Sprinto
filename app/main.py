@@ -23,6 +23,7 @@ from app.agents.approval import ApprovalError
 from app.agents.scheduling import SchedulingError
 from app.integrations import calendar as cal
 from app.integrations import crm as crm_adapter
+from app.integrations import gmail, google, mailbox, mailer
 from app.llm import get_llm
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -314,6 +315,7 @@ def meta():
             "companies": db.scalar("SELECT COUNT(*) FROM companies") or 0,
             "icp_threshold": qualification.get_rubric().get("threshold", 65),
             "hunter_live": bool(config.settings.hunter_api_key), "paused": controls.paused(), "sign_in": auth.enabled(),
+            "reads_mail": mailbox.configured(),
             "test_inbox": controls.get()["test_inbox"] if controls.get()["test_inbox_on"] else None,
             "problems": db.scalar("SELECT COUNT(*) FROM service_problems WHERE resolved_at IS NULL") or 0,
             "serverless": config.settings.serverless,
@@ -949,7 +951,15 @@ def free_times(company_id: int | None = None, days: int = Query(8, ge=1, le=10))
 def busy(days: int = 7):
     from datetime import timedelta
     now = datetime.now(timezone.utc)
-    blocks = cal.get_calendar(for_demo_company=True).busy(now, now + timedelta(days=days))
+    adapter = cal.get_calendar()
+    try:
+        blocks = adapter.busy(now, now + timedelta(days=days))
+    except cal.CalendarError as exc:  # the page still opens; the Integrations page says what to do
+        problems.record("calendar", exc.kind if exc.kind in problems.KINDS else "unexpected", str(exc), "schedule")
+        blocks = []
+    if not adapter.simulated:  # Sprinto's own calls are drawn as calls, not as busy time
+        ours = {datetime.fromisoformat(m["start_utc"]) for m in db.q("SELECT start_utc FROM meetings WHERE status IN ('confirmed','tentative') AND simulated = 0")}
+        blocks = [b for b in blocks if b[0] not in ours or b[1] - b[0] != scheduling.DURATION]
     return [{"start": s.isoformat(), "end": e.isoformat(), "title": t, "label": scheduling.fmt(s)} for s, e, t in blocks]
 
 
@@ -1179,7 +1189,7 @@ def get_settings():
     return {"rubric": qualification.get_rubric(), "sender_name": db.get_setting("sender_name", "Alex from Sprinto"),
             "scheduling": scheduling.rules(), "follow_ups": followups.follow_up_settings(),
             "controls": controls.get(), "paused": controls.paused(), "competitors": finder.competitors(),
-            "product_facts": personalization.product_facts(), "sign_in": auth.enabled(), "live_email": config.settings.smtp_enabled,
+            "product_facts": personalization.product_facts(), "sign_in": auth.enabled(), "live_email": mailer.live(),
             "hunter_live": bool(config.settings.hunter_api_key), "public_url": booking.base_url(), "hosted": config.settings.serverless,
             "morning_ready": not config.settings.serverless or bool(config.settings.cron_secret),
             "signal_categories": __import__("app.agents.research", fromlist=["CATEGORIES"]).CATEGORIES}
@@ -1268,15 +1278,18 @@ IMPACT = {
 
 
 @app.get("/api/integrations")
-def integrations():
+def integrations(request: Request):
     # with the company, so the page can say whether it is still stuck and link to it
     last_errors = db.q("SELECT e.agent, e.summary, e.ts, e.company_id, c.name AS company, c.status AS company_status "
                        "FROM events e LEFT JOIN companies c ON c.id = e.company_id WHERE e.kind = 'error' ORDER BY e.id DESC LIMIT 40")
-    return {"problems": problems.listing(), "items": _integration_items(), "recent_errors": last_errors, "hosted": config.settings.serverless}
+    return {"problems": problems.listing(), "items": _integration_items(_origin(request)), "recent_errors": last_errors, "hosted": config.settings.serverless}
 
 
-def _integration_items() -> list[dict]:
+def _integration_items(origin: str | None = None) -> list[dict]:
     s = config.settings
+    g = {**google.status(origin), "checked_at": gmail.checked_at()}
+    works = not g["expired"] and not g["needs_password"]
+    env = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", *(["SPRINTO_PASSWORD"] if g["needs_password"] else [])]
     llm = get_llm()
     failures = {r["target"]: r for r in db.q(
         "SELECT s.target, s.detail, s.created_at AS at FROM crm_syncs s WHERE s.status = 'failed' AND s.id = "
@@ -1302,15 +1315,15 @@ def _integration_items() -> list[dict]:
          "status": "connected" if s.hunter_api_key else "not_configured",
          "mode": "Live" if s.hunter_api_key else "Demo directory only (live domains need a manual contact)",
          "env": ["HUNTER_API_KEY"], "note": "Only Hunter's verification marks an email as verified."},
-        {"key": "email", "name": "Email delivery (SMTP)", "purpose": "Sends approved emails",
-         "status": "connected" if s.smtp_enabled else "simulated",
-         "mode": "Live SMTP" if s.smtp_enabled else "Simulated outbox — nothing leaves this machine",
-         "env": ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM", "OUTREACH_LIVE_SEND=true"],
-         "note": "Live sending needs SMTP credentials and OUTREACH_LIVE_SEND=true. Demo recipients are always simulated."},
+        {"key": "email", "name": "Email delivery", "purpose": "Sends approved emails and reads the replies",
+         "status": "connected" if (g["sending"] and works) or (s.smtp_enabled and not g["sending"]) else "simulated",
+         "mode": "Gmail" if g["sending"] else "Live SMTP" if s.smtp_enabled else "Simulated outbox: nothing leaves this machine",
+         "env": env, "smtp": s.smtp_enabled and not g["sending"], "google": g,
+         "note": "Gmail sends once you signed in with Google and switched sending on. Demo recipients are always simulated."},
         {"key": "calendar", "name": "Google Calendar", "purpose": "Availability and meeting booking",
-         "status": "connected" if s.google_calendar_enabled else "simulated",
-         "mode": "Google Calendar" if s.google_calendar_enabled else "Demo calendar (simulated bookings)",
-         "env": ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN", "GOOGLE_CALENDAR_ID"],
+         "status": "connected" if g["calendar"] and works else "simulated",
+         "mode": "Google Calendar" if g["calendar"] else "Demo calendar (simulated bookings)",
+         "env": env, "google": g, "invites": mailer.live(),
          "note": "Demo companies always book on the demo calendar."},
         {"key": "crm", "name": "HubSpot CRM", "purpose": "Prospect record sync",
          "status": "connected" if crm_adapter.get_external_crm() else "local_only",
@@ -1407,6 +1420,87 @@ def book_move(token: str, t: str = Form("")):
     return _book_action(token, t, True)
 
 
+# ---------------------------------------------------------------- Google: one sign-in for Gmail and Calendar
+
+STATE_COOKIE = "sprinto_google"
+
+
+def _origin(request: Request) -> str:
+    """The address this copy is open at. Google only returns to addresses registered with it, so a made-up one leads nowhere."""
+    scheme = "https" if config.settings.serverless else request.url.scheme
+    return f"{scheme}://{request.headers.get('host', '').lower()}"
+
+
+def _back(result: str) -> RedirectResponse:
+    out = RedirectResponse(f"/#/integrations?google={result}", status_code=303)
+    out.delete_cookie(STATE_COOKIE, path="/api/google")
+    return out
+
+
+@app.get("/api/google/connect")
+def google_connect(request: Request):
+    """Send the Growth Lead to Google's own sign-in page. The random state ties the answer to this browser."""
+    if not google.ready():
+        return _back("setup")
+    if google.needs_password():
+        return _back("password")
+    state, origin = google.new_state(), _origin(request)
+    out = RedirectResponse(google.sign_in_url(origin, state), status_code=303)
+    out.set_cookie(STATE_COOKIE, state, max_age=900, httponly=True, samesite="lax", path="/api/google", secure=origin.startswith("https"))
+    return out
+
+
+@app.get("/api/google/callback")
+def google_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    import hmac as _hmac
+    mine = request.cookies.get(STATE_COOKIE) or ""
+    if not mine or not _hmac.compare_digest(mine.encode(), state.encode()):
+        return _back("state")
+    if error or not code:
+        return _back("denied")
+    if not google.ready() or google.needs_password():
+        return _back("password" if google.ready() else "setup")
+    try:
+        allowed = google.finish_sign_in(code, _origin(request))
+    except google.GoogleError as exc:
+        db.log_event("orchestrator", "error", f"Connecting Google failed: {problems.redact(str(exc))}")
+        return _back(exc.reason)
+    return _back("ok" if len(allowed) == 2 else "only_" + allowed[0])
+
+
+class OnBody(BaseModel):
+    on: bool
+
+
+@app.post("/api/gmail/sending")
+def gmail_sending(body: OnBody):
+    try:
+        gmail.set_sending(body.on)
+    except google.GoogleError as exc:
+        return JSONResponse({"detail": str(exc)}, status_code=409)
+    return google.status()
+
+
+@app.post("/api/google/disconnect")
+def google_disconnect():
+    return {"cancelled_at_google": google.disconnect()}
+
+
+@app.post("/api/mailbox/check")
+def check_mail(force: bool = False):
+    """Look for new replies now. The app calls this while it is open, at most once a minute for everybody together."""
+    if not mailbox.configured() or controls.paused():
+        return {"new": 0, "looked": False}
+    now = time.time()
+    if not force and now - float(db.get_setting("mail_checked", 0) or 0) < 50:
+        return {"new": 0, "looked": False}
+    db.set_setting("mail_checked", now)
+    try:
+        return {"new": mailbox.check(force=force), "looked": True}
+    except mailbox.MailboxError as exc:
+        return JSONResponse({"detail": f"{exc}. The Integrations page says what to do"}, status_code=502) if force else {"new": 0, "looked": False}
+
+
 @app.get("/api/cron/morning")
 def cron_morning(request: Request):
     """Called by the host's scheduler on weekday mornings. It needs the scheduler's own secret and does only what is switched on."""
@@ -1414,7 +1508,6 @@ def cron_morning(request: Request):
     secret = config.settings.cron_secret
     if not secret or not _hmac.compare_digest(request.headers.get("authorization", ""), f"Bearer {secret}"):
         return JSONResponse({"detail": "Not allowed"}, status_code=401)
-    from app.integrations import mailbox
     out: dict[str, Any] = {"paused": bool(controls.paused())}
     if not controls.paused():
         out["follow_ups"] = followups.work()

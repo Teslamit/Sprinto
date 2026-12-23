@@ -88,9 +88,10 @@ Also verified through the API rather than by clicking: booking, rescheduling and
 | Groq API | Adapter written from the Groq API docs (strict structured outputs). Exercised only against a stand-in server. **Never called the real API.** |
 | Hunter.io | Adapter written; **untested** against the real service |
 | SMTP delivery | Adapter written and gated behind `OUTREACH_LIVE_SEND=true`; **untested**. All sends in this session were simulated |
-| Google Calendar | Adapter written (OAuth refresh, freebusy, events); **untested** |
+| Google Calendar | Same Google sign-in as Gmail. Busy times, booking, moving, cancelling and invitations are tested against a stand-in for Google (`tests/test_google_calendar.py`). With a real account, the sign-in and reading busy times work; **booking and invitations are not yet tested with one** |
 | HubSpot | Tested with test doubles only; real API **untested** |
-| Inbound email | No IMAP or webhook connector. Replies are entered through "Simulate reply" (labelled) or `POST /api/companies/{id}/replies` |
+| Gmail | Sign in with Google, sending in the same conversation and reading replies are tested against a stand-in for Google (`tests/test_gmail.py`). With a real account, the sign-in and reading the mailbox work; **sending is not yet tested with one** |
+| Inbound email | Read from Gmail, or over IMAP. **Not yet tested with a real mailbox**. "Simulate reply" (labelled) and `POST /api/companies/{id}/replies` still work |
 
 ## 6. Known limitations
 

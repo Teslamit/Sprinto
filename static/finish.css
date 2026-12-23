@@ -895,3 +895,11 @@ button.ag .ag-b > .svg:last-child { transform: rotate(-90deg); }
 .pv > .st-two { align-items: stretch; margin-top: 0; }
 .st .pv-chips .st-chip button .svg { display: block; opacity: 1; width: 15px; height: 15px; color: inherit; transform: none; }
 .lt-why { margin: 0; padding: 0 20px 16px; }
+
+/* Gmail: Google's own sign-in button (white in both themes, as Google asks) and the two switches */
+.g-in { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 48px; padding: 0 22px 0 18px; border-radius: 14px; border: 1px solid #747775; background: linear-gradient(180deg, #fff, #f3f6fc); color: #1f1f1f; font: 600 16px/1 var(--font); text-decoration: none; box-shadow: 0 3px 0 #a9b6cd, 0 10px 20px -12px rgba(14, 34, 74, .6); transition: transform .14s ease, box-shadow .14s ease; }
+.g-in:hover { background: #fff; color: #1f1f1f; transform: translateY(-1px); box-shadow: 0 4px 0 #a9b6cd, 0 14px 24px -12px rgba(14, 34, 74, .65); } .g-in:active { transform: translateY(2px); box-shadow: 0 1px 0 #a9b6cd; } .g-in:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.gm-sw { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--tl-b); background: linear-gradient(180deg, var(--tl-1), var(--tl-2)); } .gm-sw > div { min-width: 0; } .gm-sw b { font: 600 16px/1.35 var(--font); color: var(--text); } .gm-sw p { margin: 3px 0 0; font-size: 14.5px; line-height: 1.45; color: var(--text-2); } .gm-sw > button { flex: none; }
+.gm-p { margin: 0 0 16px; font-size: 15px; line-height: 1.55; color: var(--text-2); } .ig-ps b { overflow-wrap: anywhere; } .ig-env code { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .g-in { transition: none; } }
+.gm-two { display: flex; flex-wrap: wrap; gap: 10px; }

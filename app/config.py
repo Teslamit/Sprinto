@@ -87,8 +87,7 @@ class Settings:
     # Google Calendar (OAuth refresh-token flow)
     google_client_id: str | None = field(default_factory=lambda: os.environ.get("GOOGLE_CLIENT_ID") or None)
     google_client_secret: str | None = field(default_factory=lambda: os.environ.get("GOOGLE_CLIENT_SECRET") or None)
-    google_refresh_token: str | None = field(default_factory=lambda: os.environ.get("GOOGLE_REFRESH_TOKEN") or None)
-    google_calendar_id: str = field(default_factory=lambda: os.environ.get("GOOGLE_CALENDAR_ID", "primary"))
+    google_calendar_id: str = field(default_factory=lambda: os.environ.get("GOOGLE_CALENDAR_ID") or "primary")
     # CRM
     hubspot_token: str | None = field(default_factory=lambda: os.environ.get("HUBSPOT_ACCESS_TOKEN") or None)
     # Research
@@ -106,10 +105,6 @@ class Settings:
     @property
     def llm_enabled(self) -> bool:
         return bool(self.groq_api_key) and not self.llm_disabled
-
-    @property
-    def google_calendar_enabled(self) -> bool:
-        return bool(self.google_client_id and self.google_client_secret and self.google_refresh_token)
 
     @property
     def smtp_enabled(self) -> bool:

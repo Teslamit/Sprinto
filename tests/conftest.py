@@ -10,10 +10,9 @@ sys.path.insert(0, str(ROOT))
 os.environ["SPRINTO_DISABLE_WORKER"] = "1"
 os.environ["SPRINTO_DISABLE_LLM"] = "1"
 os.environ["SPRINTO_DISABLE_WEB"] = "1"
-os.environ.pop("HUNTER_API_KEY", None)
-os.environ.pop("GROQ_API_KEY", None)
-os.environ.pop("HUBSPOT_ACCESS_TOKEN", None)
-os.environ.pop("OUTREACH_LIVE_SEND", None)
+for _k in ("HUNTER_API_KEY", "GROQ_API_KEY", "HUBSPOT_ACCESS_TOKEN", "OUTREACH_LIVE_SEND", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
+           "GOOGLE_REFRESH_TOKEN", "SMTP_HOST", "IMAP_HOST", "SPRINTO_PASSWORD", "CRON_SECRET"):
+    os.environ[_k] = ""  # empty, not absent: otherwise the keys in .env would be read and tests could reach real services
 for _k in ("TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN", "LIBSQL_URL", "LIBSQL_AUTH_TOKEN",
            "DATABASE_URL", "POSTGRES_URL", "NEON_DATABASE_URL"):  # tests never touch a real shared database
     os.environ.pop(_k, None)
@@ -79,3 +78,30 @@ def send_initial(client, domain):
     assert r.status_code == 200, r.text
     drain()
     return d
+
+
+# ---------------------------------------------------------------- a stand-in for Google, shared by the Gmail and Calendar tests
+
+@pytest.fixture()
+def google(client, monkeypatch):
+    import httpx
+    from app import config
+    from app.integrations import google as g
+    from fake_gmail import FakeGoogle
+    fake = FakeGoogle()
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "test-client")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "test-secret")
+    config.reload_settings()
+    monkeypatch.setattr(g, "http", httpx.Client(transport=httpx.MockTransport(fake)))
+    monkeypatch.setattr(g, "_access", None)
+    yield fake
+    monkeypatch.undo()
+    config.reload_settings()
+
+
+def sign_in(client):
+    from urllib.parse import parse_qs, urlparse
+    r = client.get("/api/google/connect", follow_redirects=False)
+    assert r.status_code == 303, r.text
+    state = parse_qs(urlparse(r.headers["location"]).query)["state"][0]
+    return client.get(f"/api/google/callback?code=abc&state={state}", follow_redirects=False).headers["location"]

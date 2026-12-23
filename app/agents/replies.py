@@ -260,8 +260,10 @@ def create_reply_draft(ctx, company: dict, message_id: int | None, template: str
 
 # ---------------------------------------------------------------- inbound handling
 
-def ingest(company_id: int, body: str, subject: str | None = None, simulated: bool = True) -> dict:
-    """Record an inbound reply and queue the Reply agent. Duplicate replies are ignored."""
+def ingest(company_id: int, body: str, subject: str | None = None, simulated: bool = True, external_id: str | None = None,
+           thread_id: str | None = None) -> dict:
+    """Record an inbound reply and queue the Reply agent. Duplicate replies are ignored. With the mailbox's own id, the
+    same words in two different emails count as two replies."""
     company = db.one("SELECT * FROM companies WHERE id = ?", (company_id,))
     if not company:
         raise LookupError("Company not found")
@@ -271,13 +273,16 @@ def ingest(company_id: int, body: str, subject: str | None = None, simulated: bo
     if not db.one("SELECT id FROM messages WHERE company_id = ? AND direction = 'out'", (company_id,)):
         raise ValueError("No outreach has been sent to this company yet")
     h = hashlib.sha256(re.sub(r"\s+", " ", body.lower()).encode()).hexdigest()
-    existing = db.one("SELECT id FROM messages WHERE company_id = ? AND direction = 'in' AND body_hash = ?", (company_id, h))
+    existing = db.one("SELECT id, external_id FROM messages WHERE company_id = ? AND direction = 'in' AND body_hash = ?", (company_id, h))
+    if existing and external_id and existing["external_id"] and existing["external_id"] != external_id:
+        h = f"{h}:{external_id}"
+        existing = db.one("SELECT id FROM messages WHERE company_id = ? AND direction = 'in' AND body_hash = ?", (company_id, h))
     if existing:
         return {"message_id": existing["id"], "duplicate": True}
     contact = db.one("SELECT * FROM contacts WHERE company_id = ? AND is_primary = 1", (company_id,))
     mid = db.insert("messages", {"company_id": company_id, "contact_id": (contact or {}).get("id"), "direction": "in",
                                  "subject": subject, "body": body, "delivery": "inbound-simulated" if simulated else "inbound",
-                                 "body_hash": h, "created_at": db.now_iso()})
+                                 "body_hash": h, "external_id": external_id, "thread_id": thread_id, "created_at": db.now_iso()})
     db.log_event("reply", "tool", "Inbound reply received" + (" (simulated)" if simulated else ""), company_id=company_id,
                  detail={"message_id": mid})
     run_id = orch.create_run("pipeline", "reply", {"message_id": mid})

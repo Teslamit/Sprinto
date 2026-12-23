@@ -12,6 +12,7 @@ from urllib.parse import quote
 
 from app import config, db
 from app.agents import scheduling
+from app.integrations import mailer
 
 DAYS_VALID = 30
 LINK_RE = re.compile(r"https?://[^\s/]+/book/([A-Za-z0-9_-]{24,64})")
@@ -37,7 +38,7 @@ def base_url() -> str | None:
     """Where prospects can open the page, or None. A real email never carries a link that only works on this computer."""
     if config.settings.public_url:
         return config.settings.public_url
-    if _origin and (_origin.startswith("https") or not config.settings.smtp_enabled):
+    if _origin and (_origin.startswith("https") or not mailer.live()):
         return _origin
     return None
 

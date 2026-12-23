@@ -10,10 +10,8 @@ const CONNS = {
     get: [["Open your Hunter account and copy your API key.", "https://hunter.io/api-keys", "Open Hunter"]] },
   llm: { name: "Groq", role: "Scores companies and writes emails", now: "Fixed rules do the scoring and writing, so emails read like a template.", on: "Groq reads the research, scores the fit and writes each email.", stop: "Fixed rules take over, so emails read more like a template.", extra: "Anything written by the fixed rules is labelled “rules” in the app.",
     get: [["Create an API key in the Groq console and copy it.", "https://console.groq.com/keys", "Open Groq"]] },
-  email: { name: "Email", role: "Sends the emails you approve", now: "Approved emails go to a practice outbox. Nobody receives them.", on: "Approved emails reach the real person.", stop: "Approved emails go to the practice outbox instead.", extra: "You still approve every email. Demo companies never get a real one.",
-    get: [["Ask your email provider for its SMTP details: server, port, user name and password."]] },
-  calendar: { name: "Google Calendar", role: "Books intro calls", now: "Calls go on a demo calendar. No invite is sent.", on: "Sprinto sees when you are free and sends the invite.", stop: "Calls go on the demo calendar instead.", extra: "Demo companies always use the demo calendar.",
-    get: [["In Google Cloud, turn on the Google Calendar API and create an OAuth client.", "https://console.cloud.google.com/apis/credentials", "Open Google Cloud"], ["Sign in once with that client to get a refresh token."]] },
+  email: { name: "Gmail", logo: "gmail", role: "Sends your emails and reads the replies", on: "Approved emails leave from your Gmail, and replies to them arrive in the Inbox.", stop: "Approved emails stay unsent until you sign in again.", extra: "You still approve every email. Demo companies never get a real one." },
+  calendar: { name: "Google Calendar", role: "Books intro calls", on: "Sprinto sees when you are busy, offers only free times and puts each call in your calendar.", stop: "No time is offered or booked until you sign in again.", extra: "Demo companies always use the demo calendar." },
   crm: { name: "HubSpot", role: "Keeps your CRM up to date", now: "Records stay in Sprinto. HubSpot is not updated.", on: "Each company is saved in HubSpot too.", stop: "Records stay in Sprinto only.", extra: "Sprinto always keeps its own copy, and only says HubSpot was updated when HubSpot confirms it.",
     get: [["In HubSpot, create a private app that can read and write companies, then copy its access token.", "https://app.hubspot.com/l/private-apps", "Open HubSpot"]] },
   db: { name: "Database", role: "Stores all your work", now: "Everything is saved in one file on this computer.", off: "Work is saved in a temporary file, so it can change or disappear between visits.", on: "Everyone who opens Sprinto sees the same data.", stop: "Each copy of Sprinto keeps its own data.", extra: "Companies, emails, replies and calls are all stored here.",
@@ -22,10 +20,12 @@ const CONNS = {
 const CONN_LEFT = ["news", "web", "hunter", "llm"], CONN_RIGHT = ["email", "calendar", "crm", "db"];
 // what to connect first: without a real contact and a real letter, nothing after them can work
 const CONN_FIRST = ["hunter", "llm", "email", "calendar", "crm", "db", "web"];
-const ENV_SAY = { HUNTER_API_KEY: "Your Hunter key", GROQ_API_KEY: "Your Groq key", SPRINTO_LLM_MODEL: "Optional: a different Groq model", SMTP_HOST: "Your provider's server", SMTP_PORT: "Usually 587", SMTP_USER: "Your user name", SMTP_PASSWORD: "Your password", SMTP_FROM: "The address you send from",
-  OUTREACH_LIVE_SEND: "Set to true. This turns real sending on", GOOGLE_CLIENT_ID: "From your OAuth client", GOOGLE_CLIENT_SECRET: "From your OAuth client", GOOGLE_REFRESH_TOKEN: "From signing in once", GOOGLE_CALENDAR_ID: "Optional: your main calendar is used if empty", HUBSPOT_ACCESS_TOKEN: "Your private app's token", DATABASE_URL: "Your connection string", SPRINTO_DISABLE_WEB: "Set to false to read websites again" };
+const ENV_SAY = { HUNTER_API_KEY: "Your Hunter key", GROQ_API_KEY: "Your Groq key", SPRINTO_LLM_MODEL: "Optional: a different Groq model", SPRINTO_PASSWORD: "A password you choose. It closes the site to everyone else",
+  GOOGLE_CLIENT_ID: "The client ID from Google", GOOGLE_CLIENT_SECRET: "The client secret from Google", HUBSPOT_ACCESS_TOKEN: "Your private app's token", DATABASE_URL: "Your connection string", SPRINTO_DISABLE_WEB: "Set to false to read websites again" };
 // three states in words and colour: on = the real service, part = works, but only inside Sprinto, off = nothing there
 function connState(it) {
+  const g = it.google;
+  if (g?.connected && it.status !== "connected") return { s: "part", say: g.needs_password ? "Password needed" : g.expired ? "Sign in again" : !g[it.key === "email" ? "gmail" : "calendar"] ? "Not allowed yet" : "Sending is off" };
   if (it.status === "connected") return { s: "on", say: "Live" };
   if (it.status === "simulated") return { s: "part", say: "Demo only" };
   if (it.key === "db") return { s: "part", say: it.status === "disabled" ? "Temporary" : "This computer" };
@@ -33,7 +33,7 @@ function connState(it) {
 }
 
 // The service's own logo on a white tile, so the colours read the same in both themes. The dot says the state.
-const connLogo = (k, st, dot = true) => `<span class="lg s-${st.s}"><img src="/static/logos/${k}.${k === "hunter" ? "png" : "svg"}?v=3" alt="" width="28" height="28">${dot ? "<i></i>" : ""}</span>`;
+const connLogo = (k, st, dot = true) => `<span class="lg s-${st.s}"><img src="/static/logos/${CONNS[k].logo || k}.${k === "hunter" ? "png" : "svg"}?v=3" alt="" width="28" height="28">${dot ? "<i></i>" : ""}</span>`;
 
 // ---- what went wrong, said once per cause instead of once per website
 const CAUSES = [
@@ -72,7 +72,79 @@ const copyText = async (text, btn) => {
   setTimeout(() => { if (btn.isConnected) { btn.innerHTML = was; btn.classList.remove("ok"); } }, 1600);
 };
 
+// ---- Google: one sign-in for Gmail and Calendar. The words follow where you are, so there is only ever one next step.
+function googleConns(by) {
+  const g = by.email.google, c = CONNS.email, same = !g.connected ? null : g.needs_password ? "Blocked, because anyone with the link can open this site." : g.expired ? "Google signed Sprinto out. Sign in again to carry on." : null;
+  Object.assign(c, by.email.smtp ? { name: "Email", logo: "email", role: "Sends the emails you approve", on: "Approved emails reach the real person.", stop: "Approved emails go to the practice outbox instead." }
+    : { name: "Gmail", logo: "gmail", role: "Sends your emails and reads the replies", on: "Approved emails leave from your Gmail, and replies to them arrive in the Inbox.", stop: "Approved emails stay unsent until you sign in again." });
+  c.now = same || (g.gmail ? "Connected. Replies are read, but sending is still off." : "Approved emails go to a practice outbox. Nobody receives them.");
+  CONNS.calendar.now = same || "Calls go on a demo calendar. No invitation is sent.";
+}
+// what Google's page sent back, in words
+const API_OFF = (name) => [`The ${name} API is still switched off in your Google project. Switch it on, wait a minute and sign in again`, "error"];
+const GOOGLE_BACK = { ok: ["Gmail and Google Calendar are connected", "ok"], only_gmail: ["Gmail is connected. The calendar boxes were not ticked, so calls stay on the demo calendar", "ok"], only_calendar: ["Google Calendar is connected. The Gmail boxes were not ticked, so emails stay in practice mode", "ok"],
+  denied: ["Nothing was connected, because the sign-in was cancelled", "error"], scopes: ["Nothing was allowed on Google's page. Sign in again and tick the boxes", "error"], state: ["The sign-in took too long or started in another window. Please try again", "error"], signed_out: ["The sign-in took too long. Please try again", "error"],
+  setup: ["Add the client ID and secret first", "error"], password: ["Set a password for this site first", "error"], api_gmail: API_OFF("Gmail"), api_calendar: API_OFF("Google Calendar"), client: ["Google did not accept the client ID and secret. Check both values", "error"], failed: ["Google could not finish the sign-in. Please try again", "error"] };
+const googleBtn = (say) => `<a class="g-in" href="/api/google/connect"><img src="/static/logos/google.svg?v=1" alt="" width="20" height="20">${say}</a>`;
+
+function googlePanel(it, hosted, reload) {
+  const g = it.google, st = connState(it), c = CONNS[it.key], mail = it.key === "email", mine = mail ? g.gmail : g.calendar;
+  const out = (url, say) => `<a class="btn k3" href="${url}" target="_blank" rel="noopener noreferrer">${icon("external", "sm")}${say}</a>`;
+  const env = (names) => `<ul class="ig-env">${names.map((k) => `<li><span><code>${k}</code><small>${ENV_SAY[k]}</small></span><button class="btn ig-cp" type="button" data-copy="${k}" aria-label="Copy ${k}">${icon("copy", "sm")}Copy</button></li>`).join("")}</ul>`;
+  const where = hosted ? "In Vercel, open your project, then Settings, then Environment Variables. Add these names with your own values." : "Open the file named <b>.env</b> in the Sprinto folder and add these names with your own values.";
+  const again = hosted ? "Redeploy the project so it reads the new values." : "Stop Sprinto and start it again so it reads the new values.";
+  const check = `<button class="btn primary big3d" type="button" data-check>${icon("refresh")}Check the setup</button>`;
+  const list = (steps) => `<ol class="ig-steps">${steps.map(([t, b], i) => `<li><i aria-hidden="true">${i + 1}</i><div><h4>${t}</h4>${b || ""}</div></li>`).join("")}</ol>`;
+  const safe = (say) => `<p class="ig-safe">${icon("shield", "sm")}<span>${say}</span></p>`;
+  const reads = safe(`${mail ? "Sprinto only opens messages from people you emailed with it. It never marks, moves or deletes anything." : "Sprinto sees when you are busy, not what you are doing. It only changes the calls it booked itself."} You type your Google password on Google's own page, never here.`);
+  const row = (title, say, ctl = "") => `<div class="gm-sw"><div><b>${title}</b><p>${say}</p></div>${ctl}</div>`;
+  let body;
+  if (g.connected && !g.needs_password) {
+    const rows = g.expired ? `<div class="notice error">${icon("alert", "sm")}<div><b>Google signed Sprinto out.</b> Sign in again to carry on. ${mail ? "Nothing you approved was lost." : "Your booked calls are still in your calendar."}</div></div>${googleBtn("Sign in with Google again")}`
+      : !mine ? `<div class="notice warn">${icon("alert", "sm")}<div><b>${c.name} was not allowed yet.</b> Sign in again and tick both ${mail ? "Gmail" : "calendar"} boxes on Google's page.</div></div>${googleBtn("Sign in with Google again")}`
+      : mail ? row("Send approved emails for real", g.sending ? "On. An email leaves only after you approve it." : "Off. Approved emails go to the practice outbox.", `<button type="button" class="lr-sw" role="switch" id="gm-on" aria-checked="${g.sending}" aria-label="Send approved emails for real"><span>${g.sending ? "On" : "Off"}</span><i></i></button>`)
+        + row("Read the replies", g.checked_at ? `Last looked ${relTime(g.checked_at)}.` : "It starts once you have sent a first email.", `<button type="button" class="btn k3" id="gm-look">${icon("refresh", "sm")}Look now</button>`)
+      : row("Offer only free times", "On. Busy times in your calendar are never offered.") + row("Send calendar invitations", it.invites ? "On. The invitation goes out once a call is confirmed." : "Off, because real emails are off. Calls still land in your own calendar.", it.invites ? "" : `<button type="button" class="btn k3" id="gc-mail">${icon("mail", "sm")}Open Gmail</button>`);
+    body = `${rows}<dl class="ig-dl"><div><dt>If it stops</dt><dd>${c.stop}</dd></div><div><dt>Good to know</dt><dd>${c.extra}${mail ? ' To try it without writing to a prospect, use the <a href="#/settings?tab=approvals">test inbox</a>.' : ""}</dd></div></dl>${reads}
+      <button type="button" class="btn k3" id="g-off">${icon("x", "sm")}Disconnect Google</button>`;
+  } else {
+    const gain = `<div class="ig-gain"><span>${icon("check", "sm")}</span><div><b>After you connect it</b><p>${c.on} ${c.extra}</p></div></div>`;
+    if (g.ready && g.needs_password) body = `${gain}<div><h3 class="ig-h">First, set a password for this site</h3><p class="gm-p">Anyone with the link can open Sprinto right now. Without a password they could send emails and book calls as you.</p>${list([[where, env(["SPRINTO_PASSWORD"])], [again], ["Sign in to Sprinto with that password, then come back here.", check]])}</div>`;
+    else if (g.ready) body = `${gain}<div><h3 class="ig-h">Connect Gmail and Calendar together</h3><p class="gm-p">On Google's page, pick your account and tick all four boxes: send email, view email, see your busy times, and add events. One sign-in covers both.</p>${googleBtn("Sign in with Google")}</div>${reads}`;
+    else body = `${gain}<div><h3 class="ig-h">How to connect Gmail and Calendar</h3>${list([
+      ["Open Google's quick setup while signed in with the account you want to use. Make a project and choose Web application. Copy the client ID and secret, because Google shows the secret only once.", out("https://console.cloud.google.com/auth/overview/personal", "Open Google setup")],
+      ["In the same project, switch on both APIs.", `<div class="gm-two">${out("https://console.cloud.google.com/apis/library/gmail.googleapis.com", "Open Gmail API")}${out("https://console.cloud.google.com/apis/library/calendar-json.googleapis.com", "Open Calendar API")}</div>`],
+      ["Open the client you made and add this address under Authorized redirect URIs.", `<ul class="ig-env"><li><span><code>${esc(g.return_address)}</code><small>Copy it exactly</small></span><button class="btn ig-cp" type="button" data-copy="${esc(g.return_address)}" aria-label="Copy the address">${icon("copy", "sm")}Copy</button></li></ul>${out("https://console.cloud.google.com/auth/clients", "Open clients")}`],
+      [where, env(it.env)], [again], ["Come back here and check. Then you sign in with Google once for both.", check]])}</div>${safe("Never type a key into this page or into a chat. Keys stay on the server, and Sprinto only shows whether one is set.")}`;
+  }
+  sidePanel({ title: c.name, sub: c.role, body: `<div class="ig-ps s-${st.s}">${connLogo(it.key, st)}<div><b>${g.address ? esc(g.address) : st.say}</b><p>${esc(st.s !== "on" ? (g.connected && !mine && !g.expired && !g.needs_password ? "Connected, but without " + c.name + "." : c.now) : mail ? "Sending and reading replies." : "Reading busy times and booking calls.")}</p></div></div>${body}`,
+    onOpen: (el) => {
+      const read = async (key = it.key) => { const d = await api("GET", "/api/integrations"), by = Object.fromEntries(d.items.map((x) => [x.key, x])); googleConns(by); return by[key]; };
+      const show = async (key) => { const fresh = await read(key); closePanel(false); reload(); return fresh; };
+      $$("[data-copy]", el).forEach((b) => b.onclick = () => copyText(b.dataset.copy, b));
+      const on = (sel, fn) => { const b = $(sel, el); if (b) b.onclick = () => withBusy(b, () => fn(b)); };
+      on("[data-check]", async () => {
+        const fresh = await read();
+        if (fresh.google.ready === g.ready && fresh.google.needs_password === g.needs_password) toast(`The new values are not there yet. ${hosted ? "Redeploy after you add them." : "Restart Sprinto after you add them."}`, "error");
+        else { reload(); googlePanel(fresh, hosted, reload); }
+      });
+      const sw = $("#gm-on", el);
+      if (sw) sw.onclick = async () => {
+        if (!g.sending && !await modal({ title: "Send real emails from now on?", desc: `Every email you approve will leave from <b>${esc(g.address)}</b> and reach the real person.${g.calendar ? " Calendar invitations for confirmed calls go out too." : ""}`, confirm: "Switch sending on", ic: "mail" })) return;
+        try { await api("POST", "/api/gmail/sending", { on: !g.sending }); const fresh = await show(); toast(fresh.google.sending ? "Approved emails now leave from your Gmail" : "Sending is off. Approved emails go to the practice outbox"); googlePanel(fresh, hosted, reload); } catch (e) { toast(e.message, "error"); }
+      };
+      on("#gm-look", async () => { const r = await api("POST", "/api/mailbox/check?force=true"); await refreshMeta(); toast(r.new ? `${plural(r.new, "new reply", "new replies")}. See the Inbox` : "No new replies"); });
+      on("#gc-mail", async () => { const fresh = await read("email"); googlePanel(fresh, hosted, reload); });
+      const off = $("#g-off", el);
+      if (off) off.onclick = async () => {
+        if (!await modal({ title: "Disconnect Google?", desc: `Sprinto stops ${[g.gmail && "sending and reading emails", g.calendar && "booking in your calendar"].filter(Boolean).join(" and ")} at once. Your conversations and calls stay in Sprinto.`, confirm: "Disconnect", danger: true })) return;
+        try { const r = await api("POST", "/api/google/disconnect"); await show(); toast(r.cancelled_at_google ? "Google is disconnected" : "Google is disconnected here. You can also remove Sprinto in your Google account, under third-party access"); } catch (e) { toast(e.message, "error"); }
+      };
+    } });
+}
+
 function connPanel(it, hosted, reload) {
+  if (it.key === "calendar" || (it.key === "email" && !it.smtp)) return googlePanel(it, hosted, reload);
   const c = CONNS[it.key], st = connState(it), live = st.s === "on", now = it.status === "disabled" && c.off ? c.off : c.now;
   const names = it.env.map((e) => e.split("=")), step = (n, title, body) => `<li><i aria-hidden="true">${n}</i><div><h4>${title}</h4>${body}</div></li>`;
   const steps = [...(c.get || []).map(([say, url, label]) => [say, url ? `<a class="btn k3" href="${url}" target="_blank" rel="noopener noreferrer">${icon("external", "sm")}${label}</a>` : ""]),
@@ -98,8 +170,9 @@ function connPanel(it, hosted, reload) {
     } });
 }
 
-async function pageIntegrations(main) {
+async function pageIntegrations(main, r) {
   const d = await api("GET", "/api/integrations"), by = Object.fromEntries(d.items.map((it) => [it.key, it])), reload = () => pageIntegrations(main);
+  googleConns(by);
   const count = (s) => d.items.filter((it) => connState(it).s === s).length, live = d.items.filter((it) => connState(it).s === "on");
   const todo = CONN_FIRST.filter((k) => by[k] && connState(by[k]).s !== "on"), next = todo[0], groups = errorGroups(d.recent_errors), broken = await api("GET", "/api/problems");
   const node = (k) => { const c = CONNS[k], st = connState(by[k]); return `<button type="button" class="ig-n s-${st.s}" data-conn="${k}">${connLogo(k, st, false)}<span><b>${esc(c.name)}</b><small>${st.say}</small></span></button>`; };
@@ -109,8 +182,8 @@ async function pageIntegrations(main) {
   // the one to do first gets the full before and after; the rest wait in short rows, with the same detail in their panel
   const first = (k) => { const c = CONNS[k], it = by[k]; return `<article class="ig-c"><header>${connLogo(k, connState(it))}<div><h3>${esc(c.name)}</h3><p>${esc(c.role)}</p></div><em class="ig-first">Start here</em></header>
       <div class="ig-ba"><div class="ba-n"><b>Now</b><p>${esc(nowSay(k))}</p></div><span class="ba-a" aria-hidden="true">${icon("arrow", "sm")}</span><div class="ba-t"><b>After you connect it</b><p>${esc(c.on)}</p></div></div>${failed(it)}
-      <button type="button" class="btn k3 primary" data-conn="${k}">${icon("plug", "sm")}Connect ${esc(c.name)}</button></article>`; };
-  const row = (k) => { const c = CONNS[k], it = by[k]; return `<li class="ig-r">${connLogo(k, connState(it))}<div><h3>${esc(c.name)}</h3><p>${esc(nowSay(k))}</p>${failed(it)}</div><button type="button" class="btn k3" data-conn="${k}" aria-label="Connect ${esc(c.name)}">${icon("plug", "sm")}Connect</button></li>`; };
+      <button type="button" class="btn k3 primary" data-conn="${k}">${icon("plug", "sm")}${it.google?.connected ? "Open" : "Connect"} ${esc(c.name)}</button></article>`; };
+  const row = (k) => { const c = CONNS[k], it = by[k]; return `<li class="ig-r">${connLogo(k, connState(it))}<div><h3>${esc(c.name)}</h3><p>${esc(nowSay(k))}</p>${failed(it)}</div><button type="button" class="btn k3" data-conn="${k}" aria-label="Connect ${esc(c.name)}">${icon("plug", "sm")}${it.google?.connected ? "Open" : "Connect"}</button></li>`; };
   main.innerHTML = page(head("Integrations", next ? "See what Sprinto is plugged into, and what to connect next." : "Everything is connected."), `<div class="ig">
     <section class="card ig-map" aria-label="Connections">
       <div class="ig-top"><ul class="ig-tally">${tally.map(([s, n, w]) => `<li class="s-${s}"><i></i><b>${n}</b><span>${w}</span></li>`).join("")}</ul></div>
@@ -136,4 +209,9 @@ async function pageIntegrations(main) {
     toast(`Trying ${plural(ok, "company")} again${ok < cs.length ? `. ${cs.length - ok} could not be started` : ""}`, ok ? "ok" : "error"); reload();
   }));
   state.live = null;
+  const came = r?.query?.google;
+  if (came && GOOGLE_BACK[came]) { // back from Google's page: say how it went, and clear it so a reload does not repeat it
+    history.replaceState(null, "", "#/integrations"); state.at = location.hash;
+    toast(...GOOGLE_BACK[came]); connPanel(came === "only_calendar" ? by.calendar : by.email, d.hosted, reload);
+  }
 }

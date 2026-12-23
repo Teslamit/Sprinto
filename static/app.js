@@ -1480,10 +1480,21 @@ function settleMotion(root) {
 new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach((n) => { if (n.nodeType === 1) settleMotion(n); })))
   .observe(document.body, { childList: true, subtree: true });
 
+// While the app is open, new replies come in by themselves. The server looks at most once a minute for everybody together.
+async function lookForMail() {
+  if (!state.meta?.reads_mail || state.meta.paused || Date.now() - (state.mailAt || 0) < 60000) return;
+  state.mailAt = Date.now();
+  try {
+    const r = await api("POST", "/api/mailbox/check");
+    if (r.new) { toast(`${plural(r.new, "new reply", "new replies")}. The agent is reading ${r.new === 1 ? "it" : "them"} now`); await refreshMeta(); }
+  } catch { /* the Integrations page shows what is wrong */ }
+}
+
 setInterval(async () => {
   if (document.visibilityState !== "visible") return;
   const before = state.meta?.active_tasks || 0;
   await refreshMeta();
+  lookForMail();
   if (before > 0 && !(state.meta?.active_tasks)) state.settle = Math.max(state.settle, 1);
   if (state.live && !state.busy && !state.dirty && !$(".overlay") && !$(".menu")) {
     document.body.classList.add("quiet"); // background refresh: content updates without replaying entrance motion

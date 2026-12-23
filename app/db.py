@@ -26,7 +26,7 @@ _init_lock = threading.Lock()
 _db_path: str | None = None
 
 SCHEMA_VERSION = 1
-SCHEMA_REV = 2  # raise it with every change to the tables, columns or gates below
+SCHEMA_REV = 3  # raise it with every change to the tables, columns or gates below
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -183,7 +183,7 @@ CREATE TABLE IF NOT EXISTS messages (
     direction TEXT NOT NULL,       -- out | in
     subject TEXT,
     body TEXT NOT NULL,
-    delivery TEXT,                 -- simulated | smtp | inbound-simulated | inbound
+    delivery TEXT,                 -- simulated | smtp | gmail | inbound-simulated | inbound
     body_hash TEXT,
     classification TEXT,
     confidence REAL,
@@ -374,7 +374,7 @@ NEW_COLUMNS = {
     "contacts": {"address_confirmed_at": "TEXT"},
     "companies": {"employees": "INTEGER", "silent_since": "TEXT"},
     "drafts": {"edit_reason": "TEXT", "disagreement": "INTEGER", "outcome": "TEXT"},
-    "messages": {"doubt": "TEXT", "delivered_to": "TEXT"},
+    "messages": {"doubt": "TEXT", "delivered_to": "TEXT", "external_id": "TEXT", "thread_id": "TEXT"},
     "meetings": {"video_link": "TEXT", "invited_at": "TEXT", "booked_by": "TEXT"},
 }
 

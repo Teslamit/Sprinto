@@ -8,3 +8,5 @@ psycopg[binary]>=3.2
 # Shared Turso database driver, used only when TURSO_DATABASE_URL and TURSO_AUTH_TOKEN are set (e.g. on Vercel).
 # Ready-built for Python 3.12 (Vercel); on 3.14 it would need a Rust build, and local runs use SQLite anyway.
 libsql>=0.1.11; python_version < "3.14"
+# Encrypts the stored Gmail sign-in.
+cryptography>=43

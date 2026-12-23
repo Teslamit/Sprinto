@@ -15,7 +15,9 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from app import db, problems
 from app import orchestrator as orch
+from app.agents import controls
 from app.integrations import calendar as cal
+from app.integrations import mailer
 
 IST = timezone(timedelta(hours=5, minutes=30), "IST")
 DURATION = timedelta(minutes=30)
@@ -150,6 +152,15 @@ def _company(company_id: int) -> dict:
     return c
 
 
+def _guest(email: str | None, adapter) -> str | None:
+    """Who gets the calendar invitation. It follows the same switch as the emails: nobody real hears from Sprinto before that."""
+    if adapter.simulated or not email:
+        return email
+    if not mailer.live() or email.lower().endswith(".example"):
+        return None
+    return controls.redirect(email)[0]  # with the test inbox on, the invitation goes there too
+
+
 def book(company_id: int, start_value: str | datetime, *, tentative: bool = False, actor: str = "schedule",
          notes: str | None = None, booked_by: str = "you", contact_id: int | None = None) -> dict:
     company = _company(company_id)
@@ -163,10 +174,7 @@ def book(company_id: int, start_value: str | datetime, *, tentative: bool = Fals
     adapter = cal.get_calendar(for_demo_company=bool(company["is_demo"]))
     title = f"Sprinto intro — {company['name']}"
     adapter.request_key = f"sprinto-{company_id}-{start.isoformat()}"  # the same booking can never make two events
-    guest = None if tentative else (contact or {}).get("email")
-    if guest and not adapter.simulated:
-        from app.agents import controls
-        guest = controls.redirect(guest)[0]  # with the test inbox on, the invitation goes there too
+    guest = None if tentative else _guest((contact or {}).get("email"), adapter)
     try:
         external = adapter.create_event(start, start + DURATION, title, guest)
     except cal.CalendarError as exc:
@@ -188,7 +196,8 @@ def book(company_id: int, start_value: str | datetime, *, tentative: bool = Fals
                               propose_slots(3, is_demo=bool(company["is_demo"])))
     sim = " on the demo calendar (simulated)" if adapter.simulated else f" on {adapter.label}"
     db.log_event(actor, "decision", f"{'Held' if tentative else 'Booked'} {fmt(start)}{sim}" +
-                 (" — confirmed once the confirmation email is approved and sent" if tentative else ""),
+                 (" — confirmed once the confirmation email is approved and sent" if tentative else "") +
+                 (". No invitation was sent, because sending is off" if not tentative and not adapter.simulated and contact and not guest else ""),
                  company_id=company_id, detail={"meeting_id": mid})
     if not tentative:
         orch.transition(company_id, "meeting_booked", "meeting confirmed", agent=actor,
@@ -203,17 +212,16 @@ def confirm(meeting_id: int, actor: str = "schedule") -> None:
         return
     db.update("meetings", meeting_id, {"status": "confirmed", "updated_at": db.now_iso()})
     if not m["simulated"] and m["external_id"]:
-        company = db.one("SELECT is_demo FROM companies WHERE id = ?", (m["company_id"],))
         guest = db.one("SELECT email FROM contacts WHERE id = ?", (m["contact_id"],))
-        adapter = cal.get_calendar(for_demo_company=bool(company["is_demo"]))
-        if guest and guest["email"] and hasattr(adapter, "invite"):
-            from app.agents import controls
-            try:
-                adapter.invite(m["external_id"], controls.redirect(guest["email"])[0])
+        try:
+            adapter = cal.calendar_of(m)
+            to = _guest((guest or {}).get("email"), adapter)
+            if to and hasattr(adapter, "invite"):
+                adapter.invite(m["external_id"], to)
                 db.update("meetings", meeting_id, {"invited_at": db.now_iso()})
-            except cal.CalendarError as exc:
-                problems.record("calendar", exc.kind, str(exc), "schedule")
-                db.log_event(actor, "error", "The call is booked, but the calendar invitation was not sent", company_id=m["company_id"])
+        except cal.CalendarError as exc:
+            problems.record("calendar", exc.kind, str(exc), "schedule")
+            db.log_event(actor, "error", "The call is booked, but the calendar invitation was not sent", company_id=m["company_id"])
     start = datetime.fromisoformat(m["start_utc"])
     db.log_event(actor, "decision", f"Meeting confirmed for {fmt(start)}" + (" (simulated calendar)" if m["simulated"] else ""),
                  company_id=m["company_id"])
@@ -231,10 +239,9 @@ def reschedule(meeting_id: int, new_start: str | datetime, actor: str = "schedul
     if problems:
         raise SchedulingError("That time breaks the scheduling rules", problems,
                               propose_slots(3, is_demo=bool(company["is_demo"]), exclude_meeting=meeting_id))
-    adapter = cal.get_calendar(for_demo_company=bool(company["is_demo"]))
     try:
         if m["external_id"]:
-            adapter.update_event(m["external_id"], start, start + DURATION)
+            cal.calendar_of(m).update_event(m["external_id"], start, start + DURATION)
     except cal.CalendarError as exc:
         raise SchedulingError(f"Calendar error: {exc}") from exc
     old = datetime.fromisoformat(m["start_utc"])
@@ -274,10 +281,9 @@ def cancel(meeting_id: int, reason: str = "", actor: str = "schedule") -> dict:
     if not m or m["status"] == "cancelled":
         raise SchedulingError("Meeting not found or already cancelled")
     company = db.one("SELECT * FROM companies WHERE id = ?", (m["company_id"],))
-    adapter = cal.get_calendar(for_demo_company=bool(company["is_demo"]))
     try:
         if m["external_id"]:
-            adapter.cancel_event(m["external_id"])
+            cal.calendar_of(m).cancel_event(m["external_id"])
     except cal.CalendarError as exc:
         raise SchedulingError(f"Calendar error: {exc}") from exc
     db.update("meetings", meeting_id, {"status": "cancelled", "notes": reason or m["notes"], "updated_at": db.now_iso()})

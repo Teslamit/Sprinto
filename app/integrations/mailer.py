@@ -3,7 +3,8 @@
 Default is a simulated outbox: the message is recorded with
 delivery="simulated" and nothing leaves the machine. Real SMTP delivery needs
 SMTP credentials *and* OUTREACH_LIVE_SEND=true, so a configured mailbox can
-never send by accident. Demo (`*.example`) recipients are always simulated.
+never send by accident. Gmail sends once the Growth Lead signed in with Google and
+switched sending on; it is used before SMTP. Demo (`*.example`) recipients are always simulated.
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 
 from app import config
+from app.integrations import gmail
 
 
 class DeliveryError(Exception):
@@ -59,21 +61,33 @@ def html_from_text(body: str) -> str | None:
             + "".join(blocks) + "</div>")
 
 
-def deliver(to_email: str, subject: str, body: str) -> tuple[str, str]:
-    """Return (delivery mode, message id)."""
+def live() -> bool:
+    """Approved emails really leave: through Gmail, or through the mail server that is set up."""
+    return gmail.sending() or config.settings.smtp_enabled
+
+
+def deliver(to_email: str, subject: str, body: str, contact_id: int | None = None) -> tuple[str, str, str | None]:
+    """Return (delivery mode, message id, conversation id). With `contact_id`, Gmail keeps the email in that person's conversation."""
     s = config.settings
-    if not s.smtp_enabled or to_email.endswith(".example"):
-        return "simulated", f"sim-{uuid.uuid4().hex[:12]}"
+    if not live() or to_email.lower().endswith(".example"):
+        return "simulated", f"sim-{uuid.uuid4().hex[:12]}", None
     msg = EmailMessage()
-    msg["From"] = s.smtp_from
     msg["To"] = to_email
     msg["Subject"] = subject
-    msg_id = f"<{uuid.uuid4().hex}@sprinto-growth-agent>"
-    msg["Message-ID"] = msg_id
     msg.set_content(body)
     rich = html_from_text(body)
     if rich:
         msg.add_alternative(rich, subtype="html")
+    if gmail.sending():
+        try:
+            return ("gmail", *gmail.send(msg, contact_id))
+        except gmail.GoogleError as exc:
+            if exc.maybe_sent:
+                raise DeliveryUnknown(str(exc)) from exc
+            raise DeliveryError(str(exc), "bad_data" if exc.kind == "missing" else exc.kind) from exc
+    msg["From"] = s.smtp_from
+    msg_id = f"<{uuid.uuid4().hex}@sprinto-growth-agent>"
+    msg["Message-ID"] = msg_id
     try:
         smtp = smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=20)  # type: ignore[arg-type]
     except (smtplib.SMTPException, OSError) as exc:
@@ -98,4 +112,4 @@ def deliver(to_email: str, subject: str, body: str) -> tuple[str, str]:
             smtp.quit()
         except (smtplib.SMTPException, OSError):
             pass
-    return "smtp", msg_id
+    return "smtp", msg_id, None

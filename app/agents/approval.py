@@ -17,7 +17,7 @@ from app import db
 from app import orchestrator as orch
 from app import problems
 from app.agents import controls, draft_checks, learning
-from app.integrations import mailer
+from app.integrations import gmail, mailer
 
 
 class ApprovalError(Exception):
@@ -223,7 +223,7 @@ def send(draft_id: int) -> dict:
         raise ApprovalError("Already being sent")
     address, inbox = controls.redirect(contact["email"])
     try:
-        delivery, external_id = mailer.deliver(address, d["subject"], d["body"])
+        delivery, external_id, thread_id = mailer.deliver(address, d["subject"], d["body"], None if inbox else contact["id"])
     except mailer.DeliveryUnknown as exc:
         orch.mark_unconfirmed(draft_id, d["company_id"], problems.redact(str(exc)).lower())
         raise ApprovalError("The mail server did not confirm this email, so it may or may not have gone out. "
@@ -241,9 +241,9 @@ def send(draft_id: int) -> dict:
     except Exception:  # anything unforeseen while handing it over: treat it as possibly sent, never as safe to repeat
         orch.mark_unconfirmed(draft_id, d["company_id"], "an unexpected problem interrupted it")
         raise
-    if delivery == "smtp":
+    if delivery != "simulated":
         problems.ok("email")
-    return _record_sent(d, company, contact, delivery, external_id, inbox)
+    return _record_sent(d, company, contact, delivery, external_id, inbox, thread_id)
 
 
 def resolve_unconfirmed(draft_id: int, was_sent: bool) -> dict:
@@ -255,7 +255,7 @@ def resolve_unconfirmed(draft_id: int, was_sent: bool) -> dict:
     if was_sent:
         contact = db.one("SELECT * FROM contacts WHERE id = ?", (d["contact_id"],))
         db.log_event("approval", "approval", f"Growth Lead confirmed that email #{draft_id} did go out", company_id=d["company_id"])
-        return _record_sent(d, company, contact, "smtp", "confirmed-by-hand", None)
+        return _record_sent(d, company, contact, "gmail" if gmail.sending() else "smtp", None, None)
     db.update("drafts", draft_id, {"status": "approved", "updated_at": db.now_iso()})
     db.update("companies", d["company_id"], {"next_action": "Send approved email"})
     db.log_event("approval", "approval", f"Growth Lead confirmed that email #{draft_id} did not go out; it can be sent again",
@@ -263,15 +263,16 @@ def resolve_unconfirmed(draft_id: int, was_sent: bool) -> dict:
     return {"draft": _draft(draft_id), "delivery": None, "message_id": None}
 
 
-def _record_sent(d: dict, company: dict, contact: dict, delivery: str, external_id: str, inbox: str | None) -> dict:
+def _record_sent(d: dict, company: dict, contact: dict, delivery: str, external_id: str | None, inbox: str | None, thread_id: str | None = None) -> dict:
     draft_id = d["id"]
     now = db.now_iso()
     db.update("drafts", draft_id, {"status": "sent", "sent_at": now, "updated_at": now})
     msg_id = db.insert("messages", {
         "company_id": d["company_id"], "contact_id": contact["id"], "draft_id": draft_id, "direction": "out",
         "subject": d["subject"], "body": d["body"], "delivery": delivery, "delivered_to": inbox,
+        "external_id": external_id, "thread_id": None if inbox else thread_id,
         "body_hash": content_hash(d["subject"], d["body"]) + f":{draft_id}", "created_at": now})
-    label = "Simulated send (no email left this machine)" if delivery == "simulated" else "Sent via SMTP"
+    label = {"simulated": "Simulated send (no email left this machine)", "gmail": "Sent from Gmail"}.get(delivery, "Sent via SMTP")
     to = f"your test inbox instead of {contact['email']}" if inbox else contact["email"]
     db.log_event("outreach", "tool", f"{label} to {to}: “{d['subject']}”", company_id=d["company_id"],
                  detail={"delivery": delivery, "external_id": external_id, "message_id": msg_id})
