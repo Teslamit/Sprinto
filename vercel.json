@@ -4,7 +4,7 @@
   "crons": [{ "path": "/api/cron/morning", "schedule": "30 3 * * 1-5" }],
   "functions": {
     "app/main.py": {
-      "maxDuration": 60,
+      "maxDuration": 180,
       "excludeFiles": "{tests/**,scripts/**,data/**,.claude/**,*.md}"
     }
   }

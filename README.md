@@ -34,7 +34,7 @@ python -m pytest -q
 ## Deploy to Vercel
 
 The repo deploys as-is: Vercel finds the FastAPI app in `app/main.py`, installs `requirements.txt`, uses Python
-from `.python-version`, and serves `static/` from its CDN. `vercel.json` sets a 60 s function limit.
+from `.python-version`, and serves `static/` from its CDN. `vercel.json` sets a 180 s function limit, so a slow AI answer is never cut off halfway.
 
 1. Import the GitHub repo in Vercel (no build settings to change).
 2. Add the keys you use under **Settings → Environment Variables**: `HUNTER_API_KEY`, `GROQ_API_KEY`,

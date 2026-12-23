@@ -424,7 +424,7 @@ def recover_interrupted() -> int:
     return len(rows)
 
 
-ABANDONED = 3  # minutes: a request on the host lives 60 seconds and a step takes well under a minute
+ABANDONED = 3  # minutes: no request on the host lives longer (maxDuration in vercel.json), so a step older than this has no one doing it
 
 
 def requeue_abandoned() -> int:
@@ -481,7 +481,7 @@ _in_hand = 0    # steps this instance is doing right now
 _awake_lock = threading.Lock()
 
 
-def stay_awake(seconds: float, more: Callable[[], bool], limit: float = 55) -> None:
+def stay_awake(seconds: float, more: Callable[[], bool], limit: float = 170) -> None:
     global _awake
     start = time.monotonic()
     with _awake_lock:
