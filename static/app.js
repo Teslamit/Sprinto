@@ -1647,7 +1647,7 @@ async function pageOverview(main) {
       dh.innerHTML = detail(items.find((x) => x.key === el.dataset.sel)); seat();
     });
   }
-  state.live = async () => { if (agentsBusy()) await pageOverview(main); };
+  state.live = async () => { if (agentsBusy() && !lv.edit) await pageOverview(main); };
 }
 
 // The path from a list of websites to a booked meeting, with the one next step highlighted.

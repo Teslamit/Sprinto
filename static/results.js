@@ -31,7 +31,9 @@ function mountLive(slot) {
     lv.el.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-point]")) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent("click", { bubbles: true })); } });
   }
   slot.replaceWith(lv.el);
-  if (lv.edit && !state.dirty) { lv.edit = false; lvReview(true); }
+  // state.live is only empty when you arrive from another page. A refresh of this page keeps the open editor and the cursor
+  if (lv.edit && !state.dirty && !state.live) { lv.edit = false; lvReview(true); }
+  else if (lv.edit && document.activeElement === document.body) $("#lv-e", lv.el)?.focus({ preventScroll: true });
   clearInterval(lv.timer);
   lv.timer = setInterval(() => { if (!lv.el.isConnected) return clearInterval(lv.timer); if (document.visibilityState === "visible") lvLoad(); }, 3000);
   return lvLoad();
@@ -173,7 +175,7 @@ async function lvDraft(id) {
   lv.draft = at?.id ?? null; lv.place = Math.max(0, q.indexOf(at)); // when this one is sent, the next one takes its place
   if (!at) { lv.full = null; return lvReview(); }
   if (lv.full?.id !== at.id || lv.stamp !== `${at.id}${at.status}${at.updated_at}`) {
-    try { const full = await api("GET", `/api/drafts/${at.id}`); if (lv.draft !== at.id) return; lv.full = full; lv.stamp = `${at.id}${at.status}${at.updated_at}`; }
+    try { const full = await api("GET", `/api/drafts/${at.id}`); if (lv.draft !== at.id || (lv.edit && id === undefined)) return; lv.full = full; lv.stamp = `${at.id}${at.status}${at.updated_at}`; }
     catch (e) { if (e.status !== 404) toast(e.message, "error"); return; }
   }
   lvReview();
