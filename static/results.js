@@ -18,7 +18,7 @@ function mountLive(slot) {
   if (!lv.el) {
     lv.el = document.createElement("section");
     lv.el.className = "lv"; lv.el.id = "live-results"; lv.el.setAttribute("aria-label", "Live results");
-    lv.el.innerHTML = `<header class="lv-head"><div><h2>Sprinto outreach agent - live results</h2><p data-b="who"></p></div><span class="lv-live" data-b="pulse" role="status"></span></header>
+    lv.el.innerHTML = `<header class="lv-head"><div><h2>Sprinto outreach agent - live results</h2><p data-b="who"></p></div><div class="lv-side"><a class="link" href="/how" target="_blank" rel="noopener">How it works</a><span class="lv-live" data-b="pulse" role="status"></span></div></header>
       <div class="lv-steps">${[["fits", "ICP-fit companies"], ["review", "Review and send"], ["talks", "Live conversations and results"]].map(([k, l], i) => `<button type="button" data-step="${k}"><span class="lv-n">${i + 1}</span><b>${l}</b><em data-b="step-${k}"></em></button>`).join("")}</div>
       <div class="lv-r lv-ra">${lvBox("fits", 1, "ICP-fit companies <small>(minimum 3)</small>")}${lvBox("review", 2, "Review and send")}</div>
       <div class="lv-r">${lvBox("counters", 3, "Counters")}</div>

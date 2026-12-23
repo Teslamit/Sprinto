@@ -54,7 +54,7 @@ def valid(cookie: str | None) -> bool:
 
 
 def allowed(path: str, cookie: str | None) -> bool:
-    return not enabled() or path.startswith(PUBLIC) or valid(cookie)
+    return not enabled() or path == "/how" or path.startswith(PUBLIC) or valid(cookie)
 
 
 def check_password(given: str, who: str) -> bool | None:

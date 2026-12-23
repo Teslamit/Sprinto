@@ -284,3 +284,15 @@ def test_a_used_up_allowance_stops_the_reply_test_and_keeps_what_is_done(client)
     _with_groq(script)
     part = client.post("/api/evals/run").json()
     assert part["done"] == 5 and "no credit or requests left" in part["stopped"] and not part["finished"]
+
+
+def test_the_front_page_explains_sprinto_without_showing_the_workspace(client, monkeypatch):
+    import dataclasses
+    from app import config, story
+    monkeypatch.setattr(config, "settings", dataclasses.replace(config.settings, password="only-for-this-test"))
+    page, how = client.get("/login").text, client.get("/how").text  # both open without signing in
+    assert 'name="password"' in page and 'name="password"' not in how and 'href="/"' in how
+    for text in (page, how):
+        at = [text.index(h) for h in ("The problem", "The solution proposed", "How it works")]
+        assert at == sorted(at) and all(step in text for _, steps in story.STAGES for step, _, _ in steps)
+    assert client.get("/however", follow_redirects=False).headers["location"] == "/login"

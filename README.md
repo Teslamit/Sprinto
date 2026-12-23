@@ -4,7 +4,34 @@ An AI growth teammate for Sprinto's Growth Lead. It finds companies that are lik
 each one against your rules, picks the right person, writes a personal email from sourced facts, and waits for you.
 After you approve, it sends, reads the reply, offers meeting times, books the call and keeps the CRM up to date.
 
-**Live app:** https://sprinto-nu.vercel.app (sign-in required)
+**Live app:** https://sprinto-nu.vercel.app
+
+## Contents
+
+[Problem](#the-problem) · [Solution](#the-solution-proposed) · [How it works](#how-it-works) · [How each agent works](#how-each-agent-works) · [Important features](#important-features) ·
+[Screens](#screens) · [Run it](#run-it) · [Deploy to Vercel](#deploy-to-vercel) · [Tests](#tests-and-evaluation) ·
+[Architecture](#architecture) · [Limits](#good-to-know)
+
+## The problem
+
+Sprinto sells to companies that suddenly need a security certificate, often because a large customer asked for one.
+Reaching them at the right moment by hand is hard:
+
+- **Finding companies is slow.** The signs that a company needs compliance are spread over news, websites and job pages.
+- **Emails feel generic.** Writing something personal to the right person takes research that rarely gets done.
+- **AI that sends by itself is risky.** One wrong claim, or one email to somebody who opted out, harms your name.
+- **Replies get lost.** Answers, meeting times and CRM notes live in different places.
+
+## The solution proposed
+
+One agent that does the research, the writing and the follow-through, and leaves every decision to send with you.
+
+| Problem | What Sprinto does |
+|---|---|
+| Finding companies is slow | **It finds and scores them.** Sprinto reads those sources and gives every company points for six rules you can change. |
+| Emails feel generic | **It writes from facts.** It picks the person who owns compliance and uses only facts it found, each with its link. |
+| AI that sends by itself is risky | **You approve every email.** Nothing leaves without your click, and an opt-out always stops the emails. |
+| Replies get lost | **It carries on to the call.** It reads the reply, writes an answer with free times, books the call and updates the CRM. |
 
 | Light | Dark |
 |---|---|
@@ -12,13 +39,17 @@ After you approve, it sends, reads the reply, offers meeting times, books the ca
 
 *Every company and person in these screenshots is fictional demo data.*
 
-## Contents
+## How it works
 
-[The process](#the-process) · [How each agent works](#how-each-agent-works) · [Important features](#important-features) ·
-[Screens](#screens) · [Run it](#run-it) · [Deploy to Vercel](#deploy-to-vercel) · [Tests](#tests-and-evaluation) ·
-[Architecture](#architecture) · [Limits](#good-to-know)
+Twelve steps in four stages. Blue steps are done by the agent. Yellow steps wait for you.
 
-## The process
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/process-dark.svg">
+  <img src="docs/process-light.svg" alt="Find the companies: find, read the website, score the fit. Write the first email: find the person, write the email, you approve, and your edits teach the agent. Handle the reply: send, read the reply, write the answer. Book the call: you approve, book the call, update the CRM." width="100%">
+</picture>
+
+<details>
+<summary>The same process as one chart</summary>
 
 ```mermaid
 flowchart LR
@@ -37,6 +68,10 @@ flowchart LR
   M -. better drafts .-> E
 ```
 
+</details>
+
+### Who does what
+
 | Step | The agent | You |
 |---|---|---|
 | 1. Find | Reads funding news, or takes websites you paste, a CSV or demo companies | Choose the source and press the button |
@@ -44,11 +79,11 @@ flowchart LR
 | 3. Qualify | Scores the company out of 100 on six rules | Decide the borderline ones |
 | 4. Contact | Scores the people Hunter.io finds and chooses the best one | Pick someone else if you like |
 | 5. Draft | Writes a short email that uses only stored facts | Read it, edit it or ask for a new version |
-| 6. Send | Sends the approved text, and nothing else | **Approve and send** |
-| 7. Reply | Labels the reply, shows the words that decided it, and writes an answer | **Approve and send** the answer |
-| 8. Meeting | Offers free times, books the chosen one and invites the prospect | Prepare with the brief |
-| 9. CRM | Copies the company, person, emails and meeting to HubSpot | Nothing |
-| 10. Learn | Notices what you keep changing and applies it to new drafts | Accept or remove a rule |
+| 6 and 7. Send | Sends the approved text, and nothing else | **Approve and send** |
+| 8 to 10. Reply | Labels the reply, shows the words that decided it, and writes an answer | **Approve and send** the answer |
+| 11. Meeting | Offers free times, books the chosen one and invites the prospect | Prepare with the brief |
+| 12. CRM | Copies the company, person, emails and meeting to HubSpot | Nothing |
+| Always. Learn | Notices what you keep changing and applies it to new drafts | Accept or remove a rule |
 
 With no reply, a follow-up is drafted 3, 7 and 14 working days after the first email. It also needs your approval.
 
@@ -218,8 +253,8 @@ python scripts/bench_http.py
 
 | Check (23 December 2026) | Result |
 |---|---|
-| Automated tests on SQLite | 288 passed |
-| Automated tests on Postgres | 290 passed |
+| Automated tests on SQLite | 289 passed |
+| Automated tests on Postgres | 291 passed |
 | Practice replies read correctly by the built-in rules | 68 of 68 |
 | Opt-outs caught, and false opt-outs | 6 of 6, and 0 |
 | Practice companies judged correctly | 10 of 10 |

@@ -1409,6 +1409,11 @@ def login_page(request: Request):
     return _page(pages.login())
 
 
+@app.get("/how")
+def how_page():
+    return _page(pages.how())
+
+
 @app.post("/login")
 def login_submit(request: Request, password: str = Form("")):
     if not auth.enabled():
