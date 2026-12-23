@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sprinto Growth Agent</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23116a5b'/%3E%3Cpath d='M10 17l4 4 8-10' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232b69dc'/%3E%3Cpath d='M10 17l4 4 8-10' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <script>try { const t = localStorage.getItem("sprinto-theme"); if (t) document.documentElement.dataset.theme = t; if (localStorage.getItem("sprinto-rail") === "1") document.documentElement.dataset.rail = "1"; } catch {}
     /* icon rail: chosen on a laptop, always on a tablet-sized window (navigation never disappears) */
     if (document.documentElement.dataset.rail === "1" ? matchMedia("(min-width: 561px)").matches : matchMedia("(min-width: 561px) and (max-width: 960px)").matches) document.documentElement.classList.add("is-rail");</script>
@@ -16,35 +16,39 @@
   <link rel="stylesheet" href="/static/layout.css">
   <link rel="stylesheet" href="/static/theme.css">
   <link rel="stylesheet" href="/static/nav.css">
+  <link rel="stylesheet" href="/static/finish.css">
 </head>
 <body>
   <div class="app sb-app">
     <!-- phones and tablets: a slim bar with the menu button; the sidebar opens over the page as a drawer -->
     <header class="mbar" aria-label="App bar">
       <button class="mbar-btn" id="sb-open" type="button" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">
-        <svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span class="mbar-dot" id="mbar-dot" hidden></span>
+        <svg class="svg ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M228,128a12,12,0,0,1-12,12H40a12,12,0,0,1,0-24H216A12,12,0,0,1,228,128ZM40,76H216a12,12,0,0,0,0-24H40a12,12,0,0,0,0,24ZM216,180H40a12,12,0,0,0,0,24H216a12,12,0,0,0,0-24Z"/></svg><span class="mbar-dot" id="mbar-dot" hidden></span>
       </button>
       <a class="mbar-brand" href="#/overview" aria-label="Sprinto Growth, overview">
-        <span class="brand-mark"><svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span><span class="brand-name">Sprinto Growth</span>
+        <span class="brand-mark"><svg class="svg ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z"/></svg></span><span class="brand-name">Sprinto Growth</span>
       </a>
       <button class="mbar-btn" type="button" data-finder aria-label="Go to a page, company or task">
-        <svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <svg class="svg ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M232.49,215.51,185,168a92.12,92.12,0,1,0-17,17l47.53,47.54a12,12,0,0,0,17-17ZM44,112a68,68,0,1,1,68,68A68.07,68.07,0,0,1,44,112Z"/></svg>
       </button>
     </header>
     <div class="sb-scrim" id="sb-scrim" hidden></div>
     <aside class="sidebar" id="sidebar" aria-label="Main navigation">
       <div class="sb-head">
         <a class="brand sb-brand" href="#/overview">
-          <span class="brand-mark"><svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+          <span class="brand-mark"><svg class="svg ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z"/></svg></span>
           <span class="sb-fade"><span class="brand-name">Sprinto Growth</span><span class="brand-sub">AI growth agent</span></span>
         </a>
+        <button class="sb-tool sb-railbtn" id="sb-rail" type="button" aria-controls="sidebar" aria-label="Expand or collapse the menu">
+          <svg class="svg ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M184.49,119.51a12,12,0,0,1,0,17l-72,72a12,12,0,0,1-17-17L147,140H32a12,12,0,0,1,0-24H147L95.51,64.49a12,12,0,0,1,17-17ZM216,28a12,12,0,0,0-12,12V216a12,12,0,0,0,24,0V40A12,12,0,0,0,216,28Z"/></svg>
+        </button>
         <button class="sb-close" id="sb-close" type="button" aria-label="Close menu">
-          <svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          <svg class="svg ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z"/></svg>
         </button>
       </div>
       <div class="nextstep-slot sb-next" id="nextstep"></div>
       <button class="sb-search" id="finder-btn" type="button" data-finder data-tip="Search (Ctrl K)" aria-label="Go to a page, company or task">
-        <svg class="svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <svg class="svg ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M232.49,215.51,185,168a92.12,92.12,0,1,0-17,17l47.53,47.54a12,12,0,0,0,17-17ZM44,112a68,68,0,1,1,68,68A68.07,68.07,0,0,1,44,112Z"/></svg>
         <span class="sb-fade sb-search-l">Search</span><kbd class="sb-fade">Ctrl K</kbd>
       </button>
       <div class="sb-navwrap">
@@ -57,6 +61,19 @@
   </div>
   <div class="sb-tip" id="sb-tip" role="tooltip" hidden></div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
+  <script src="/static/icons.js"></script>
+  <script src="/static/ui.js"></script>
+  <script src="/static/drag.js"></script>
+  <script src="/static/particles.js"></script>
+  <script src="/static/panel.js"></script>
+  <script src="/static/board.js"></script>
+  <script src="/static/integrations.js"></script>
+  <script src="/static/art.js"></script>
+  <script src="/static/learning.js"></script>
+  <script src="/static/pipe.js"></script>
+  <script src="/static/activity.js"></script>
+  <script src="/static/settings.js"></script>
+  <script src="/static/proof.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

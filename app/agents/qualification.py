@@ -1,6 +1,6 @@
 """ICP Qualification Agent.
 
-Per-criterion verdicts (met / partial / not_met / unknown) come from Claude
+Per-criterion verdicts (met / partial / not_met / unknown) come from Groq
 when configured, or from rules otherwise. Either way:
 * a "met"/"partial" verdict must cite stored evidence, or it is downgraded to
   "unknown" (no unsupported claims);
@@ -16,6 +16,7 @@ from app.llm import LLMError, get_llm, obj
 
 DEFAULT_RUBRIC = {
     "threshold": 65,
+    "ask_from": 40,  # from here up to the pass mark the Growth Lead decides; below it the company is dropped
     "review_unknown_share": 0.4,
     "criteria": [
         {"id": "b2b_saas", "label": "B2B SaaS business", "weight": 25, "required": True, "signals": ["saas", "b2b"],
@@ -62,6 +63,9 @@ def validate_rubric(rubric: dict) -> dict:
     if sum(c["weight"] for c in rubric["criteria"]) <= 0:
         raise ValueError("Total weight must be positive")
     rubric.setdefault("review_unknown_share", 0.4)
+    ask = rubric.setdefault("ask_from", DEFAULT_RUBRIC["ask_from"])
+    if not isinstance(ask, (int, float)) or not 0 <= ask <= 100:
+        raise ValueError("The score to ask you from must be between 0 and 100")
     return rubric
 
 
@@ -128,6 +132,9 @@ def score(rubric: dict, verdicts: list[dict]) -> dict:
     elif unknown_w / total >= rubric.get("review_unknown_share", 0.4):
         decision = "needs_review"
         reason = f"Not enough public information: {round(100 * unknown_w / total)}% of the rubric weight is unknown"
+    elif value >= rubric.get("ask_from", DEFAULT_RUBRIC["ask_from"]):
+        decision = "needs_review"
+        reason = f"Score {value:g} is close to the {rubric['threshold']} threshold, so you decide"
     else:
         decision = "disqualified"
         reason = f"Score {value:g} is below the {rubric['threshold']} threshold"
@@ -179,7 +186,7 @@ def _llm_verdicts(ctx, rubric, company, evidence) -> tuple[list[dict], str] | No
               f"Funding: {company.get('funding_stage') or 'unknown'}.\n\nRubric:\n{crit}\n\nEvidence:\n{ev or '(none)'}\n\n"
               "Return one verdict per criterion and a one-sentence summary.")
     try:
-        data = ctx.tool(f"Claude ({llm.name}): judge ICP criteria",
+        data = ctx.tool(f"Groq ({llm.name}): judge ICP criteria",
                         lambda: llm.json(system=SYSTEM, prompt=prompt, schema=schema, effort="low", max_tokens=3000),
                         lambda r: f"{len(r.get('verdicts', []))} verdicts")
     except LLMError as exc:
@@ -259,17 +266,25 @@ def override(company_id: int, decision: str, note: str) -> None:
     """Human override of the ICP decision (recorded, never silent)."""
     if decision not in ("qualified", "disqualified"):
         raise ValueError("Decision must be 'qualified' or 'disqualified'")
+    note = (note or "").strip()[:300]
+    if len(note) < 3:
+        raise ValueError("Say in a few words why you decided differently. The agent learns from the reason")
     company = db.one("SELECT * FROM companies WHERE id = ?", (company_id,))
     if not company:
         raise LookupError("Company not found")
-    if company["status"] not in ("needs_review", "disqualified", "contact_missing", "failed", "cancelled", "qualifying"):
+    allowed = {"needs_review", "disqualified", "contact_missing", "failed", "cancelled", "qualifying"}
+    if decision == "disqualified":  # a person may still say no while the email waits; that email is withdrawn
+        allowed |= {"qualified", "rejected", "awaiting_approval", "approved"}
+    if company["status"] not in allowed:
         raise orch.TransitionError(f"Cannot override qualification while status is '{company['status']}'")
+    if decision == "disqualified":
+        orch.withdraw_drafts(company_id, company["status"])
     last = db.one("SELECT * FROM qualifications WHERE company_id = ? ORDER BY id DESC LIMIT 1", (company_id,))
     db.insert("qualifications", {
         "company_id": company_id, "score": last["score"] if last else 0, "decision": decision,
         "confidence": last["confidence"] if last else 0, "criteria_json": last["criteria_json"] if last else "[]",
         "missing_json": last["missing_json"] if last else "[]",
-        "rationale": f"Overridden by Growth Lead: {note or 'no note'}." + (f" Previous: {last['rationale']}" if last else ""),
+        "rationale": f"Overridden by Growth Lead: {note.rstrip('.')}." + (f" Previous: {last['rationale']}" if last else ""),
         "engine": "human", "overridden": 1, "created_at": db.now_iso()})
     db.update("companies", company_id, {"icp_decision": decision, "updated_at": db.now_iso()})
     db.log_event("approval", "approval", f"Growth Lead overrode ICP decision → {decision}" + (f": {note}" if note else ""),

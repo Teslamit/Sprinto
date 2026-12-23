@@ -7,7 +7,7 @@ EXPECTED = {
     "patchworkhealth.example": "awaiting_approval", "orbitly.example": "awaiting_approval",
     "quillstack.example": "awaiting_approval", "tessellate.example": "awaiting_approval",
     "cartwheel.example": "disqualified", "fernway.example": "disqualified",
-    "northwindcloud.example": "disqualified", "brightdesk.example": "needs_review",
+    "northwindcloud.example": "needs_review", "brightdesk.example": "needs_review",
 }
 
 

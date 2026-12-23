@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from app import db, demo_data
+from app import db, demo_data, problems
 from app import orchestrator as orch
 from app.integrations import contacts as source
 
@@ -31,6 +31,8 @@ TIERS = [
 ]
 LADDER = [t[0] for t in TIERS]
 TIER = {t[0]: t for t in TIERS}
+SMALL_TEAM = 50         # below this, nobody owns compliance yet: go straight to a founder
+MAX_PEOPLE = 4          # at most this many named people are looked up one by one
 MAX_PAID_SEARCHES = 3   # Hunter credits are limited: at most this many searches that return people, per company
 
 
@@ -47,6 +49,8 @@ def role_group(title: str) -> str | None:
 def priority_order(company: dict, categories: set[str]) -> tuple[list[str], str]:
     """The ladder is the same for every company: relevant owner first, then up. A step with nobody in it costs
     nothing, so an early-stage company with no compliance or security owner simply falls through to engineering."""
+    if company.get("employees") and company["employees"] < SMALL_TEAM:
+        return ["ceo", "cto", "eng", "security", "compliance"], f"has about {company['employees']} people, so a founder still decides this"
     has_function = bool(categories & {"hiring", "audit_prep", "mature_compliance"}) or "security_review" in categories
     later_stage = (company.get("funding_stage") or "") in {"Series B", "Series C", "Series D", "Series E", "Series F"}
     if has_function or later_stage:
@@ -60,7 +64,7 @@ def ladder_search(ctx, domain: str, order: list[str]) -> tuple[list[source.RawCo
     paid = 0
     for group in order:
         _, _, keywords, label = TIER[group]
-        people = ctx.tool(f"Hunter search: {label}", lambda k=keywords: source.search_live(domain, job_titles=k),
+        people = ctx.tool(f"Hunter search: {label}", lambda k=keywords: problems.call("hunter", "contacts", lambda: source.search_live(domain, job_titles=k)),
                           lambda r: f"{len(r)} people")
         paid += 1 if people else 0
         usable = [c for c in people if c.email and c.email_status not in ("invalid", "demo-invalid") and role_group(c.title) == group]
@@ -70,11 +74,55 @@ def ladder_search(ctx, domain: str, order: list[str]) -> tuple[list[source.RawCo
         if paid >= MAX_PAID_SEARCHES:
             break
     # last resort: any executive, so a company is not left empty-handed while a leader with an email exists
-    people = ctx.tool("Hunter search: any executive", lambda: source.search_live(domain, seniority="executive", department="executive,management,it"),
+    people = ctx.tool("Hunter search: any executive", lambda: problems.call("hunter", "contacts", lambda: source.search_live(domain, seniority="executive", department="executive,management,it")),
                       lambda r: f"{len(r)} people")
     usable = [c for c in people if c.email and c.email_status not in ("invalid", "demo-invalid")]
     steps.append({"step": "any executive", "people": len(people), "usable": len(usable)})
     return usable, steps
+
+
+PERSON = r"[A-Z][a-z]+(?: [A-Z]\.?)?(?: (?:de|van|von|di|la))? [A-Z][A-Za-z'’-]+"
+ROLE_WORDS = r"(?:Co-?[Ff]ounder(?: (?:and|&) (?:CEO|CTO|COO))?|Founder(?: (?:and|&) CEO)?|CEO|CTO|CISO|Chief [A-Z][a-z]+(?: [A-Z][a-z]+)? Officer|(?:VP|Head|Director) (?:of )?(?:Engineering|Security|Compliance))"
+NAMED = [re.compile(rf"\b({PERSON})\s*(?:,|\||–|-|:|\n)\s*({ROLE_WORDS})\b"), re.compile(rf"\b({ROLE_WORDS})(?:,|:)?\s+({PERSON})\b")]
+NOT_NAMES = re.compile(r"\b(The|Our|About|Contact|Read|Learn|More|Series|Meet|Team|Join|Get|New|San|United|Former|Chief|Head|Vice|Privacy|Terms)\b")
+
+
+def named_people(text: str) -> list[tuple[str, str]]:
+    """(name, title) for people a page introduces with their role, founders first."""
+    out: dict[str, str] = {}
+    for i, pattern in enumerate(NAMED):
+        for m in pattern.finditer(text or ""):
+            name, title = (m[1], m[2]) if i == 0 else (m[2], m[1])
+            if not NOT_NAMES.search(name) and name not in out:
+                out[name] = title
+    order = {"ceo": 0, "cto": 1, "security": 2, "compliance": 2, "eng": 3}
+    return sorted(out.items(), key=lambda p: order.get(role_group(p[1]) or "", 9))
+
+
+def people_from_pages(ctx, company: dict) -> tuple[list[source.RawContact], list[str]]:
+    """The email finder knows nobody by role: read the team page and the funding article for names, then ask for each
+    person's address. Returns (people with a usable address, what happened with each one)."""
+    from app.integrations import web
+    texts = ctx.tool("Read the team page and the funding article", lambda: web.fetch_people_pages(company["domain"], company.get("article_link")),
+                     lambda t: f"{len(t)} pages")
+    people, seen = [], set()
+    for text in [*texts, company.get("source_detail") or ""]:
+        for name, title in named_people(text):
+            if name not in seen:
+                seen.add(name)
+                people.append((name, title))
+    found, notes = [], []
+    for name, title in people[:MAX_PEOPLE]:
+        first, last = name.split()[0], name.split()[-1]
+        hit = ctx.tool(f"Hunter: address for {name}", lambda f=first, l=last: problems.call("hunter", "contacts", lambda: source.find_email(company["domain"], f, l)),
+                       lambda r: "found" if r else "none")
+        if hit:
+            hit.name, hit.title = name, hit.title or title
+            found.append(hit)
+            notes.append(f"{name} ({title}) has an address")
+            break
+        notes.append(f"{name} ({title}) has no address, moved on")
+    return found, notes
 
 
 EMAIL_WEIGHT = {"verified": 1.0, "demo-verified": 1.0, "accept_all": 0.6, "demo-accept_all": 0.6,
@@ -108,6 +156,12 @@ def run(ctx: orch.AgentContext) -> orch.AgentResult:
         else:
             raw, steps = ladder_search(ctx, company["domain"], order)
             label = "Hunter.io"
+            if not raw:
+                article = db.one("SELECT link FROM articles WHERE company_id = ? ORDER BY id DESC LIMIT 1", (company["id"],))
+                raw, looked = people_from_pages(ctx, {**company, "article_link": (article or {}).get("link")})
+                steps.append({"step": "people named on the website or in the news", "people": len(looked), "usable": len(raw)})
+                if looked:
+                    ctx.log("decision", "Looked for people by name: " + "; ".join(looked), {"people": looked})
     except source.ContactSourceUnavailable as exc:
         ctx.log("decision", f"No contact source available: {exc}")
         ctx.transition("contact_missing", "no contact source", next_action="Add a contact manually")

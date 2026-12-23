@@ -1,7 +1,7 @@
 """Personalization Agent: writes the outreach email from stored evidence.
 
 The draft is built as structured parts (greeting, sentences tagged with the
-evidence they rely on, CTA, sign-off). Claude writes the parts when
+evidence they rely on, CTA, sign-off). Groq writes the parts when
 configured; otherwise a composer builds them from the strongest verbatim
 facts. In both cases learned preferences are then applied deterministically,
 and a grounding check rejects any number that does not appear in evidence.
@@ -39,6 +39,32 @@ def join_words(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
+DEFAULT_FACTS = [
+    "Sprinto automates evidence collection and continuous control monitoring for {frameworks}, so audits run on autopilot instead of spreadsheets.",
+    "Sprinto supports SOC 2, ISO 27001, HIPAA and GDPR.",
+    "Sprinto connects to the cloud and business tools a company already uses to collect evidence.",
+]
+
+
+def product_facts() -> list[str]:
+    """The only things the agent may say about Sprinto. Edited in Settings; the first one introduces Sprinto."""
+    return db.get_setting("product_facts") or DEFAULT_FACTS
+
+
+def save_product_facts(facts: list[str]) -> list[str]:
+    clean = [re.sub(r"\s+", " ", f).strip()[:300] for f in facts if f and f.strip()][:20]
+    if not clean:
+        raise ValueError("Keep at least one product fact: the first one introduces Sprinto in every email")
+    db.set_setting("product_facts", clean)
+    db.log_event("approval", "decision", f"Growth Lead updated the approved product facts ({len(clean)})")
+    return clean
+
+
+def with_company(subject: str) -> str:
+    """Every first email names the company in its subject."""
+    return subject if "{company}" in subject else f"{{company}}: {subject}"
+
+
 def describe(fact: dict, company: str) -> tuple[str, str] | None:
     """Return (observation clause, subject) for a fact, using only what the snippet says."""
     s, cat = fact["snippet"] or "", fact["category"]
@@ -53,7 +79,7 @@ def describe(fact: dict, company: str) -> tuple[str, str] | None:
         if roles:
             role, note = roles[0]
             extra = f" ({note})" if note and len(note) < 40 else ""
-            return f"you're hiring a {role}{extra}", f"Your {role} search"
+            return f"you're hiring a {role}{extra}", f"Your {role} search at {company}"
         return "you're hiring for security and compliance", f"Security hiring at {company}"
     if cat == "security_review":
         low = s.lower()
@@ -78,7 +104,7 @@ def describe(fact: dict, company: str) -> tuple[str, str] | None:
     if cat == "funding":
         m = re.search(r"(?i)series [a-h]", s)
         if m:
-            return f"you recently raised a {m.group(0).title()}", f"After the {m.group(0).title()}"
+            return f"you recently raised a {m.group(0).title()}", f"{company} after the {m.group(0).title()}"
     return None
 
 
@@ -112,8 +138,7 @@ def compose(evidence: list[dict], instruction: str | None) -> tuple[DraftStruct,
         # Never invent a personal hook: leave a placeholder the Growth Lead must fill before approval.
         d = DraftStruct(subject="Compliance at {company}", greeting="Hi {first},", paragraphs=[
             [Sentence("[Add a specific opening: the agent found no strong public signal for {company}]", "opening")],
-            [Sentence("Sprinto automates evidence collection and continuous control monitoring for SOC 2 and ISO 27001, "
-                      "so audits run on autopilot instead of spreadsheets.", "pitch")]],
+            [Sentence(product_facts()[0].replace("{frameworks}", "SOC 2 and ISO 27001"), "pitch")]],
             cta="Would a 30-minute walkthrough next week be useful?", sign_off="Best,\n{sender}")
         return d, ("No strong public signal was found, so the opening is left for you to write. "
                    "Approval is blocked until the placeholder is replaced."), [], 0.3
@@ -141,8 +166,7 @@ def compose(evidence: list[dict], instruction: str | None) -> tuple[DraftStruct,
     para2 = []
     if instruction != "shorter":
         para2.append(Sentence(BRIDGES[f1["category"]], "bridge", True))
-    para2.append(Sentence(f"Sprinto automates evidence collection and continuous control monitoring for {pitch_fw}, "
-                          "so audits run on autopilot instead of spreadsheets.", "pitch"))
+    para2.append(Sentence(product_facts()[0].replace("{frameworks}", pitch_fw), "pitch"))
     d = DraftStruct(subject=subject, greeting="Hi {first},", paragraphs=[para1, para2],
                     cta="Would a 30-minute walkthrough next week be useful?", sign_off="Best,\n{sender}")
     reasons = [f"Opens with “{clause1}” (from the {page_label(f1['source_url'])})"]
@@ -171,7 +195,8 @@ SYSTEM = ("You write first-touch outbound emails for Sprinto, which automates SO
           "proves you read the company's site, one sentence linking that signal to a compliance/security challenge, "
           "a one-sentence introduction of Sprinto, and a low-friction question as the call to action. 70–120 words. "
           "Use only facts from the evidence list and cite their ids on each sentence. No invented numbers, customer "
-          "names, metrics, or claims about Sprinto beyond what is stated. Use {first} for the recipient's first name "
+          "names, metrics, or claims about Sprinto beyond the approved product facts. No links, prices, discounts, "
+          "guarantees or percentages. The subject names the company. Use {first} for the recipient's first name "
           "and {company} for the company name.")
 
 
@@ -182,13 +207,16 @@ def _llm_compose(ctx, company, contact, evidence, prefs, instruction, qualificat
     ev = "\n".join(f"[{e['id']}] {e['kind']}/{e['category']}: {e['claim']}" + (f" — \"{e['snippet']}\"" if e["snippet"] else "")
                    + (f" ({page_label(e['source_url'])})" if e["source_url"] else "") for e in evidence)
     pref_text = "\n".join(f"- {learning.KIND_LABELS.get(p['kind'], p['kind'])}: {p['value']}" for p in prefs) or "(none yet)"
+    past = learning.similar_corrections("initial", ev)
     prompt = (f"Recipient: {contact['name']}, {contact['title']} at {company['name']}.\n"
               f"Why they qualified: {qualification or 'n/a'}\n\nEvidence:\n{ev}\n\n"
               f"The Growth Lead's learned writing preferences (follow them):\n{pref_text}\n\n"
+              + "Approved product facts (say nothing about Sprinto beyond these):\n" + "\n".join(f"- {x.replace('{frameworks}', 'SOC 2 and ISO 27001')}" for x in product_facts()) + "\n\n"
+              + (("How the Growth Lead corrected similar emails before (do not repeat what they changed):\n" + learning.corrections_text(past) + "\n\n") if past else "")
               + (f"Special instruction for this version: {INSTRUCTIONS[instruction]}.\n" if instruction in INSTRUCTIONS else "")
               + "Return the email as structured parts.")
     try:
-        data = ctx.tool(f"Claude ({llm.name}): draft email", lambda: llm.json(
+        data = ctx.tool(f"Groq ({llm.name}): draft email", lambda: llm.json(
             system=SYSTEM, prompt=prompt, schema=DRAFT_SCHEMA, effort="medium", max_tokens=3000),
             lambda r: f"subject “{r.get('subject', '')[:60]}”")
     except LLMError as exc:
@@ -209,6 +237,7 @@ def _llm_compose(ctx, company, contact, evidence, prefs, instruction, qualificat
         ctx.log("warning", "Model draft's opening did not cite evidence; using rules composer")
         return None
     evidence_text = " ".join((e["snippet"] or "") + " " + e["claim"] for e in evidence)
+    evidence_text += " " + " ".join(product_facts())
     body_text = " ".join(s.text for p in paragraphs for s in p) + " " + data.get("subject", "")
     stray = [n for n in re.findall(r"\d[\d,.]*%?", body_text) if n.rstrip(".,") not in evidence_text and n not in ("20", "30", "15")]
     if stray:
@@ -249,6 +278,7 @@ def generate(company: dict, contact: dict, instruction: str | None, ctx=None) ->
     d, applied = learning.apply_preferences(d, prefs)
     applied += apply_instruction(d, instruction)
     sender = db.get_setting("sender_name", "Alex from Sprinto")
+    d.subject = with_company(d.subject.replace(company["name"], "{company}"))
     subject, body = d.render(contact.get("first_name") or contact["name"].split()[0], company["name"], sender)
     return {"subject": subject, "body": body, "rationale": rationale, "evidence_ids": used, "confidence": confidence,
             "engine": engine, "applied": applied}

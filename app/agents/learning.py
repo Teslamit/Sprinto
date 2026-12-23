@@ -217,15 +217,16 @@ def aggregate() -> list[str]:
             support = len(drafts)
             explanation = (f"You removed this sentence from {support} approved draft(s)." if kind == "avoid_sentence"
                            else f"You removed the phrase “{value}” from {support} approved draft(s).")
-        status = "active" if support >= MIN_SUPPORT else "candidate"
+        # Enough matching edits make a rule *suggested*: it is only applied once the Growth Lead accepts it.
+        status = "suggested" if support >= MIN_SUPPORT else "candidate"
         existing = db.one("SELECT * FROM preferences WHERE key = ?", (key,))
         evidence = {"draft_ids": drafts, "observations": len(obs)}
         if existing:
             if existing["source"] == "manual":
                 continue
-            new_status = existing["status"] if existing["status"] in ("disabled", "removed") else status
-            if existing["status"] != new_status and new_status == "active":
-                changes.append(f"Preference now active — {KIND_LABELS.get(kind, kind)}: {value}")
+            new_status = existing["status"] if existing["status"] in ("disabled", "removed", "active") else status
+            if existing["status"] != new_status and new_status == "suggested":
+                changes.append(f"Rule suggested, waiting for your OK — {KIND_LABELS.get(kind, kind)}: {value}")
             db.update("preferences", existing["id"], {"value": value, "status": new_status, "support": support,
                                                       "explanation": explanation, "evidence_json": db.dumps(evidence),
                                                       "updated_at": db.now_iso()})
@@ -233,7 +234,7 @@ def aggregate() -> list[str]:
             db.insert("preferences", {"key": key, "kind": kind, "value": value, "status": status, "support": support,
                                       "source": "learned", "explanation": explanation,
                                       "evidence_json": db.dumps(evidence), "updated_at": db.now_iso()})
-            changes.append(("Preference now active — " if status == "active" else "New candidate preference (needs "
+            changes.append(("Rule suggested, waiting for your OK — " if status == "suggested" else "New candidate preference (needs "
                             f"{MIN_SUPPORT - support} more confirmation) — ") + f"{KIND_LABELS.get(kind, kind)}: {value}")
     return changes
 
@@ -243,6 +244,16 @@ def active_preferences() -> list[dict]:
 
 
 # ---------------------------------------------------------------- applying preferences
+
+def _drop_clause(text: str, phrase: str) -> str | None:
+    """“We collect evidence for SOC 2, so audits run on autopilot.” without its last clause, when what is left is still
+    a full sentence. None when the phrase is not in a closing “, so ...” / “, and ...” / “, which ...” clause."""
+    m = re.search(r",\s+(?:so|and|which|while|because)\b[^,]*$", text, flags=re.I)
+    if not m or phrase.lower() not in m[0].lower() or phrase.lower() in text[: m.start()].lower():
+        return None
+    head = text[: m.start()].rstrip(" ,;")
+    return f"{head}." if len(head.split()) >= 6 else None
+
 
 def apply_preferences(d: DraftStruct, prefs: list[dict]) -> tuple[DraftStruct, list[str]]:
     applied: list[str] = []
@@ -271,7 +282,10 @@ def apply_preferences(d: DraftStruct, prefs: list[dict]) -> tuple[DraftStruct, l
                 for s in list(para):
                     if value in s.text.lower():
                         hit = True
-                        if s.role in ("opening",):
+                        shorter = _drop_clause(s.text, value)
+                        if shorter:
+                            s.text = shorter  # keep what the sentence says, lose only the clause with the phrase
+                        elif s.role in ("opening",):
                             s.text = re.sub(re.escape(value), "", s.text, flags=re.I).replace("  ", " ").strip()
                         else:
                             para.remove(s)
@@ -314,6 +328,93 @@ def enforce_length(d: DraftStruct, limit: int) -> int:
     return dropped
 
 
+# ---------------------------------------------------------------- how far the agent was from what you sent
+
+def disagreement(d: dict) -> int:
+    """0 = you sent the agent's draft as it was, 100 = you rewrote all of it. The body counts for most of it."""
+    norm = lambda s: re.sub(r"\s+", " ", (s or "").strip())  # noqa: E731
+    words = lambda s: norm(s).split(" ")  # noqa: E731
+    body = difflib.SequenceMatcher(None, words(d["original_body"]), words(d["body"]), autojunk=False).ratio()
+    subject = difflib.SequenceMatcher(None, words(d["original_subject"]), words(d["subject"]), autojunk=False).ratio()
+    score = 100 * (0.85 * (1 - body) + 0.15 * (1 - subject))
+    return min(100, max(1, round(score))) if score > 0 else 0
+
+
+def disagreement_over_time(limit: int = 60) -> dict:
+    """One point per approved email, oldest first, with the average of the last five beside it."""
+    rows = db.q("SELECT d.id, d.kind, d.approved_at, d.disagreement, d.edit_reason, d.outcome, d.subject, d.original_subject, d.body, "
+                "d.original_body, c.name AS company FROM drafts d JOIN companies c ON c.id = d.company_id WHERE d.approved_at IS NOT NULL "
+                "ORDER BY d.approved_at DESC, d.id DESC LIMIT ?", (limit,))
+    points: list[dict] = []
+    for r in reversed(rows):
+        score = r["disagreement"] if r["disagreement"] is not None else disagreement(r)
+        last = [p["score"] for p in points[-4:]] + [score]
+        points.append({"id": r["id"], "company": r["company"], "kind": r["kind"], "at": r["approved_at"], "score": score,
+                       "average": round(sum(last) / len(last)), "reason": r["edit_reason"], "outcome": r["outcome"]})
+    now = points[-1]["average"] if points else None
+    before = points[len(points) // 2 - 1]["average"] if len(points) >= 8 else None
+    return {"points": points, "now": now, "before": before}
+
+
+def _tokens(text: str) -> set[str]:
+    return set(re.findall(r"[a-z]{4,}", (text or "").lower()))
+
+
+def similar_corrections(kind: str, about: str, n: int = 3) -> list[dict]:
+    """Your past edits to emails most like the one being written: same kind first, then the most shared words."""
+    want = _tokens(about)
+    out = []
+    for r in db.q("SELECT id, kind, subject, original_subject, body, original_body, edit_reason, outcome FROM drafts "
+                  "WHERE approved_at IS NOT NULL ORDER BY id DESC LIMIT 200"):
+        if r["body"].strip() == r["original_body"].strip() and r["subject"].strip() == r["original_subject"].strip():
+            continue
+        have = _tokens(r["original_body"] + " " + r["original_subject"])
+        shared = len(want & have) / (len(want | have) or 1)
+        out.append((shared + (0.3 if r["kind"] == kind else 0), r))
+    out.sort(key=lambda x: -x[0])
+    return [r for _, r in out[:n]]
+
+
+def corrections_text(rows: list[dict]) -> str:
+    return "\n\n".join(f"The agent wrote:\n{r['original_body'][:900]}\nThey changed it to:\n{r['body'][:900]}"
+                       + (f"\nTheir reason: {r['edit_reason']}" if r["edit_reason"] else "")
+                       + (f"\nThe prospect's answer was: {r['outcome']}" if r["outcome"] else "") for r in rows)
+
+
+def record_outcome(message_id: int, label: str) -> None:
+    """Note on the email they answered whether it led to a yes or a no."""
+    result = {"interested": "yes", "meeting_requested": "yes", "meeting_proposed": "yes", "not_interested": "no", "unsubscribe": "no"}.get(label)
+    m = db.one("SELECT company_id FROM messages WHERE id = ?", (message_id,))
+    prior = db.one("SELECT draft_id FROM messages WHERE company_id = ? AND direction = 'out' AND id < ? ORDER BY id DESC LIMIT 1",
+                   (m["company_id"], message_id)) if m else None
+    if prior and prior["draft_id"]:
+        db.update("drafts", prior["draft_id"], {"outcome": result})
+
+
+def wrong_calls(limit: int = 40) -> list[dict]:
+    """Everything the agent got wrong, newest first: what you rejected, what was stopped, bounces, and leads you overruled."""
+    out = []
+    for d in db.q("SELECT d.id, d.company_id, d.rejected_reason, d.updated_at, d.kind, c.name AS company FROM drafts d JOIN companies c "
+                  "ON c.id = d.company_id WHERE d.status = 'rejected' ORDER BY d.updated_at DESC LIMIT ?", (limit,)):
+        out.append({"kind": "rejected", "label": "Draft you rejected", "company_id": d["company_id"], "company": d["company"],
+                    "why": d["rejected_reason"] or "No reason given", "at": d["updated_at"]})
+    for e in db.q("SELECT e.company_id, e.summary, e.kind, e.ts, e.detail_json, c.name AS company FROM events e JOIN companies c ON c.id = e.company_id "
+                  "WHERE (e.kind = 'gate' AND e.summary LIKE 'Stopped%') OR (e.agent = 'outreach' AND e.kind = 'error') ORDER BY e.id DESC LIMIT ?", (limit,)):
+        if e["kind"] == "error" and not (db.loads(e["detail_json"], {}) or {}).get("bounced"):
+            continue
+        out.append({"kind": "held" if e["kind"] == "gate" else "bounced", "label": "Email held back" if e["kind"] == "gate" else "Email bounced",
+                    "company_id": e["company_id"], "company": e["company"], "why": re.sub(r"^Stopped [^:]+: ", "", e["summary"]), "at": e["ts"]})
+    for q in db.q("SELECT q.id, q.company_id, q.decision, q.rationale, q.created_at, c.name AS company, (SELECT p.decision FROM qualifications p "
+                  "WHERE p.company_id = q.company_id AND p.id < q.id AND p.overridden = 0 ORDER BY p.id DESC LIMIT 1) AS was "
+                  "FROM qualifications q JOIN companies c ON c.id = q.company_id WHERE q.overridden = 1 ORDER BY q.id DESC LIMIT ?", (limit,)):
+        if q["was"] in ("qualified", "disqualified") and q["was"] != q["decision"]:
+            why = re.sub(r"^Overridden by Growth Lead: (.*?)\.( Previous: .*)?$", r"\1", q["rationale"] or "", flags=re.S)
+            out.append({"kind": "overruled", "label": "You said it fits" if q["decision"] == "qualified" else "You said it does not fit",
+                        "company_id": q["company_id"], "company": q["company"], "why": why, "at": q["created_at"]})
+    out.sort(key=lambda x: x["at"], reverse=True)
+    return out[:limit]
+
+
 # ---------------------------------------------------------------- management (Learning screen)
 
 def add_manual(kind: str, value: str) -> int:
@@ -350,7 +451,11 @@ def update_pref(pref_id: int, value: str | None, status: str | None) -> None:
             raise ValueError("Invalid value")
         fields.update({"value": value, "source": "manual", "explanation": f"Corrected by the Growth Lead (was: {p['value']})."})
     if status is not None:
-        if status not in ("active", "disabled"):
+        if status in ("candidate", "suggested"):  # undo: a rule nobody accepted goes back to where its evidence puts it
+            if p["source"] != "learned":
+                raise ValueError("Only a rule learned from edits can go back to being a suggestion")
+            status = "suggested" if p["support"] >= MIN_SUPPORT else "candidate"
+        elif status not in ("active", "disabled"):
             raise ValueError("Status must be active or disabled")
         fields["status"] = status
     db.update("preferences", pref_id, fields)

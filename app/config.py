@@ -42,6 +42,12 @@ def _default_db() -> str:
     return "/tmp/sprinto.db" if _serverless() else str(ROOT / "data" / "sprinto.db")
 
 
+def _model(name: str | None) -> str:
+    """The Groq model to use. A model name left over from another provider is ignored."""
+    name = (name or "").strip()
+    return name if name and not name.startswith("claude") else "openai/gpt-oss-120b"
+
+
 @dataclass
 class Settings:
     serverless: bool = field(default_factory=_serverless)
@@ -61,10 +67,10 @@ class Settings:
     def shared_db(self) -> bool:
         return bool(self.pg_url) or bool(self.turso_url and self.turso_token)
     # LLM
-    anthropic_api_key: str | None = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY") or None)
-    llm_model: str = field(default_factory=lambda: os.environ.get("SPRINTO_LLM_MODEL", "claude-opus-5-5"))
+    groq_api_key: str | None = field(default_factory=lambda: os.environ.get("GROQ_API_KEY") or None)
+    llm_model: str = field(default_factory=lambda: _model(os.environ.get("SPRINTO_LLM_MODEL")))
     llm_disabled: bool = field(default_factory=lambda: _flag("SPRINTO_DISABLE_LLM"))
-    llm_timeout: float = field(default_factory=lambda: float(os.environ.get("SPRINTO_LLM_TIMEOUT", "90")))
+    llm_timeout: float = field(default_factory=lambda: float(os.environ.get("SPRINTO_LLM_TIMEOUT", "45")))
     # Contact discovery
     hunter_api_key: str | None = field(default_factory=lambda: os.environ.get("HUNTER_API_KEY") or None)
     # Email delivery (live sending requires an explicit opt-in on top of SMTP credentials)
@@ -73,6 +79,10 @@ class Settings:
     smtp_user: str | None = field(default_factory=lambda: os.environ.get("SMTP_USER") or None)
     smtp_password: str | None = field(default_factory=lambda: os.environ.get("SMTP_PASSWORD") or None)
     smtp_from: str | None = field(default_factory=lambda: os.environ.get("SMTP_FROM") or None)
+    # Reading real replies from the same mailbox (optional)
+    imap_host: str | None = field(default_factory=lambda: os.environ.get("IMAP_HOST") or None)
+    imap_user: str | None = field(default_factory=lambda: os.environ.get("IMAP_USER") or os.environ.get("SMTP_USER") or None)
+    imap_password: str | None = field(default_factory=lambda: os.environ.get("IMAP_PASSWORD") or os.environ.get("SMTP_PASSWORD") or None)
     live_send: bool = field(default_factory=lambda: _flag("OUTREACH_LIVE_SEND"))
     # Google Calendar (OAuth refresh-token flow)
     google_client_id: str | None = field(default_factory=lambda: os.environ.get("GOOGLE_CLIENT_ID") or None)
@@ -83,13 +93,19 @@ class Settings:
     hubspot_token: str | None = field(default_factory=lambda: os.environ.get("HUBSPOT_ACCESS_TOKEN") or None)
     # Research
     web_research_enabled: bool = field(default_factory=lambda: not _flag("SPRINTO_DISABLE_WEB"))
+    # Access: with a password set, the whole app sits behind a sign-in page
+    password: str | None = field(default_factory=lambda: os.environ.get("SPRINTO_PASSWORD") or None)
+    cron_secret: str | None = field(default_factory=lambda: os.environ.get("CRON_SECRET") or None)
+    # Where prospects can reach the booking page. Vercel names its own address; elsewhere set SPRINTO_PUBLIC_URL.
+    public_url: str | None = field(default_factory=lambda: (os.environ.get("SPRINTO_PUBLIC_URL") or (
+        f"https://{os.environ['VERCEL_PROJECT_PRODUCTION_URL']}" if os.environ.get("VERCEL_PROJECT_PRODUCTION_URL") else "")).rstrip("/") or None)
     # Worker
     worker_threads: int = field(default_factory=lambda: int(os.environ.get("SPRINTO_WORKERS", "4")))
     disable_worker: bool = field(default_factory=lambda: _flag("SPRINTO_DISABLE_WORKER"))
 
     @property
     def llm_enabled(self) -> bool:
-        return bool(self.anthropic_api_key) and not self.llm_disabled
+        return bool(self.groq_api_key) and not self.llm_disabled
 
     @property
     def google_calendar_enabled(self) -> bool:

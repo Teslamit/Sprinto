@@ -172,3 +172,19 @@ def test_follow_up_flow(demo, client):
     assert client.post(f"/api/companies/{cid}/follow-up").status_code == 409  # no duplicate follow-up drafts
     client.post(f"/api/drafts/{fid}/approve", json={"send": True})
     assert db.one("SELECT status FROM companies WHERE id = ?", (cid,))["status"] == "sent"
+
+
+def test_free_days_only_offers_times_that_pass_every_rule():
+    days = scheduling.free_days(8)
+    assert len(days) == 8 and [d["day"] for d in days] == sorted({d["day"] for d in days})
+    offered = [t["start"] for d in days for t in d["times"]]
+    assert offered
+    for start in offered:
+        assert scheduling.violations(datetime.fromisoformat(start)) == []
+    # and nothing bookable is left out: every other half hour on those days breaks a rule
+    for d in days:
+        t = datetime.fromisoformat(f"{d['day']}T10:00:00+05:30")
+        while (t.hour, t.minute) <= (17, 30):
+            start = t.astimezone(timezone.utc)
+            assert (start.isoformat() in offered) == (not scheduling.violations(start))
+            t += timedelta(minutes=30)

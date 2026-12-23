@@ -11,6 +11,8 @@ def test_rubric_preview_counts_every_researched_company_and_saves_nothing(demo, 
     p = client.post("/api/settings/rubric/preview", json={"rubric": rubric}).json()
     assert p["researched"] == db.scalar("SELECT COUNT(*) FROM companies WHERE business_model IS NOT NULL")
     assert p["qualified"] + p["needs_review"] + p["disqualified"] == p["researched"]
+    # the score columns add up to the same three totals
+    assert [sum(col) for col in zip(*p["spread"])] == [p["qualified"], p["needs_review"], p["disqualified"]]
     strict = {**rubric, "threshold": 100}
     loose = {**rubric, "threshold": 0}
     q_strict = client.post("/api/settings/rubric/preview", json={"rubric": strict}).json()["qualified"]

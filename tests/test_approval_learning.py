@@ -76,6 +76,11 @@ def test_learning_needs_repetition_then_changes_future_drafts(demo, client):
 
     second = draft_for(client, "shiftpilot.example")
     client.post(f"/api/drafts/{second['id']}/approve", json={"subject": second["subject"], "body": _edit(second["body"])})
+    suggested = {p["kind"]: p for p in client.get("/api/learning").json()["preferences"] if p["status"] == "suggested"}
+    assert {"greeting", "cta", "max_words"} <= set(suggested), "enough edits suggest a rule; it is not applied yet"
+    assert not any(p["status"] == "active" for p in client.get("/api/learning").json()["preferences"])
+    for p in suggested.values():  # the Growth Lead accepts each suggestion
+        assert client.put(f"/api/preferences/{p['id']}", json={"status": "active"}).status_code == 200
     active = {p["kind"]: p for p in client.get("/api/learning").json()["preferences"] if p["status"] == "active"}
     assert {"greeting", "cta", "max_words"} <= set(active)
     assert active["greeting"]["value"] == "Hey {first},"
@@ -117,3 +122,21 @@ def test_placeholder_blocks_approval(demo, client):
     d = draft_for(client, "orbitly.example")
     r = client.post(f"/api/drafts/{d['id']}/approve", json={"subject": d["subject"], "body": d["body"] + "\n\n[Add answer: pricing]"})
     assert r.status_code == 422 and "placeholder" in r.json()["detail"]
+
+
+def test_undo_never_switches_on_a_rule_nobody_accepted(demo, client):
+    first = draft_for(client, "ledgerloop.example")
+    client.post(f"/api/drafts/{first['id']}/approve", json={"subject": first["subject"], "body": _edit(first["body"])})
+    status = lambda pid: db.one("SELECT status FROM preferences WHERE id = ?", (pid,))["status"]
+    pref = client.get("/api/learning").json()["preferences"][0]
+    assert pref["status"] == "candidate"
+    client.delete(f"/api/preferences/{pref['id']}")
+    assert client.put(f"/api/preferences/{pref['id']}", json={"status": "candidate"}).status_code == 200
+    assert status(pref["id"]) == "candidate", "undoing a removal brings the rule back, still not in use"
+    # the evidence decides between the two: one edit is not enough to be a suggestion
+    client.put(f"/api/preferences/{pref['id']}", json={"status": "suggested"})
+    assert status(pref["id"]) == "candidate"
+    # a rule the user wrote was never a suggestion
+    mine = client.post("/api/preferences", json={"kind": "avoid_phrase", "value": "synergy"}).json()["id"]
+    assert client.put(f"/api/preferences/{mine}", json={"status": "candidate"}).status_code >= 400
+    assert status(mine) == "active"

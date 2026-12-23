@@ -24,8 +24,8 @@
   --accent-soft: rgba(10, 111, 181, .10);
   --accent-text: #075a93;
   --on-accent: #ffffff;
-  --green: #0c8559;  --green-soft: rgba(12, 133, 89, .11);
-  --amber: #b25b00;  --amber-soft: rgba(224, 112, 10, .12);
+  --green: #08683f;  --green-soft: rgba(12, 133, 89, .11);
+  --amber: #8a4500;  --amber-soft: rgba(224, 112, 10, .12);
   --red: #c4273a;    --red-soft: rgba(196, 39, 58, .10);
   --blue: #3653d1;   --blue-soft: rgba(54, 83, 209, .10);
   --grey-soft: #e2e8f2;
@@ -212,7 +212,7 @@ h1, .metric .v, .card-head h3 { font-family: var(--font-display); letter-spacing
 .wname em { font-style: normal; font-size: 11.5px; color: var(--text-3); margin-left: 6px; }
 .wtrack { position: relative; height: 12px; border-radius: 99px; background: var(--grey-soft);
   box-shadow: inset 0 1px 2px rgba(8, 15, 30, .22), inset 0 -1px 0 rgba(255, 255, 255, .5); }
-[data-theme="dark"] .wtrack { background: #0d1626; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .7), inset 0 -1px 0 rgba(255, 255, 255, .05); }
+[data-theme="dark"] .wtrack { background: #05080c; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .7), inset 0 -1px 0 rgba(255, 255, 255, .05); }
 .wtrack .w-fill { position: absolute; inset: 1px auto 1px 1px; width: calc(var(--v) * 1% - 2px); min-width: 6px; border-radius: 99px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--wbar) 55%, #fff) 0%, var(--wbar) 42%, color-mix(in srgb, var(--wbar) 78%, #000) 100%);
   box-shadow: 0 2px 4px -1px color-mix(in srgb, var(--wbar) 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, .45);
@@ -236,20 +236,10 @@ h1, .metric .v, .card-head h3 { font-family: var(--font-display); letter-spacing
 @media (prefers-reduced-motion: reduce) { .wtrack i { transition: none; } }
 
 /* ---- Pipeline: stage bar, triage, and a table that scrolls inside its card with a sticky header */
-/* every segment is at least as wide as its full label (never cut to "Cont…"); big stages share the rest */
-.stage-bar { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 14px; min-height: 52px; }
-.sb-seg { all: unset; box-sizing: border-box; cursor: pointer; min-width: max-content; flex-basis: 0 !important; display: grid; align-content: center; gap: 1px; padding: 8px 12px; border-radius: 12px;
-  background: color-mix(in srgb, var(--c) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--c) 35%, var(--border)); box-shadow: inset 0 3px 0 var(--c); transition: transform .15s, box-shadow .15s; overflow: hidden; }
-.sb-seg:hover { transform: translateY(-1px); }
-.sb-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.sb-seg.on { background: color-mix(in srgb, var(--c) 22%, var(--surface)); box-shadow: inset 0 3px 0 var(--c), 0 0 0 2px var(--c); }
-.sb-n { font-family: var(--font-display); font-size: 20px; font-weight: 600; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
-.sb-l { font-size: 12px; color: var(--text-2); white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .sb-seg { transition: none; } .sb-seg:hover { transform: none; } }
 .pipe-scroll { max-height: calc(100vh - 290px); min-height: 320px; overflow: auto; }
 .pipe-scroll .table thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); box-shadow: 0 1px 0 var(--border); }
 :root:not([data-theme="dark"]) .pipe-scroll .table thead th { background: #f7f9fc; }
-[data-theme="dark"] .pipe-scroll .table thead th { background: #0e1828; }
+[data-theme="dark"] .pipe-scroll .table thead th { background: #0b121d; }
 .triage { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; padding: 0 16px 12px; }
 .tri { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
 .tri > b { font-family: var(--font-display); font-size: 22px; font-weight: 600; color: var(--amber); min-width: 2ch; }
@@ -276,17 +266,6 @@ h1, .metric .v, .card-head h3 { font-family: var(--font-display); letter-spacing
 
 
 /* ---- ICP ring v2: meaning-coloured arc, no tick clutter, pass mark outside the ring */
-.ring.v2 { --size: 124px; }
-.ring.v2.tone-in { --g1: color-mix(in srgb, var(--green) 75%, #003b25); --g2: var(--green); --glow: color-mix(in srgb, var(--green) 45%, transparent); }
-.ring.v2.tone-near { --g1: color-mix(in srgb, var(--amber) 75%, #3b1f00); --g2: var(--amber); --glow: color-mix(in srgb, var(--amber) 40%, transparent); }
-.ring.v2.tone-out { --g1: var(--text-3); --g2: color-mix(in srgb, var(--text-3) 55%, var(--surface)); --glow: transparent; }
-.ring.v2 .track { stroke-width: 9; }
-.ring.v2 .arc { stroke-width: 9; }
-.ring.v2 .thr { stroke: var(--text-2); stroke-width: 2.5; opacity: 1; }
-.ring.v2 .thr-t { font-family: var(--font-display); font-size: 11px; font-weight: 600; fill: var(--text-2); }
-.ring.v2 .n { font-size: 34px; }
-.ring.v2 .k { font-size: 12px; color: var(--text-2); margin-top: 5px; }
-.ring.v2:hover svg { transform: none; }
 .ring-verdict { margin-top: 8px; display: inline-flex; padding: 3px 12px; border-radius: 99px; font-size: 13px; font-weight: 600; border: 1px solid var(--border); color: var(--text-2); background: var(--surface-2); }
 .ring-verdict.qualified { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, transparent); background: var(--green-soft); }
 .ring-verdict.needs_review { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 40%, transparent); background: var(--amber-soft); }
@@ -309,7 +288,7 @@ h1, .metric .v, .card-head h3 { font-family: var(--font-display); letter-spacing
 
 /* ---- 3D scenes: numbers sit on a soft backing so they stay readable over towers and floor lines */
 .stage3d .bill-in b { padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--surface) 78%, transparent); }
-[data-theme="dark"] .stage3d .bill-in b { background: color-mix(in srgb, #050911 62%, transparent); }
+[data-theme="dark"] .stage3d .bill-in b { background: color-mix(in srgb, #070d19 70%, transparent); }
 
 /* ---- Activity: agent cards as filters, event-type chips, events grouped by company */
 /* even rows: on wide screens "All agents" spans two rows beside two full rows of six; narrower, one scrolling row */
@@ -349,7 +328,7 @@ h1, .metric .v, .card-head h3 { font-family: var(--font-display); letter-spacing
 @media (max-width: 1239px) { .int-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .int-grid { grid-template-columns: minmax(0, 1fr); } }
 .int-card { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow-sm); }
-[data-theme="dark"] .int-card { background: linear-gradient(180deg, rgba(18, 30, 52, .72), rgba(10, 17, 30, .78)); }
+[data-theme="dark"] .int-card { background: linear-gradient(180deg, var(--glass-1), var(--glass-2)); }
 .int-card.s-connected { box-shadow: var(--shadow-sm), inset 0 3px 0 var(--green); }
 .int-card.s-simulated { box-shadow: var(--shadow-sm), inset 0 3px 0 var(--blue, #3653d1); }
 .int-card.s-disabled { box-shadow: var(--shadow-sm), inset 0 3px 0 var(--amber); }
@@ -366,7 +345,7 @@ h1, .metric .v, .card-head h3 { font-family: var(--font-display); letter-spacing
 .ev-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow-sm); }
 .ev-card.fact { box-shadow: var(--shadow-sm), inset 3px 0 0 var(--accent); }
 .ev-card.inference { box-shadow: var(--shadow-sm), inset 3px 0 0 var(--data); }
-[data-theme="dark"] .ev-card { background: linear-gradient(180deg, rgba(18, 30, 52, .72), rgba(10, 17, 30, .78)); }
+[data-theme="dark"] .ev-card { background: linear-gradient(180deg, var(--glass-1), var(--glass-2)); }
 .ev-src { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
 .ev-cat { color: var(--text-3); }
 .ev-page { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text, var(--accent)); text-decoration: none; font-weight: 500; }

@@ -1,6 +1,6 @@
 # Validation report — Sprinto AI Growth Agent
 
-Date: 18 Dec 2026 · Environment: Windows 11, Python 3.14, rules engine (no `ANTHROPIC_API_KEY` configured)
+Date: 18 Dec 2026 · Environment: Windows 11, Python 3.14, rules engine (no `GROQ_API_KEY` configured)
 
 ## 1. Starting point (audit)
 
@@ -14,9 +14,9 @@ over PostgreSQL because this is a single-team tool and needs no server; the data
 | Company research | Working: demo pages and live HTTPS | Tests on demo pages; manual live run on posthog.com and sprinto.com |
 | ICP qualification (configurable rubric) | Working, explainable | Automated tests + browser |
 | Contact discovery | Demo directory working; Hunter.io adapter **unverified** | Tests on demo; no Hunter key available |
-| Personalization | Rules composer working; Claude path tested with a fake model only | Automated tests |
+| Personalization | Rules composer working; Groq path tested with a fake model only | Automated tests |
 | Human approval gate | Working | Tests + browser (approve & send) |
-| Reply intelligence | Working (rules); Claude path tested with a fake model only | Automated tests + browser |
+| Reply intelligence | Working (rules); Groq path tested with a fake model only | Automated tests + browser |
 | Scheduling | Working on the demo calendar; Google adapter **unverified** | Automated tests + browser |
 | CRM | Local record working; HubSpot adapter tested with test doubles only | Automated tests |
 | Learning & memory | Working, persistent, applied to new drafts | Automated tests |
@@ -79,13 +79,13 @@ Also verified through the API rather than by clicking: booking, rescheduling and
 
 - **posthog.com** — first run: 4 real pages fetched, 19 sourced facts, B2B SaaS, score 65 → qualified. It then stopped at "No contact found" because Hunter.io isn't connected (correct).
 - **sprinto.com** — returned HTTP 403 to the crawler. The agent recorded a clean failure without retrying.
-- Without Claude, the rules extractor picks up some noisy facts on real sites (e.g. "Your procurement team will genuinely thank you" counted as a security signal). The Claude path is meant to improve precision, but it has **not been verified** with a real key.
+- Without Groq, the rules extractor picks up some noisy facts on real sites (e.g. "Your procurement team will genuinely thank you" counted as a security signal). The Groq path is meant to improve precision, but it has **not been verified** with a real key.
 
 ## 5. Not verified (needs credentials or hardware)
 
 | Integration | State |
 |---|---|
-| Claude API | Adapter written per the SDK docs (structured outputs, server-side fallback). Exercised only through a fake client. **Never called the real API.** |
+| Groq API | Adapter written from the Groq API docs (strict structured outputs). Exercised only against a stand-in server. **Never called the real API.** |
 | Hunter.io | Adapter written; **untested** against the real service |
 | SMTP delivery | Adapter written and gated behind `OUTREACH_LIVE_SEND=true`; **untested**. All sends in this session were simulated |
 | Google Calendar | Adapter written (OAuth refresh, freebusy, events); **untested** |
@@ -96,7 +96,7 @@ Also verified through the API rather than by clicking: booking, rescheduling and
 
 - Single-user local tool: no login or permissions.
 - "Time saved" is an estimate (fixed minutes per completed agent task) and is labelled as one.
-- Reply drafts for scheduling use fixed templates. Objection and question replies use Claude's suggestion only when a key is configured.
+- Reply drafts for scheduling use fixed templates. Objection and question replies use Groq's suggestion only when a key is configured.
 - Funding stage is detected only when the company's own pages mention it; there is no external funding data source.
 - The background worker polls SQLite every 0.4 s. That's fine at this scale; a larger deployment would want Postgres and a proper queue.
 

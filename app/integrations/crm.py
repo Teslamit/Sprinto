@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import httpx
 
-from app import config
+from app import config, problems
 
 
 class CRMError(Exception):
-    pass
+    service = "crm"
+
+    def __init__(self, message: str, kind: str = "unexpected"):
+        super().__init__(message)
+        self.kind = kind
 
 
 class HubSpotCRM:
@@ -28,7 +32,7 @@ class HubSpotCRM:
                 "filterGroups": [{"filters": [{"propertyName": "domain", "operator": "EQ", "value": domain}]}],
                 "limit": 1})
             if found.status_code >= 400:
-                raise CRMError(f"HubSpot search failed (HTTP {found.status_code})")
+                raise CRMError(f"HubSpot search failed (HTTP {found.status_code})", problems.kind_for(found.status_code))
             results = found.json().get("results") or []
             if results:
                 cid = results[0]["id"]
@@ -36,10 +40,42 @@ class HubSpotCRM:
             else:
                 r = self.http.post(f"{self.BASE}/crm/v3/objects/companies", json={"properties": {"domain": domain, **properties}})
             if r.status_code >= 400:
-                raise CRMError(f"HubSpot upsert failed (HTTP {r.status_code})")
+                raise CRMError(f"HubSpot upsert failed (HTTP {r.status_code})", problems.kind_for(r.status_code))
             return str(r.json().get("id", ""))
         except httpx.HTTPError as exc:
-            raise CRMError(f"HubSpot request failed: {exc.__class__.__name__}") from exc
+            raise CRMError(f"HubSpot request failed: {exc.__class__.__name__}", "down") from exc
+
+    def _call(self, method: str, path: str, body: dict | None = None) -> dict:
+        try:
+            r = self.http.request(method, self.BASE + path, json=body)
+        except httpx.HTTPError as exc:
+            raise CRMError(f"HubSpot request failed: {exc.__class__.__name__}", "down") from exc
+        if r.status_code >= 400:
+            raise CRMError(f"HubSpot refused the update (HTTP {r.status_code})", problems.kind_for(r.status_code))
+        return r.json() if r.content else {}
+
+    def upsert_contact(self, email: str, properties: dict, company_id: str) -> str:
+        """One contact per email address, linked to the company."""
+        found = self._call("POST", "/crm/v3/objects/contacts/search", {
+            "filterGroups": [{"filters": [{"propertyName": "email", "operator": "EQ", "value": email}]}], "limit": 1}).get("results") or []
+        if found:
+            cid = str(found[0]["id"])
+            self._call("PATCH", f"/crm/v3/objects/contacts/{cid}", {"properties": properties})
+        else:
+            cid = str(self._call("POST", "/crm/v3/objects/contacts", {"properties": {"email": email, **properties}})["id"])
+        self._call("PUT", f"/crm/v4/objects/contacts/{cid}/associations/default/companies/{company_id}")
+        return cid
+
+    def save_activity(self, kind: str, external_id: str | None, properties: dict, company_id: str, contact_id: str | None) -> str:
+        """An email or a meeting (`kind` is "emails" or "meetings"). With an external id it updates that same record."""
+        if external_id:
+            self._call("PATCH", f"/crm/v3/objects/{kind}/{external_id}", {"properties": properties})
+            return external_id
+        new = str(self._call("POST", f"/crm/v3/objects/{kind}", {"properties": properties})["id"])
+        self._call("PUT", f"/crm/v4/objects/{kind}/{new}/associations/default/companies/{company_id}")
+        if contact_id:
+            self._call("PUT", f"/crm/v4/objects/{kind}/{new}/associations/default/contacts/{contact_id}")
+        return new
 
 
 _override = None

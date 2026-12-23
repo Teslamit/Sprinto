@@ -10,11 +10,15 @@ from dataclasses import dataclass
 
 import httpx
 
-from app import config, demo_data
+from app import config, demo_data, problems
 
 
 class ContactSourceError(Exception):
-    pass
+    service = "hunter"
+
+    def __init__(self, message: str, kind: str = "unexpected"):
+        super().__init__(message)
+        self.kind = kind
 
 
 class ContactSourceUnavailable(ContactSourceError):
@@ -52,6 +56,47 @@ def find_contacts(domain: str, http: httpx.Client | None = None) -> tuple[list[R
     return search_live(domain, http=http), "Hunter.io"
 
 
+def _raise_for(resp: httpx.Response) -> None:
+    """Turn a refusal into plain words. Out of credits is its own case: it never means that nobody was found."""
+    if resp.status_code < 400:
+        return
+    try:
+        text = " ".join(str(e.get("id", "")) + " " + str(e.get("details", "")) for e in (resp.json() or {}).get("errors") or [])
+    except ValueError:
+        text = ""
+    kind = problems.kind_for(resp.status_code, text)
+    if kind == "limit":
+        raise ContactSourceError("Hunter.io has no searches left right now (rate limit or plan limit reached)", kind)
+    if kind == "connection":
+        raise ContactSourceError("Hunter.io rejected the API key", kind)
+    raise ContactSourceError(f"Hunter.io returned HTTP {resp.status_code}", kind)
+
+
+def find_email(domain: str, first: str, last: str, http: httpx.Client | None = None) -> RawContact | None:
+    """Look up one named person's address. Returns None when Hunter has no address for them: one is never guessed."""
+    key = config.settings.hunter_api_key
+    if not key:
+        raise ContactSourceUnavailable("Hunter.io is not connected (HUNTER_API_KEY missing).")
+    client = http or httpx.Client(timeout=httpx.Timeout(15.0, connect=6.0))
+    try:
+        resp = client.get("https://api.hunter.io/v2/email-finder", params={"domain": domain, "first_name": first, "last_name": last},
+                          headers={"X-API-KEY": key})
+    except httpx.HTTPError as exc:
+        raise ContactSourceError(f"Hunter.io request failed: {exc.__class__.__name__}", "down") from exc
+    finally:
+        if http is None:
+            client.close()
+    if resp.status_code == 404:
+        return None
+    _raise_for(resp)
+    d = (resp.json() or {}).get("data") or {}
+    status = HUNTER_STATUS.get(((d.get("verification") or {}).get("status")) or "unknown", "unknown")
+    if not d.get("email") or status == "invalid":
+        return None
+    return RawContact(name=f"{first} {last}", first_name=first, title=d.get("position") or "", email=d["email"], email_status=status,
+                      profile_url=d.get("linkedin_url"), source="Hunter.io", confidence=float(d.get("score") or 0) / 100)
+
+
 def search_live(domain: str, *, job_titles: str | None = None, seniority: str | None = None,
                 department: str | None = None, http: httpx.Client | None = None) -> list[RawContact]:
     """One Hunter.io Domain Search. Filters are optional: job_titles matches whole words in a person's title
@@ -68,16 +113,11 @@ def search_live(domain: str, *, job_titles: str | None = None, seniority: str | 
     try:
         resp = client.get("https://api.hunter.io/v2/domain-search", params=params, headers={"X-API-KEY": key})
     except httpx.HTTPError as exc:
-        raise ContactSourceError(f"Hunter.io request failed: {exc.__class__.__name__}") from exc
+        raise ContactSourceError(f"Hunter.io request failed: {exc.__class__.__name__}", "down") from exc
     finally:
         if http is None:
             client.close()
-    if resp.status_code == 429:
-        raise ContactSourceError("Hunter.io rate limit reached")
-    if resp.status_code == 401:
-        raise ContactSourceUnavailable("Hunter.io rejected the API key")
-    if resp.status_code >= 400:
-        raise ContactSourceError(f"Hunter.io returned HTTP {resp.status_code}")
+    _raise_for(resp)
     data = (resp.json() or {}).get("data") or {}
     out = []
     for e in data.get("emails") or []:

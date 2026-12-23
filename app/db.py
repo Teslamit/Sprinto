@@ -26,6 +26,7 @@ _init_lock = threading.Lock()
 _db_path: str | None = None
 
 SCHEMA_VERSION = 1
+SCHEMA_REV = 2  # raise it with every change to the tables, columns or gates below
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -133,6 +134,7 @@ CREATE TABLE IF NOT EXISTS contacts (
     rank_score REAL NOT NULL DEFAULT 0,
     is_primary INTEGER NOT NULL DEFAULT 0,
     opted_out INTEGER NOT NULL DEFAULT 0,
+    address_confirmed_at TEXT,     -- the Growth Lead said this unverified address is right
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_contacts_company ON contacts(company_id);
@@ -142,7 +144,7 @@ CREATE TABLE IF NOT EXISTS drafts (
     company_id INTEGER NOT NULL,
     contact_id INTEGER,
     kind TEXT NOT NULL,            -- initial | follow_up | reply
-    status TEXT NOT NULL,          -- draft | approved | rejected | sent | superseded
+    status TEXT NOT NULL,          -- draft | approved | rejected | sending | sent | unconfirmed | superseded
     subject TEXT NOT NULL,
     body TEXT NOT NULL,
     original_subject TEXT NOT NULL,
@@ -272,7 +274,136 @@ CREATE TABLE IF NOT EXISTS discovery_candidates (
     company_id INTEGER,
     created_at TEXT NOT NULL
 );
+
+-- every funding headline a company search has read, and what became of it, so no run repeats another's work
+CREATE TABLE IF NOT EXISTS articles (
+    id INTEGER PRIMARY KEY,
+    name_key TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    headline TEXT NOT NULL,
+    link TEXT,
+    source TEXT NOT NULL,
+    published TEXT,
+    outcome TEXT NOT NULL,         -- new | known | rejected | on_hold
+    reason TEXT NOT NULL,
+    company_id INTEGER,
+    run_id INTEGER,
+    created_at TEXT NOT NULL
+);
+
+-- one row per outside service that is failing right now (or was), however many times it fails
+CREATE TABLE IF NOT EXISTS service_problems (
+    id INTEGER PRIMARY KEY,
+    service TEXT NOT NULL,
+    kind TEXT NOT NULL,            -- connection | limit | down | bad_data | unexpected
+    message TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 1,
+    steps_json TEXT,
+    holds INTEGER NOT NULL DEFAULT 0,
+    tries INTEGER NOT NULL DEFAULT 0,
+    retry_at TEXT,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    resolved_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_problem_open ON service_problems(service) WHERE resolved_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS llm_usage (
+    id INTEGER PRIMARY KEY,
+    model TEXT NOT NULL,
+    agent TEXT,
+    company_id INTEGER,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+-- a private link for one person to book (or move) one call
+CREATE TABLE IF NOT EXISTS booking_links (
+    id INTEGER PRIMARY KEY,
+    token TEXT NOT NULL UNIQUE,
+    company_id INTEGER NOT NULL,
+    contact_id INTEGER,
+    draft_id INTEGER,
+    meeting_id INTEGER,
+    claimed_at TEXT,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+-- the Growth Lead's own answers, given before the agent's answer is shown
+CREATE TABLE IF NOT EXISTS judgements (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,            -- fit | website
+    answer TEXT NOT NULL,          -- yes | no
+    agent_answer TEXT NOT NULL,
+    agreed INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(company_id, kind)
+);
+
+CREATE TABLE IF NOT EXISTS eval_runs (
+    id INTEGER PRIMARY KEY,
+    engine TEXT NOT NULL,
+    instructions TEXT,
+    total INTEGER NOT NULL,
+    correct INTEGER NOT NULL,
+    wrong_unasked INTEGER NOT NULL,
+    duration_ms INTEGER,
+    results_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+-- which record in an outside CRM belongs to which record here, so a repeated sync updates instead of duplicating
+CREATE TABLE IF NOT EXISTS crm_links (
+    id INTEGER PRIMARY KEY,
+    target TEXT NOT NULL,
+    kind TEXT NOT NULL,            -- company | contact | email | meeting
+    local_id INTEGER NOT NULL,
+    external_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(target, kind, local_id)
+);
 """
+
+# Columns added after the first version, for databases that already exist. Additive only: nothing is ever dropped.
+NEW_COLUMNS = {
+    "tasks": {"duration_ms": "INTEGER", "waiting_on": "TEXT"},
+    "contacts": {"address_confirmed_at": "TEXT"},
+    "companies": {"employees": "INTEGER", "silent_since": "TEXT"},
+    "drafts": {"edit_reason": "TEXT", "disagreement": "INTEGER", "outcome": "TEXT"},
+    "messages": {"doubt": "TEXT", "delivered_to": "TEXT"},
+    "meetings": {"video_link": "TEXT", "invited_at": "TEXT", "booked_by": "TEXT"},
+}
+
+# The approval gate, enforced by the database itself. Whatever code runs, an email that was not approved cannot be
+# marked as sent, an approved text cannot change on its way out, and only the approved text can be recorded as sent.
+_GATE_1 = ("NEW.status IN ('sending','sent','unconfirmed') AND (NEW.approved_hash IS NULL OR NEW.approved_at IS NULL "
+           "OR OLD.status NOT IN ('approved','sending','sent','unconfirmed'))")
+_GATE_2 = ("OLD.status IN ('approved','sending','sent','unconfirmed') AND NEW.status IN ('approved','sending','sent','unconfirmed') "
+           "AND (NEW.subject <> OLD.subject OR NEW.body <> OLD.body)")
+_GATE_3 = ("NEW.direction = 'out' AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.id = NEW.draft_id AND d.approved_hash IS NOT NULL "
+           "AND d.status IN ('sending','sent') AND d.subject = NEW.subject AND d.body = NEW.body)")
+_GATES = [("gate_approved_only", "UPDATE", "drafts", _GATE_1, "Not approved: this email cannot be sent"),
+          ("gate_text_locked", "UPDATE", "drafts", _GATE_2, "Approved text cannot change without a new approval"),
+          ("gate_exact_text", "INSERT", "messages", _GATE_3, "Only an approved email can be recorded as sent")]
+
+
+def _sqlite_gates() -> str:
+    return "\n".join(f"CREATE TRIGGER IF NOT EXISTS {n} BEFORE {ev} ON {t} WHEN {cond}\n"
+                     f"BEGIN SELECT RAISE(ABORT, '{msg}'); END;" for n, ev, t, cond, msg in _GATES)
+
+
+def _pg_gates() -> str:
+    out = []
+    for n, ev, t, cond, msg in _GATES:
+        out.append(f"CREATE OR REPLACE FUNCTION {n}_fn() RETURNS trigger LANGUAGE plpgsql AS $gate$ BEGIN "
+                   f"IF {cond} THEN RAISE EXCEPTION '{msg}'; END IF; RETURN NEW; END $gate$;\n"
+                   f"DROP TRIGGER IF EXISTS {n} ON {t};\n"
+                   f"CREATE TRIGGER {n} BEFORE {ev} ON {t} FOR EACH ROW EXECUTE FUNCTION {n}_fn();")
+    return "\n".join(out)
 
 
 def now_iso() -> str:
@@ -427,19 +558,21 @@ class _PgConnection:
 def _pg_schema() -> str:
     s = re.sub(r"\bINTEGER PRIMARY KEY\b", "INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY", SCHEMA)
     s = re.sub(r"\bREAL\b", "DOUBLE PRECISION", s)  # Postgres REAL is 4-byte: 0.7 would read back as 0.699999988
-    return s + "\nALTER TABLE tasks ADD COLUMN IF NOT EXISTS duration_ms INTEGER;\n"
+    s += "".join(f"\nALTER TABLE {t} ADD COLUMN IF NOT EXISTS {c} {typ};" for t, cols in NEW_COLUMNS.items() for c, typ in cols.items())
+    return (s + "\n" + _pg_gates() + f"\nINSERT INTO meta(key, value) VALUES ('schema_rev', '{SCHEMA_REV}') "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value;")
 
 
 _SCHEMA_LOCK = 5172_0001  # any fixed number: the Postgres advisory lock that serialises schema setup
 
 
 def _pg_schema_ready(conn) -> bool:
-    """True once every table and the newest column exist, so a starting instance can skip setup entirely."""
-    return bool(conn.execute(
-        "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
-        "AND table_name = 'tasks' AND column_name = 'duration_ms'").fetchone()
-        and conn.execute("SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() "
-                         "AND table_name = 'discovery_candidates'").fetchone())
+    """True once this version's tables, columns and gates are in place, so a starting instance can skip setup entirely."""
+    if not conn.execute("SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() "
+                        "AND table_name = 'meta'").fetchone():
+        return False
+    row = conn.execute("SELECT value FROM meta WHERE key = 'schema_rev'").fetchone()
+    return bool(row) and row[0] == str(SCHEMA_REV)
 
 
 def _pg_ensure_schema(conn) -> None:
@@ -486,9 +619,12 @@ def init(path: str | None = None) -> str:
             _pg_ensure_schema(conn)
         else:
             conn.executescript(SCHEMA)
-            cols = {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}
-            if "duration_ms" not in cols:  # added after v1: per-task agent latency
-                conn.execute("ALTER TABLE tasks ADD COLUMN duration_ms INTEGER")
+            for table, wanted in NEW_COLUMNS.items():
+                have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+                for col, typ in wanted.items():
+                    if col not in have:
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+            conn.executescript(_sqlite_gates())
         conn.execute("INSERT INTO meta(key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO NOTHING",
                      (str(SCHEMA_VERSION),))
         conn.commit()
@@ -611,6 +747,10 @@ def set_setting(key: str, value: Any) -> None:
         "INSERT INTO settings(key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
         (key, dumps(value)),
     )
+
+
+def delete_setting(key: str) -> None:
+    execute("DELETE FROM settings WHERE key = ?", (key,))
 
 
 # ---------------------------------------------------------------- events

@@ -5,15 +5,20 @@ whichever adapter is active; adapters only report busy time and create events.
 """
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime
 
 import httpx
 
-from app import config, db
+from app import config, db, problems
 
 
 class CalendarError(Exception):
-    pass
+    service = "calendar"
+
+    def __init__(self, message: str, kind: str = "unexpected"):
+        super().__init__(message)
+        self.kind = kind
 
 
 class DemoCalendar:
@@ -45,6 +50,8 @@ class GoogleCalendar:
         s = config.settings
         self.calendar_id = s.google_calendar_id
         self._token: str | None = None
+        self.request_key: str | None = None  # set before create_event: the same key can never create a second event
+        self.video_link: str | None = None
 
     def _access_token(self) -> str:
         if self._token:
@@ -55,9 +62,9 @@ class GoogleCalendar:
                 "client_id": s.google_client_id, "client_secret": s.google_client_secret,
                 "refresh_token": s.google_refresh_token, "grant_type": "refresh_token"}, timeout=15)
         except httpx.HTTPError as exc:
-            raise CalendarError(f"Google OAuth request failed: {exc.__class__.__name__}") from exc
+            raise CalendarError(f"Google OAuth request failed: {exc.__class__.__name__}", "down") from exc
         if resp.status_code != 200:
-            raise CalendarError(f"Google OAuth refresh failed (HTTP {resp.status_code})")
+            raise CalendarError(f"Google OAuth refresh failed (HTTP {resp.status_code})", "down" if resp.status_code >= 500 else "connection")
         self._token = resp.json()["access_token"]
         return self._token
 
@@ -65,9 +72,9 @@ class GoogleCalendar:
         try:
             resp = httpx.request(method, url, headers={"Authorization": f"Bearer {self._access_token()}"}, timeout=15, **kw)
         except httpx.HTTPError as exc:
-            raise CalendarError(f"Google Calendar request failed: {exc.__class__.__name__}") from exc
+            raise CalendarError(f"Google Calendar request failed: {exc.__class__.__name__}", "down") from exc
         if resp.status_code >= 400:
-            raise CalendarError(f"Google Calendar returned HTTP {resp.status_code}")
+            raise CalendarError(f"Google Calendar returned HTTP {resp.status_code}", problems.kind_for(resp.status_code))
         return resp.json() if resp.content else {}
 
     def busy(self, start: datetime, end: datetime) -> list[tuple[datetime, datetime, str]]:
@@ -81,9 +88,26 @@ class GoogleCalendar:
         body = {"summary": title, "start": {"dateTime": start.isoformat()}, "end": {"dateTime": end.isoformat()}}
         if attendee:
             body["attendees"] = [{"email": attendee}]
-        data = self._req("POST", f"https://www.googleapis.com/calendar/v3/calendars/{self.calendar_id}/events",
-                         json=body, params={"sendUpdates": "all"})
+        url = f"https://www.googleapis.com/calendar/v3/calendars/{self.calendar_id}/events"
+        key = hashlib.sha256((self.request_key or f"{title}{start.isoformat()}{datetime.now().timestamp()}").encode()).hexdigest()[:40]
+        body["conferenceData"] = {"createRequest": {"requestId": key, "conferenceSolutionKey": {"type": "hangoutsMeet"}}}
+        if self.request_key:
+            body["id"] = key  # Google refuses a second event with the same id (HTTP 409)
+        params = {"sendUpdates": "all", "conferenceDataVersion": 1}
+        try:
+            data = self._req("POST", url, json=body, params=params)
+        except CalendarError as exc:
+            if not (self.request_key and "409" in str(exc)):
+                raise
+            body.pop("id")
+            data = self._req("PATCH", f"{url}/{key}", json={**body, "status": "confirmed"}, params=params)
+        self.video_link = data.get("hangoutLink")
         return data.get("id", "")
+
+    def invite(self, event_id: str, attendee: str) -> None:
+        """Add the prospect to an event that was only held so far, which sends them the invitation."""
+        self._req("PATCH", f"https://www.googleapis.com/calendar/v3/calendars/{self.calendar_id}/events/{event_id}",
+                  json={"attendees": [{"email": attendee}]}, params={"sendUpdates": "all"})
 
     def update_event(self, event_id: str, start: datetime, end: datetime) -> None:
         self._req("PATCH", f"https://www.googleapis.com/calendar/v3/calendars/{self.calendar_id}/events/{event_id}",

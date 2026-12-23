@@ -106,9 +106,10 @@ def test_run_that_finds_nothing_ends_with_a_reason_not_a_spinner(client):
     web = fake_web({"techcrunch.com": rss("Ghostly raises $5M Series A for payroll")}, {})
     run_id = orch.create_run("discovery", "finder", {"limit": 10})
     out = finder.find_companies(10, run_id=run_id, http=web, wait=lambda rid: None)
-    assert "error" in out
-    run = db.one("SELECT status, summary_json FROM runs WHERE id = ?", (run_id,))
-    assert run["status"] == "completed_with_errors" and db.loads(run["summary_json"])["error"]
+    assert out["created"] == 0
+    assert db.one("SELECT status FROM runs WHERE id = ?", (run_id,))["status"] == "completed"
+    rep = finder.report(run_id)
+    assert rep["counts"] == {"new": 0, "known": 0, "rejected": 0, "on_hold": 1} and "website" in rep["groups"]["on_hold"][0]["reason"]
 
 
 def test_feed_outage_is_reported(client):
@@ -219,7 +220,7 @@ def test_it_stops_as_soon_as_enough_have_qualified(client):
 
 def test_rounds_use_different_searches_and_feeds():
     rub = qualification.DEFAULT_RUBRIC
-    seen = [tuple(finder.build_queries(rub, n)) for n in range(finder.MAX_ROUNDS)]
+    seen = [tuple(q + finder.week_window(n) for q in finder.build_queries(rub, n)) for n in range(finder.MAX_ROUNDS)]
     assert len(set(seen)) == finder.MAX_ROUNDS  # every round asks something new
     assert len({tuple(finder.techcrunch_urls(n)) for n in range(finder.MAX_ROUNDS)}) == finder.MAX_ROUNDS
 
@@ -234,4 +235,9 @@ def test_find_api_plan_and_one_search_at_a_time(client):
     from app import orchestrator as orch
     orch.create_run("discovery", "finder", {"limit": 10})  # a search is "running"
     assert client.post("/api/discovery/find", json={"limit": 10}).status_code == 409
+    # your own number: anything from 1 to the limit the page shows, and a clear refusal outside it
+    assert plan["max_keep"] == finder.MAX_KEEP
+    for bad in (0, finder.MAX_KEEP + 1):
+        assert client.post("/api/discovery/find", json={"limit": bad}).status_code == 422
+    assert client.post("/api/discovery/find", json={"limit": finder.MAX_KEEP}).status_code == 409  # valid, only blocked by the running search
     assert client.get("/api/discovery/find/9999").status_code == 404

@@ -15,14 +15,16 @@ import re
 
 from app import db
 from app import orchestrator as orch
-from app.agents import learning
+from app import problems
+from app.agents import controls, draft_checks, learning
 from app.integrations import mailer
 
 
 class ApprovalError(Exception):
-    def __init__(self, message: str, status: int = 409):
+    def __init__(self, message: str, status: int = 409, checks: list[dict] | None = None):
         super().__init__(message)
         self.status = status
+        self.checks = checks or []
 
 
 def content_hash(subject: str, body: str) -> str:
@@ -52,9 +54,33 @@ def _check_placeholders(body: str) -> None:
         raise ApprovalError("Fill in the bracketed placeholder(s) before approving", 422)
 
 
+def _run_checks(d: dict, company: dict | None, contact: dict | None, verb: str) -> None:
+    """The same checks the screen shows, enforced here: a stale time, a private event, a wrong company name or an
+    address nobody confirmed stops the email whatever the client sent."""
+    found = draft_checks.blocking(draft_checks.check(d, company, contact, full=True))
+    if found:
+        db.log_event("approval", "gate", f"Stopped {verb} draft #{d['id']}: {found[0]['title']}", company_id=d["company_id"])
+        raise ApprovalError(f"{found[0]['title']}: {found[0]['detail']}" if found[0]["detail"] else found[0]["title"],
+                            checks=found)
+
+
+def confirm_address(contact_id: int) -> dict:
+    """The Growth Lead vouches for an address no service has verified. It is recorded as their decision; the
+    verification status itself never changes, because nothing was verified."""
+    c = db.one("SELECT * FROM contacts WHERE id = ?", (contact_id,))
+    if not c or not c["email"]:
+        raise ApprovalError("Contact not found", 404)
+    if (c["email_status"] or "").endswith("invalid"):
+        raise ApprovalError("This address was checked and does not work. Change the contact instead.", 422)
+    db.update("contacts", contact_id, {"address_confirmed_at": db.now_iso()})
+    db.log_event("approval", "approval", f"Growth Lead confirmed the address {c['email']} (still unverified by any service)",
+                 company_id=c["company_id"])
+    return db.one("SELECT * FROM contacts WHERE id = ?", (contact_id,))
+
+
 def save_edit(draft_id: int, subject: str, body: str) -> dict:
     d = _draft(draft_id)
-    if d["status"] in ("sent", "superseded"):
+    if d["status"] in ("sent", "superseded", "sending", "unconfirmed"):
         raise ApprovalError(f"A {d['status']} draft cannot be edited")
     subject, body = _validate_text(subject, body)
     if subject == d["subject"] and body == d["body"]:
@@ -77,7 +103,7 @@ def save_edit(draft_id: int, subject: str, body: str) -> dict:
     return _draft(draft_id)
 
 
-def approve(draft_id: int, subject: str | None = None, body: str | None = None) -> dict:
+def approve(draft_id: int, subject: str | None = None, body: str | None = None, reason: str | None = None) -> dict:
     d = _draft(draft_id)
     if d["status"] not in ("draft", "rejected", "approved"):
         raise ApprovalError(f"Cannot approve a {d['status']} draft")
@@ -85,14 +111,17 @@ def approve(draft_id: int, subject: str | None = None, body: str | None = None) 
         d = save_edit(draft_id, subject, body)
     _validate_text(d["subject"], d["body"])
     _check_placeholders(d["body"])
-    contact =db.one("SELECT * FROM contacts WHERE id = ?", (d["contact_id"],)) if d["contact_id"] else None
+    contact = db.one("SELECT * FROM contacts WHERE id = ?", (d["contact_id"],)) if d["contact_id"] else None
     if not contact or not contact["email"]:
         raise ApprovalError("This draft has no recipient email; add a contact first", 422)
+    _run_checks(d, db.one("SELECT * FROM companies WHERE id = ?", (d["company_id"],)), contact, "approving")
     db.update("drafts", draft_id, {"status": "approved", "approved_at": db.now_iso(),
                                    "approved_hash": content_hash(d["subject"], d["body"]), "updated_at": db.now_iso()})
     edited = d["body"].strip() != d["original_body"].strip() or d["subject"].strip() != d["original_subject"].strip()
+    score = learning.disagreement(d)
+    db.update("drafts", draft_id, {"disagreement": score, "edit_reason": (reason or "").strip()[:300] or d["edit_reason"] if edited else None})
     db.log_event("approval", "approval", f"Growth Lead approved draft #{draft_id}" + (" (with edits)" if edited else " (unchanged)"),
-                 company_id=d["company_id"], detail={"edited": edited})
+                 company_id=d["company_id"], detail={"edited": edited, "disagreement": score, "reason": (reason or "").strip()[:300] or None})
     if d["kind"] == "initial":
         status = db.scalar("SELECT status FROM companies WHERE id = ?", (d["company_id"],))
         if status == "rejected":
@@ -160,6 +189,10 @@ def send(draft_id: int) -> dict:
     company = db.one("SELECT * FROM companies WHERE id = ?", (d["company_id"],))
     if d["status"] == "sent":
         raise ApprovalError("Already sent — duplicate send blocked")
+    if d["status"] == "unconfirmed":
+        raise ApprovalError("This email may already have gone out. Say whether it did before sending it again")
+    if controls.paused():
+        raise ApprovalError("The agent is paused, so nothing is sent. Switch it back on first")
     if d["status"] != "approved" or not d["approved_hash"]:
         db.log_event("approval", "gate", f"Blocked sending draft #{draft_id}: not approved by the Growth Lead",
                      company_id=d["company_id"])
@@ -174,26 +207,73 @@ def send(draft_id: int) -> dict:
         raise ApprovalError("Sending blocked: no recipient email", 422)
     if d["kind"] == "initial" and company["status"] != "approved":
         raise ApprovalError(f"Sending blocked: company is '{company['status']}', not approved")
+    full = controls.over_limit(contact["id"])
+    if full:
+        db.log_event("approval", "gate", f"Stopped sending draft #{draft_id}: {full}", company_id=d["company_id"])
+        raise ApprovalError(full)
+    if d["in_reply_to"] and db.one("SELECT id FROM drafts WHERE in_reply_to = ? AND status IN ('sent','sending','unconfirmed') AND id <> ?",
+                                   (d["in_reply_to"], draft_id)):
+        raise ApprovalError("This reply was already answered: one email per reply")
+    _run_checks(d, company, contact, "sending")
 
     # Claim the draft first so two concurrent sends cannot both deliver.
     # a single conditional UPDATE is atomic on its own, on SQLite and on a shared Turso database alike
-    claimed = db.q("UPDATE drafts SET status = 'sending' WHERE id = ? AND status = 'approved' RETURNING id", (draft_id,))
+    claimed = db.q("UPDATE drafts SET status = 'sending', updated_at = ? WHERE id = ? AND status = 'approved' RETURNING id", (db.now_iso(), draft_id))
     if not claimed:
         raise ApprovalError("Already being sent")
+    address, inbox = controls.redirect(contact["email"])
     try:
-        delivery, external_id = mailer.deliver(contact["email"], d["subject"], d["body"])
+        delivery, external_id = mailer.deliver(address, d["subject"], d["body"])
+    except mailer.DeliveryUnknown as exc:
+        orch.mark_unconfirmed(draft_id, d["company_id"], problems.redact(str(exc)).lower())
+        raise ApprovalError("The mail server did not confirm this email, so it may or may not have gone out. "
+                            "Check your sent folder, then tell Sprinto which it was. It won't be sent again by itself.", 502) from exc
     except mailer.DeliveryError as exc:
         db.update("drafts", draft_id, {"status": "approved"})
-        db.log_event("outreach", "error", f"Delivery failed for draft #{draft_id}: {exc}", company_id=d["company_id"])
-        raise ApprovalError(str(exc), 502) from exc
+        said = problems.redact(str(exc))
+        if exc.bounced and not inbox:  # the address itself was refused: never use it again
+            db.update("contacts", contact["id"], {"email_status": "invalid", "address_confirmed_at": None})
+        elif exc.kind in problems.SERVICE_KINDS:
+            problems.record("email", exc.kind, said, "outreach")
+        db.log_event("outreach", "error", f"Delivery failed for draft #{draft_id}: {said}", company_id=d["company_id"],
+                     detail={"bounced": exc.bounced, "draft_id": draft_id})
+        raise ApprovalError(said, 502) from exc
+    except Exception:  # anything unforeseen while handing it over: treat it as possibly sent, never as safe to repeat
+        orch.mark_unconfirmed(draft_id, d["company_id"], "an unexpected problem interrupted it")
+        raise
+    if delivery == "smtp":
+        problems.ok("email")
+    return _record_sent(d, company, contact, delivery, external_id, inbox)
+
+
+def resolve_unconfirmed(draft_id: int, was_sent: bool) -> dict:
+    """The Growth Lead looked it up. Sent: record it. Not sent: it goes back to approved and waits for their Send."""
+    d = _draft(draft_id)
+    if d["status"] != "unconfirmed":
+        raise ApprovalError("This email is not waiting for that answer")
+    company = db.one("SELECT * FROM companies WHERE id = ?", (d["company_id"],))
+    if was_sent:
+        contact = db.one("SELECT * FROM contacts WHERE id = ?", (d["contact_id"],))
+        db.log_event("approval", "approval", f"Growth Lead confirmed that email #{draft_id} did go out", company_id=d["company_id"])
+        return _record_sent(d, company, contact, "smtp", "confirmed-by-hand", None)
+    db.update("drafts", draft_id, {"status": "approved", "updated_at": db.now_iso()})
+    db.update("companies", d["company_id"], {"next_action": "Send approved email"})
+    db.log_event("approval", "approval", f"Growth Lead confirmed that email #{draft_id} did not go out; it can be sent again",
+                 company_id=d["company_id"])
+    return {"draft": _draft(draft_id), "delivery": None, "message_id": None}
+
+
+def _record_sent(d: dict, company: dict, contact: dict, delivery: str, external_id: str, inbox: str | None) -> dict:
+    draft_id = d["id"]
     now = db.now_iso()
     db.update("drafts", draft_id, {"status": "sent", "sent_at": now, "updated_at": now})
     msg_id = db.insert("messages", {
         "company_id": d["company_id"], "contact_id": contact["id"], "draft_id": draft_id, "direction": "out",
-        "subject": d["subject"], "body": d["body"], "delivery": delivery,
+        "subject": d["subject"], "body": d["body"], "delivery": delivery, "delivered_to": inbox,
         "body_hash": content_hash(d["subject"], d["body"]) + f":{draft_id}", "created_at": now})
     label = "Simulated send (no email left this machine)" if delivery == "simulated" else "Sent via SMTP"
-    db.log_event("outreach", "tool", f"{label} to {contact['email']}: “{d['subject']}”", company_id=d["company_id"],
+    to = f"your test inbox instead of {contact['email']}" if inbox else contact["email"]
+    db.log_event("outreach", "tool", f"{label} to {to}: “{d['subject']}”", company_id=d["company_id"],
                  detail={"delivery": delivery, "external_id": external_id, "message_id": msg_id})
     if d["kind"] == "initial":
         orch.transition(d["company_id"], "sent", "approved email delivered" + (" (simulated)" if delivery == "simulated" else ""),

@@ -141,7 +141,7 @@ COMPANIES = {
             "/about": ("About", "MediRelay raised a $12M Series A in 2026."),
         }},
     "gigantic-corp.example": {
-        "name": "Gigantic Systems", "expected": "disqualified", "funding": "Series F", "frameworks": ["SOC 2", "ISO 27001", "PCI DSS"],
+        "name": "Gigantic Systems", "expected": "needs_review", "funding": "Series F", "frameworks": ["SOC 2", "ISO 27001", "PCI DSS"],
         "pages": {
             "/": ("Gigantic Systems - ERP for global enterprises",
                   "Gigantic Systems is the enterprise SaaS ERP used by 2,000 global enterprises."),

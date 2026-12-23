@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from app import config, db
+from app import config, db, llm, problems
 
 # ---------------------------------------------------------------- state machine
 
@@ -72,6 +72,8 @@ def transition(company_id: int, new: str, reason: str, *, agent: str = "orchestr
     fields: dict[str, Any] = {"status": new, "updated_at": db.now_iso()}
     if next_action is not None:
         fields["next_action"] = next_action
+    if current != new:
+        fields["silent_since"] = None
     if new != "failed":
         fields["failed_stage"] = None
         fields["last_error"] = None
@@ -120,7 +122,7 @@ class AgentContext:
         try:
             result = fn()
         except Exception as exc:
-            self.log("tool", f"{name} failed: {exc}", {"tool": name, "ok": False})
+            self.log("tool", f"{name} failed: {problems.redact(str(exc))}", {"tool": name, "ok": False})
             raise
         ms = int((time.perf_counter() - started) * 1000)
         text = describe(result) if describe else "ok"
@@ -188,11 +190,14 @@ def claim_next(ignore_backoff: bool = False) -> dict | None:
     # One atomic statement: pick the oldest eligible queued task and mark it running only if it is still queued.
     # Safe across threads and across server instances sharing one database (no read-then-write gap).
     now = db.now_iso()
-    due = "" if ignore_backoff else " AND (next_attempt_at IS NULL OR next_attempt_at <= ?)"
-    params = (now,) if ignore_backoff else (now, now)
+    # Paused by the Growth Lead: the settings row is checked in the same statement, so nothing slips through.
+    gate = " AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'agent_paused')"
+    # Work waiting for a failing service keeps its time even when a test asks to skip ordinary retry delays.
+    due = " AND (next_attempt_at IS NULL OR next_attempt_at <= ?" + (" OR waiting_on IS NULL)" if ignore_backoff else ")")
+    params = (now, now)
     rows = db.q(
-        "UPDATE tasks SET status = 'running', attempts = attempts + 1, started_at = ?, error = NULL "
-        f"WHERE id = (SELECT id FROM tasks WHERE status = 'queued'{due} ORDER BY id LIMIT 1) AND status = 'queued' "
+        "UPDATE tasks SET status = 'running', attempts = attempts + 1, started_at = ?, error = NULL, waiting_on = NULL "
+        f"WHERE id = (SELECT id FROM tasks WHERE status = 'queued'{due}{gate} ORDER BY id LIMIT 1) AND status = 'queued' "
         "RETURNING id", params)  # read every row so the statement always completes and releases its lock
     return db.one("SELECT * FROM tasks WHERE id = ?", (rows[0]["id"],)) if rows else None
 
@@ -201,6 +206,7 @@ def execute(task: dict) -> None:
     ctx = AgentContext(task)
     fn = AGENTS.get(task["agent"])
     t0 = time.perf_counter()
+    llm.set_work(task["agent"], task["company_id"])
 
     def elapsed() -> int:
         return int((time.perf_counter() - t0) * 1000)
@@ -237,7 +243,14 @@ def execute(task: dict) -> None:
 def _handle_failure(task: dict, ctx: AgentContext, exc: Exception) -> None:
     retryable = getattr(exc, "retryable", True)
     attempts = task["attempts"]
-    message = str(exc) or exc.__class__.__name__
+    message = problems.redact(str(exc) or exc.__class__.__name__)
+    service = problems.held_by(exc)
+    if service:
+        _hold(task, ctx, service)
+        return
+    cause = next((e for e in (exc, exc.__cause__) if getattr(e, "service", None) == "web" and getattr(e, "kind", None) in problems.SERVICE_KINDS), None)
+    if cause and (not retryable or attempts >= task["max_attempts"]):
+        problems.record("web", cause.kind, message, task["agent"])
     if retryable and attempts < task["max_attempts"]:
         delay = 2 ** attempts
         next_at = (datetime.now(timezone.utc) + timedelta(seconds=delay)).replace(microsecond=0).isoformat()
@@ -262,6 +275,20 @@ def _handle_failure(task: dict, ctx: AgentContext, exc: Exception) -> None:
             db.update("companies", task["company_id"], {"last_error": message})
 
 
+def _hold(task: dict, ctx: AgentContext, service: str) -> None:
+    """The service is down, not the company: put the step back in the queue until the service is tried again. It keeps
+    its attempt, the company keeps its stage, and every other step carries on."""
+    p = problems.open_for(service)
+    again = (p or {}).get("retry_at") or db.now_iso()
+    name = problems.NAMES.get(service, service)
+    db.update("tasks", task["id"], {"status": "queued", "waiting_on": service, "next_attempt_at": again,
+                                    "attempts": max(0, task["attempts"] - 1), "error": f"Waiting for {name}"})
+    if not ctx.input.get("_held"):
+        ctx.log("retry", f"Waiting for {name}; this step resumes by itself when it works again", {"service": service})
+    if task["company_id"] and task["agent"] in WORKING_STATUS:
+        db.update("companies", task["company_id"], {"next_action": f"Waiting for {name}"})
+
+
 def _refresh_run(run_id: int | None) -> None:
     if not run_id:
         return
@@ -270,7 +297,8 @@ def _refresh_run(run_id: int | None) -> None:
         return
     if run["source"] == "finder" and (db.loads(run["summary_json"], {}) or {}).get("searching"):
         return  # the company search is between rounds; it closes its own run when it stops searching
-    active = db.scalar("SELECT COUNT(*) FROM tasks WHERE run_id = ? AND status IN ('queued','running')", (run_id,))
+    # steps waiting for a failing service finish on their own later: they must not keep the whole run open
+    active = db.scalar("SELECT COUNT(*) FROM tasks WHERE run_id = ? AND status IN ('queued','running') AND waiting_on IS NULL", (run_id,))
     if active:
         return
     failed = db.scalar("SELECT COUNT(*) FROM tasks WHERE run_id = ? AND status = 'failed'", (run_id,))
@@ -318,6 +346,16 @@ def retry_task(task_id: int) -> int:
     return new_id
 
 
+def withdraw_drafts(company_id: int, status: str) -> None:
+    """Take back a first email that waits for approval, because the company is about to leave that stage.
+    One conditional UPDATE, so an email that is already being sent is never pulled from under the send."""
+    if status not in ("awaiting_approval", "approved"):
+        return
+    if not db.q("UPDATE drafts SET status = 'superseded', approved_hash = NULL, approved_at = NULL, updated_at = ? "
+                "WHERE company_id = ? AND status IN ('draft','approved') RETURNING id", (db.now_iso(), company_id)):
+        raise TransitionError("The email is being sent right now, so it can't be taken back")
+
+
 def resume_company(company_id: int, stage: str | None = None, input: dict | None = None) -> int:
     """Re-queue the pipeline for a company from a stage (default: where it stopped)."""
     company = db.one("SELECT * FROM companies WHERE id = ?", (company_id,))
@@ -329,6 +367,8 @@ def resume_company(company_id: int, stage: str | None = None, input: dict | None
         stage = company["failed_stage"] or _stage_for_status(company["status"])
     if stage in WORKING_STATUS and company["status"] in POST_OUTREACH:
         raise TransitionError("Outreach already sent; research stages cannot be re-run")
+    if stage in WORKING_STATUS and not (input or {}).get("draft_id"):
+        withdraw_drafts(company_id, company["status"])  # a new draft is on its way, so the old one must not be sent
     run_id = create_run("pipeline", "resume", {"company_id": company_id, "stage": stage})
     db.log_event("orchestrator", "run", f"Pipeline resumed at {AGENT_LABELS.get(stage, stage)}",
                  company_id=company_id, run_id=run_id)
@@ -340,6 +380,13 @@ def _stage_for_status(status: str) -> str:
             "finding_contact": "contacts", "contact_missing": "contacts", "qualified": "contacts", "drafting": "personalize",
             "rejected": "personalize", "cancelled": "research", "failed": "research", "disqualified": "research"
             }.get(status, "research")
+
+
+def mark_unconfirmed(draft_id: int, company_id: int, why: str) -> None:
+    db.update("drafts", draft_id, {"status": "unconfirmed", "updated_at": db.now_iso()})
+    db.update("companies", company_id, {"next_action": "Check if the email went out"})
+    db.log_event("outreach", "warning", f"Not certain that email #{draft_id} was sent: {why}. It will not be sent again by itself",
+                 company_id=company_id, detail={"draft_id": draft_id, "unconfirmed": True})
 
 
 def recover_interrupted() -> int:
@@ -360,6 +407,11 @@ def recover_interrupted() -> int:
             summary.update(searching=False, phase="Stopped: the server restarted", error="The server restarted mid-search. Start a new search.")
             db.update("runs", run["id"], {"status": "completed_with_errors", "finished_at": db.now_iso(),
                                           "summary_json": db.dumps(summary)})
+    # An email that was on its way out when the server stopped may or may not have been delivered. Never send it again
+    # by itself: the Growth Lead checks and says which it was.
+    for d in db.q("SELECT id, company_id, updated_at FROM drafts WHERE status = 'sending'"):
+        if not task_cut or (d["updated_at"] or "") <= task_cut:
+            mark_unconfirmed(d["id"], d["company_id"], "the server stopped while it was being sent")
     rows = db.q("SELECT id, company_id, run_id, agent, started_at FROM tasks WHERE status = 'running'")
     rows = [r for r in rows if not task_cut or (r["started_at"] or "") <= task_cut]
     for r in rows:
@@ -411,8 +463,13 @@ class Worker:
                     continue
                 if threading.current_thread().name.endswith("-0") and time.time() - self._last_sweep > 30:
                     self._last_sweep = time.time()
-                    from app.agents import followups
-                    followups.sweep()
+                    from app.agents import controls, followups
+                    if not controls.paused():
+                        followups.work()
+                        controls.run_morning()
+                        from app.integrations import mailbox
+                        if mailbox.configured():
+                            mailbox.check()
             except Exception:  # keep the worker alive; errors are recorded per task
                 traceback.print_exc()
             self._stop.wait(0.4)

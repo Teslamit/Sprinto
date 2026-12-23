@@ -6,7 +6,7 @@ from tests.conftest import draft_for, drain, send_initial
 
 
 class FakeLLM:
-    """Stands in for Claude so the model path can be tested deterministically and offline."""
+    """Stands in for Groq so the model path can be tested deterministically and offline."""
     available = True
     name = "fake-model"
 
@@ -149,6 +149,10 @@ def test_rubric_validation_and_requalify(demo, client):
     stricter = dict(s["rubric"], threshold=90)
     assert client.put("/api/settings", json={"rubric": stricter}).status_code == 200
     cid = demo["shiftpilot.example"]["id"]  # scored 75
+    client.post(f"/api/companies/{cid}/resume", json={"stage": "qualify"})
+    drain()
+    assert db.one("SELECT icp_decision FROM companies WHERE id = ?", (cid,))["icp_decision"] == "needs_review"  # 75: between 40 and 90, so you decide
+    client.put("/api/settings", json={"rubric": dict(stricter, ask_from=80)})
     client.post(f"/api/companies/{cid}/resume", json={"stage": "qualify"})
     drain()
     assert db.one("SELECT icp_decision FROM companies WHERE id = ?", (cid,))["icp_decision"] == "disqualified"

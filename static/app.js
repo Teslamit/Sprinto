@@ -6,50 +6,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-const ICONS = {
-  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
-  radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 18 6"/>',
-  list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r=".8"/><circle cx="3.5" cy="12" r=".8"/><circle cx="3.5" cy="18" r=".8"/>',
-  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-  mailcheck: '<path d="M21 12V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8"/><path d="m3 7 9 6 9-6"/><path d="m16 19 2 2 4-4"/>',
-  inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>',
-  calendar: '<rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M16 3v3M8 3v3M3 10h18"/>',
-  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
-  memory: '<path d="M4 19.5V5a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2zm0 0A2 2 0 0 0 6 22h12"/><path d="M9 7h5M9 11h5"/>',
-  plug: '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/>',
-  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
-  external: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
-  x: '<path d="M18 6 6 18M6 6l12 12"/>',
-  refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
-  play: '<path d="m7 4 13 8-13 8z"/>',
-  stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
-  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  trash: '<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>',
-  edit: '<path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4z"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
-  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
-  chevron: '<path d="m6 9 6 6 6-6"/>',
-  send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
-  wand: '<path d="m15 4 5 5M4 20 15 9M18 2v2M22 6h-2M14 2l.5 1.5M20 10l1.5.5"/>',
-  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
-  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-  tool: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/>',
-  flag: '<path d="M4 22V4M4 4h12l-2 4 2 4H4"/>',
-  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
-  sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
-  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
-  dots: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
-  info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-  moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
-  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
-  filter: '<path d="M3 5h18M7 12h10M10 19h4"/>',
-  panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
-  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
-};
-const icon = (n, cls = "") => `<svg class="svg ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ""}</svg>`;
+// ICONS and DUO come from icons.js (Phosphor Icons)
+const icon = (n, cls = "") => `<svg class="svg ph ${cls}" viewBox="0 0 256 256" aria-hidden="true">${ICONS[n] || ""}</svg>`;
 
 async function api(method, path, body, opts = {}) {
   const init = { method, headers: {} };
@@ -64,6 +22,7 @@ async function api(method, path, body, opts = {}) {
   const text = await res.text();
   try { data = text ? JSON.parse(text) : null; } catch { data = { detail: text }; }
   if (!res.ok) {
+    if (res.status === 401 && data?.sign_in) { state.dirty = false; location.href = "/login"; return new Promise(() => {}); }
     const err = new Error(errorText(res.status, data, method));
     err.status = res.status; err.data = data;
     if (!opts.quiet) throw err;
@@ -129,6 +88,41 @@ function toast(message, type = "ok", action = null) {
   run();
 }
 
+// Sending can't be recalled once the email has left, so "Undo" means a short send window (the pattern Superhuman and
+// Artisan use). The email waits 10 seconds in an outbox; the ring in the toast empties as the time to undo runs out.
+// Undo (or Z) puts the draft back in the queue untouched; "Send now" skips the wait. Leaving the page during the
+// window cancels the send, and the browser warns first. Nothing reaches the server until the window closes.
+const SEND_WINDOW = 10000;
+const outbox = new Map();
+function scheduleSend({ key, who, run, onSent, onUndo }) {
+  const el = document.createElement("div");
+  el.className = "toast sending";
+  el.innerHTML = `<span class="send-ring" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/></svg></span>
+    <div class="toast-msg">Sending to <b>${esc(who)}</b> in <span class="sec">${SEND_WINDOW / 1000}</span>s</div>
+    <div class="toast-acts"><button class="toast-undo" type="button" data-u>${icon("undo", "sm")}Undo <kbd>Z</kbd></button><button class="toast-act" type="button" data-now>Send now</button></div>`;
+  $("#toasts").appendChild(el);
+  el.style.setProperty("--dur", `${SEND_WINDOW}ms`);
+  const t0 = Date.now();
+  const tick = setInterval(() => { const sec = $(".sec", el); if (sec) sec.textContent = Math.max(0, Math.ceil((SEND_WINDOW - (Date.now() - t0)) / 1000)); }, 250);
+  const close = () => { clearInterval(tick); clearTimeout(timer); outbox.delete(key); el.classList.add("out"); setTimeout(() => el.remove(), reducedMotion() ? 0 : 200); };
+  const fire = async () => {
+    close();
+    try { const res = await run(); await refreshMeta(); onSent?.(res); }
+    catch (e) { toast(`Not sent to ${who}: ${e.message}`, "error"); onUndo?.(true); }
+  };
+  const undo = () => { close(); toast(`Not sent. The email to ${who} is back in your queue, unchanged.`); onUndo?.(false); };
+  const timer = setTimeout(fire, SEND_WINDOW);
+  $("[data-u]", el).onclick = undo;
+  $("[data-now]", el).onclick = fire;
+  outbox.set(key, { undo, fire, who });
+}
+// Z takes back the most recent send while its window is open (not while typing)
+document.addEventListener("keydown", (e) => {
+  if (e.key.toLowerCase() !== "z" || e.ctrlKey || e.metaKey || e.altKey || !outbox.size) return;
+  if (e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  e.preventDefault(); [...outbox.values()].pop().undo();
+});
+
 // The button you pressed confirms the result itself ("Sent ✓") before the item leaves: a clear, satisfying finish.
 async function doneMorph(btn, label) {
   if (!btn?.isConnected) return;
@@ -138,21 +132,21 @@ async function doneMorph(btn, label) {
   await new Promise((r) => setTimeout(r, reducedMotion() ? 300 : 560));
 }
 
-function modal({ title, desc = "", body = "", confirm = "Confirm", cancel = "Cancel", danger = false, wide = false, onConfirm, onOpen }) {
+function modal({ title, desc = "", body = "", confirm = "Confirm", cancel = "Cancel", danger = false, wide = false, ic = danger ? "alert" : "question", onConfirm, onOpen }) {
   return new Promise((resolve) => {
     const ov = document.createElement("div");
     ov.className = "overlay";
-    ov.innerHTML = `<div class="modal ${wide ? "wide" : ""}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-      <div class="modal-head"><h3>${esc(title)}</h3>${desc ? `<p>${desc}</p>` : ""}</div>
-      ${body ? `<div class="modal-body">${body}</div>` : '<div style="height:16px"></div>'}
-      <div class="modal-error error-text" style="padding:0 20px 8px"></div>
-      <div class="modal-foot"><button class="btn" data-x>${esc(cancel)}</button>${confirm ? `<button class="btn ${danger ? "danger" : "primary"}" data-ok>${esc(confirm)}</button>` : ""}</div></div>`;
+    ov.innerHTML = `<div class="modal dlg ${wide ? "wide" : ""}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="modal-head">${pic(ic)}<div><h3>${esc(title)}</h3>${desc ? `<p>${desc}</p>` : ""}</div><button type="button" class="dlg-x" data-x aria-label="Close">${icon("x")}</button></div>
+      ${body ? `<div class="modal-body">${body}</div>` : ""}
+      <div class="modal-error error-text" role="alert"></div>
+      <div class="modal-foot"><button type="button" class="btn k3" data-x>${esc(cancel)}</button>${confirm ? `<button type="button" class="btn k3 ${danger ? "danger" : "primary"}" data-ok>${esc(confirm)}</button>` : ""}</div></div>`;
     document.body.appendChild(ov);
-    const close = (v) => { ov.remove(); document.removeEventListener("keydown", onKey); resolve(v); };
-    const onKey = (e) => { if (e.key === "Escape") close(null); };
-    document.addEventListener("keydown", onKey);
+    const close = (v) => { ov.remove(); document.removeEventListener("keydown", onKey); removeEventListener("hashchange", onLeave); resolve(v); };
+    const onKey = (e) => { if (e.key === "Escape") close(null); }, onLeave = () => close(null); // a dialog belongs to its page
+    document.addEventListener("keydown", onKey); addEventListener("hashchange", onLeave);
     ov.addEventListener("mousedown", (e) => { if (e.target === ov) close(null); });
-    $("[data-x]", ov).onclick = () => close(null);
+    $$("[data-x]", ov).forEach((b) => b.onclick = () => close(null));
     const ok = $("[data-ok]", ov);
     if (ok) ok.onclick = async () => {
       const errEl = $(".modal-error", ov);
@@ -165,34 +159,42 @@ function modal({ title, desc = "", body = "", confirm = "Confirm", cancel = "Can
       } catch (e) { errEl.textContent = e.message; ok.disabled = false; ok.innerHTML = label; }
     };
     if (onOpen) onOpen(ov);
-    setTimeout(() => ($("input,textarea,select", ov) || ok || $("[data-x]", ov))?.focus(), 30);
+    setTimeout(() => ($("input,textarea,select", ov) || ok || $(".modal-foot [data-x]", ov))?.focus(), 30);
   });
 }
+
+// A yes or no question before something is lost.
+const ask = (title, desc, confirm, cancel = "Keep editing") => modal({ title, desc, confirm, cancel, danger: true });
 
 function openMenu(anchor, items) {
   $$(".menu").forEach((m) => m.remove());
   const m = document.createElement("div");
   m.className = "menu";
   m.innerHTML = items.map((it, i) => it.hint ? `<div class="hint small">${esc(it.hint)}</div>` :
-    `<button data-i="${i}" ${it.disabled ? "disabled style='opacity:.45'" : ""}>${it.icon ? icon(it.icon, "sm") : ""}${esc(it.label)}</button>`).join("");
-  document.body.appendChild(m);
+    `<button type="button" role="menuitem" data-i="${i}" ${it.disabled ? 'aria-disabled="true"' : ""}>${it.icon ? (it.sub ? pic(it.icon) : icon(it.icon, "sm")) : ""}<span>${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ""}</span></button>`).join("");
+  m.setAttribute("role", "menu"); document.body.appendChild(m);
   const r = anchor.getBoundingClientRect();
-  m.style.top = `${r.bottom + window.scrollY + 4}px`;
+  const below = innerHeight - r.bottom - 12, h = m.offsetHeight, up = h > below && r.top > below; m.style.maxHeight = `${Math.max(180, up ? r.top - 12 : below)}px`;
+  m.style.top = `${(up ? Math.max(8, r.top - Math.min(h, r.top - 12) - 4) : r.bottom + 4) + window.scrollY}px`;
   m.style.left = `${Math.max(8, Math.min(r.left + window.scrollX, window.innerWidth - m.offsetWidth - 8))}px`;
   m.addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-i]"); if (!b || b.disabled) return;
-    m.remove(); items[+b.dataset.i].onClick?.();
+    const b = e.target.closest("button[data-i]"); if (!b || b.getAttribute("aria-disabled")) return;
+    m.remove(); anchor.isConnected && anchor.focus({ preventScroll: true }); items[+b.dataset.i].onClick?.();
   });
+  const list = $$("button", m); list.find((b) => !b.getAttribute("aria-disabled"))?.focus({ preventScroll: true });
+  m.addEventListener("keydown", (e) => { const at = list.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); m.remove(); anchor.focus?.({ preventScroll: true }); }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); list[(at + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus(); } });
   setTimeout(() => document.addEventListener("click", function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off); } }), 0);
 }
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 // Play an exit animation (class from styles.css) and resolve when it ends; instant when motion is reduced.
-function motionOut(el, cls) {
+function motionOut(el, cls, ms = 250) {
   return new Promise((resolve) => {
     if (!el || reducedMotion()) return resolve();
     let done = false; const end = () => { if (!done) { done = true; resolve(); } };
-    el.addEventListener("animationend", end, { once: true }); setTimeout(end, 250);
+    el.addEventListener("animationend", end, { once: true }); setTimeout(end, ms);
     el.classList.add(cls);
   });
 }
@@ -218,7 +220,7 @@ const fmtDateTime = (iso) => iso ? new Date(iso).toLocaleString(undefined, { day
 const IST_FMT = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
 const fmtIST = (iso) => iso ? IST_FMT.format(new Date(iso)).replace(",", "") + " IST" : "—";
 const pct = (v) => v == null ? "—" : `${Math.round(v * 100)}%`;
-const plural = (n, w) => `${n} ${n === 1 ? w : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s"}`;
+const plural = (n, w, many) => `${n} ${n === 1 ? w : many ? many : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s"}`;
 
 const STATUS_TONE = {
   new: "", researching: "blue live", qualifying: "blue live", finding_contact: "blue live", drafting: "blue live",
@@ -237,20 +239,20 @@ function pathState(c) {
   switch (s) {
     case "new": case "researching": return at(0, "active", "Researching the website");
     case "qualifying": return at(1, "active", "Scoring against your ICP");
-    case "needs_review": return at(1, "blocked", "Not enough public information — your call");
+    case "needs_review": return at(1, "blocked", "Not enough public information: your call");
     case "disqualified": return at(1, "stopped", "Not a fit for the ICP");
     case "finding_contact": return at(2, "active", "Finding the decision-maker");
     case "qualified": return at(1, "waiting", "Qualified. No email lookup yet: it is outside the search's top picks");
-    case "contact_missing": return at(2, "blocked", "No contact found — add one");
+    case "contact_missing": return at(2, "blocked", "No contact found. Add one");
     case "drafting": return at(3, "active", "Writing the first email");
     case "awaiting_approval": case "approved": return at(3, "you", "Draft waiting for your approval");
-    case "rejected": return at(3, "blocked", "Draft rejected — regenerate or edit");
-    case "sent": case "follow_up_due": case "nurture": return at(5, "waiting", s === "follow_up_due" ? "Follow-up due" : s === "nurture" ? "Out of office — follow up later" : "Waiting for a reply");
-    case "replied": case "meeting_pending": return at(5, "you", "Prospect replied — next step is yours");
+    case "rejected": return at(3, "blocked", "Draft rejected. Regenerate or edit");
+    case "sent": case "follow_up_due": case "nurture": return at(5, "waiting", s === "follow_up_due" ? "Follow-up due" : s === "nurture" ? "Out of office. Follow up later" : "Waiting for a reply");
+    case "replied": case "meeting_pending": return at(5, "you", "Prospect replied. The next step is yours");
     case "meeting_booked": return at(6, "done", "Intro call booked");
-    case "closed_lost": return at(5, "stopped", "Not interested — closed");
-    case "opted_out": return at(5, "stopped-red", "Opted out — no further contact");
-    case "failed": case "cancelled": return at(FAILED_AT[c.failed_stage] ?? 0, s === "failed" ? "failed" : "blocked", s === "failed" ? "A step failed — retry it" : "Run cancelled — resume it");
+    case "closed_lost": return at(5, "stopped", "Not interested. Closed");
+    case "opted_out": return at(5, "stopped-red", "Opted out. No further contact");
+    case "failed": case "cancelled": return at(FAILED_AT[c.failed_stage] ?? 0, s === "failed" ? "failed" : "blocked", s === "failed" ? "A step failed. Retry it" : "Run cancelled. Resume it");
     default: return at(0, "active", "");
   }
 }
@@ -281,120 +283,63 @@ function tween(ms, step) {
 }
 
 // ICP score (or any 0–100 value) as a ring gauge.
-// A 0–100 score as a crisp vector gauge: tick ring, gradient arc with round ends, and a marker at the
-// qualification threshold, so you see how far above or below the bar a company sits. The arc sweeps in once.
+// How well a company fits, as a 3D dial open at the bottom. The arc is the score in the colour of the decision, the
+// green zone is where "qualified" starts, and the dots between them are the points still missing.
 let ringSeq = 0;
-function ring(v, label, cls = "", threshold = 65) {
+function ring(v, threshold = 65, decision = "") {
   if (v == null) return "";
-  // Same colour language as the score bars: green = qualifies, amber = within 15 of the bar, grey = below.
-  // The pass mark sits OUTSIDE the ring as a small notch labelled with its value, so nothing crosses the number.
-  const val = Math.max(0, Math.min(100, v)), id = `rg${++ringSeq}`, R = 50, C = 2 * Math.PI * R, gap = Math.round(val) - threshold;
-  const tone = gap >= 0 ? "in" : gap >= -15 ? "near" : "out";
-  const ta = (threshold / 100) * 2 * Math.PI - Math.PI / 2, pt = (r) => [(60 + r * Math.cos(ta)).toFixed(2), (60 + r * Math.sin(ta)).toFixed(2)];
-  const [x1, y1] = pt(56), [x2, y2] = pt(63), [lx, ly] = pt(72);
-  return `<div class="ring v2 tone-${tone} ${cls}" role="img" aria-label="${esc(label)} ${Math.round(val)} out of 100; qualifies at ${threshold}">
-    <svg viewBox="-14 -14 148 148" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="g1"/><stop offset="1" class="g2"/></linearGradient></defs>
-      <circle class="track" cx="60" cy="60" r="${R}"/>
-      <circle class="arc" cx="60" cy="60" r="${R}" stroke="url(#${id})" style="--c:${C.toFixed(2)};--off:${(C * (1 - val / 100)).toFixed(2)}" transform="rotate(-90 60 60)"/>
-      <line class="thr" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><text class="thr-t" x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="middle">${threshold}</text></svg>
-    <div class="ring-c"><div class="n" data-count="${Math.round(val)}">${Math.round(val)}</div><div class="k">${esc(label)}</div></div></div>`;
+  const val = Math.max(0, Math.min(100, Math.round(v))), id = `rg${++ringSeq}`;
+  const at = (n, r) => { const t = ((135 + 2.7 * n) * Math.PI) / 180; return [(80 + r * Math.cos(t)).toFixed(2), (80 + r * Math.sin(t)).toFixed(2)]; };
+  const arc = (from, to, r = 60) => { const [x, y] = at(from, r), [p, q] = at(to, r); return `M${x} ${y}A${r} ${r} 0 ${2.7 * (to - from) > 180 ? 1 : 0} 1 ${p} ${q}`; };
+  const [nx1, ny1] = at(threshold, 51), [nx2, ny2] = at(threshold, 69), [kx, ky] = at(val, 60);
+  const dots = []; for (let n = val + 5; n < threshold - 2.5; n += 4) { const [x, y] = at(n, 60); dots.push(`<circle cx="${x}" cy="${y}" r="1.9"/>`); }
+  return `<div class="dial d-${decision || (val >= threshold ? "qualified" : "needs_review")}" role="img" aria-label="ICP score ${val} out of 100. The pass mark is ${threshold}.">
+    <svg viewBox="0 0 160 146" aria-hidden="true"><defs>
+        <linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="20" y1="130" x2="140" y2="30"><stop offset="0" class="d1"/><stop offset="1" class="d2"/></linearGradient>
+        <radialGradient id="${id}f" cx=".5" cy=".28" r=".8"><stop offset="0" class="f1"/><stop offset="1" class="f2"/></radialGradient></defs>
+      <circle class="d-face" cx="80" cy="80" r="46" fill="url(#${id}f)"/>
+      <path class="d-track" d="${arc(0, 100)}"/>${threshold < 100 ? `<path class="d-pass" d="${arc(threshold, 100)}"/>` : ""}
+      <g class="d-gap">${dots.join("")}</g>
+      ${val ? `<path class="d-arc" pathLength="100" stroke="url(#${id})" d="${arc(0, val)}"/><path class="d-shine" d="${arc(0, val, 63.4)}"/>` : ""}
+      <line class="d-notch" x1="${nx1}" y1="${ny1}" x2="${nx2}" y2="${ny2}"/><circle class="d-knob" cx="${kx}" cy="${ky}" r="8"/></svg>
+    <div class="d-c"><b>${val}</b><span>ICP score</span></div></div>`;
 }
 
-// ---- 3D scenes (real CSS 3D boxes): the pipeline funnel and the deal staircase share one engine.
-// Each scene sways gently around its readable angle; drag it (or use the arrow keys) to turn it all the way round.
-// Labels are billboards: they undo the scene's rotation so they always face the viewer.
-function scene3d(items, { G, W, D, PAD = 26, cls = "", label, floorLabels = false, gap = 0 }) {
-  const fw = (items.length - 1) * G + W + PAD * 2, fd = D + PAD * 2 + (floorLabels ? 34 : 0);
-  // column guide lines on the floor, one at each column edge, so every stage reads as its own column
-  const cols = Array.from({ length: items.length + 1 }, (_, i) => `<i class="col-line" style="left:${PAD + i * G - (G - W) / 2}px;top:${PAD - 8}px;height:${D + 16}px"></i>`).join("");
-  const towers = items.map((it, i) => `<div class="tower ${it.cls || ""} ${it.h > 3 ? "" : "zero"}" style="left:${PAD + i * G}px;top:${PAD}px;width:${W}px;height:${D}px;--h:${it.h}px;--i:${i}">
-      <i class="f-back"></i><i class="f-left"></i><i class="f-front"></i><i class="f-right"></i><i class="f-top"></i><i class="pool"></i>
-      ${it.bill === false ? "" : `<i class="leader" style="--l:${it.lead}px"></i>
-      <div class="bill" style="--l:${it.lead}px"><div class="bill-in">${it.value != null ? `<b data-count="${it.value}">${it.value}</b>` : ""}<span>${esc(it.billText ?? it.label)}</span></div></div>`}
-      ${floorLabels ? `<div class="flab" style="top:${D + 26}px"><div class="bill-in"><span>${esc(it.label)}</span></div></div>` : ""}</div>`).join("");
-  return `<div class="sky3d ${cls}" role="img" tabindex="0" aria-label="${esc(label)}. Drag or use the arrow keys to rotate.">
-    <div class="stage3d" style="--fw:${fw}px;--fd:${fd}px"><div class="floor3d" style="width:${fw}px;height:${fd}px"><i class="floor-edge"></i>${cols}${towers}</div></div></div>`;
-}
-
-function mount3d(host, html, { key, spin = 14, start = -28, rx = 62, natural = 520, tall = 330, maxH = null, lift = 50 }) {
-  host.innerHTML = html;
-  const sky = $(".sky3d", host), stage = $(".stage3d", host);
-  state.angles = state.angles || {};
-  let angle = state.angles[key] ?? start, tilt = rx, dragging = null, last = performance.now(), idleUntil = 0;
-  let box = { w: 600, h: 300 };
-  const fwPx = parseFloat(stage.style.getPropertyValue("--fw")) || natural;
-  const fdPx = parseFloat(stage.style.getPropertyValue("--fd")) || 80;
-  // Camera that follows the turn: at every angle, scale to the largest size whose footprint still fits the card,
-  // so the scene fills the space face-on and eases back when its long side swings towards you.
-  const frame = () => {
-    if (maxH == null) { stage.style.setProperty("--fit", Math.max(0.4, Math.min(1.45, box.w / natural, box.h / tall)).toFixed(3)); return; }
-    const a = (angle * Math.PI) / 180, t = (tilt * Math.PI) / 180;
-    const wA = Math.abs(fwPx * Math.cos(a)) + Math.abs(fdPx * Math.sin(a));
-    const dA = Math.abs(fwPx * Math.sin(a)) + Math.abs(fdPx * Math.cos(a));
-    const up = (dA / 2) * Math.cos(t) + maxH * Math.sin(t) + lift, down = (dA / 2) * Math.cos(t) + 26;
-    const k = Math.max(0.3, Math.min(1.35, (box.w - 28) / (wA * 1.04), box.h / (up + down)));
-    stage.style.setProperty("--fit", k.toFixed(3));
-    stage.style.top = `${((box.h - (up + down) * k) / 2 + up * k).toFixed(1)}px`;
-  };
-  const apply = () => {
-    stage.style.setProperty("--rz", `${angle.toFixed(2)}deg`); stage.style.setProperty("--rx", `${tilt.toFixed(2)}deg`); state.angles[key] = angle % 360;
-    const face = Math.abs(Math.cos((angle * Math.PI) / 180)); // 1 = row faces you, 0 = row seen end-on
-    stage.style.setProperty("--lab", Math.max(0, Math.min(1, (face - 0.3) / 0.35)).toFixed(2));
-    frame();
-  };
-  const fit = () => { box = { w: sky.clientWidth, h: sky.clientHeight || 300 }; frame(); };
-  fit(); apply(); new ResizeObserver(fit).observe(sky);
-  if (animateOK()) $$("[data-count]", host).forEach((b) => { const v = +b.dataset.count; tween(1100, (k) => { b.textContent = Math.round(v * k); }); });
-  else sky.classList.add("still");
-  // Idle motion: a slow sway of ±22° around the readable, face-on angle, so every label stays legible (a full 360°
-  // turn put labels edge-on half the time). Drag or the arrow keys still turn it all the way round; after you let go
-  // it eases back to sway around the face-on angle. Off with reduced motion.
-  let phase = 0;
-  const tick = (t) => {
-    if (!sky.isConnected) return;
-    const dt = Math.min(64, t - last); last = t;
-    if (!dragging && t > idleUntil && spin && !reducedMotion() && document.visibilityState === "visible") {
-      phase += (dt / 1000) * (spin / 60);                       // a full sway every ~30-60 s, scaled by the scene's speed
-      const target = start + Math.sin(phase * 2 * Math.PI) * 22;
-      let diff = ((target - angle) % 360 + 540) % 360 - 180;      // shortest way back after a drag
-      angle += diff * Math.min(1, dt / 400);
-      apply();
-    }
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-  // a press that barely moves is a click on whatever is under the pointer (e.g. a free slot), not a drag
-  sky.addEventListener("pointerup", (e) => {
-    if (!dragging || Math.hypot(e.clientX - dragging.x, e.clientY - dragging.y) > 5) return;
-    sky.releasePointerCapture?.(e.pointerId);
-    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-pick]");
-    if (hit && sky.contains(hit)) sky.dispatchEvent(new CustomEvent("pick", { detail: hit.dataset.pick }));
-  });
-  sky.addEventListener("pointerdown", (e) => { dragging = { x: e.clientX, y: e.clientY, a: angle, t: tilt }; sky.setPointerCapture(e.pointerId); sky.classList.add("grabbing"); });
-  sky.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
-    angle = dragging.a + (e.clientX - dragging.x) * 0.45;
-    tilt = Math.max(40, Math.min(78, dragging.t - (e.clientY - dragging.y) * 0.25));
-    apply();
-  });
-  const end = () => { if (dragging) { dragging = null; idleUntil = performance.now() + 2500; sky.classList.remove("grabbing"); } };
-  sky.addEventListener("pointerup", end); sky.addEventListener("pointercancel", end);
-  sky.addEventListener("keydown", (e) => {
-    const step = { ArrowLeft: -15, ArrowRight: 15 }[e.key], up = { ArrowUp: -4, ArrowDown: 4 }[e.key];
-    if (step == null && up == null) return;
-    e.preventDefault(); idleUntil = performance.now() + 4000;
-    if (step) angle += step; if (up) tilt = Math.max(40, Math.min(78, tilt + up)); apply();
+// Time left until a call, on flip cards. Only a digit that really changed turns over, so the movement is the clock itself.
+function flipClock(host, ms, arrive) {
+  const s = Math.floor(ms / 1000), dd = Math.floor(s / 86400), hh = Math.floor(s / 3600) % 24, mm = Math.floor(s / 60) % 60;
+  const units = [[dd, "day"], [hh, "hour"], [mm, "min"], [s % 60, "sec"]].slice(dd ? 0 : hh ? 1 : 2);
+  const shape = units.map((u) => u[1]).join(), first = host.dataset.shape !== shape, name = ([n, u]) => (u.length > 3 || u === "day") && n !== 1 ? `${u}s` : u;
+  if (first) {
+    host.dataset.shape = shape; host.setAttribute("role", "timer");
+    const card = '<span class="fd"><i class="t"></i><i class="b"></i></span>';
+    host.innerHTML = `<span class="fc-h">Starts in</span><span class="fc" aria-hidden="true">${units.map(() => `<span class="fc-u"><span class="fc-d">${card}${card}</span><small></small></span>`).join("")}</span><em class="fc-soon" hidden>Starting soon: read the brief</em>`;
+  }
+  host.setAttribute("aria-label", `Starts in ${units.map((u) => `${u[0]} ${name(u)}`).join(" ")}`);
+  $(".fc-soon", host).hidden = ms >= 900000;
+  $$(".fc-u", host).forEach((u, i) => {
+    $("small", u).textContent = name(units[i]);
+    [...String(units[i][0]).padStart(2, "0")].forEach((ch, k) => {
+      const d = $$(".fd", u)[k];
+      if (first && arrive && animateOK()) { flipDigit(d, "0"); setTimeout(() => flipDigit(d, ch), 260 + (i * 2 + k) * 80); } else flipDigit(d, ch);
+    });
   });
 }
+function flipDigit(d, ch) {
+  const old = d.dataset.v; if (old === ch) return;
+  const half = (cls, v) => `<i class="${cls}">${v}</i>`;
+  d.dataset.v = ch;
+  if (old == null || !animateOK()) { d.innerHTML = half("t", ch) + half("b", ch); return; }
+  d.innerHTML = half("t", ch) + half("b", old) + half("lf", old) + half("lb", ch);
+  $(".lb", d).onanimationend = () => { if (d.dataset.v === ch) d.innerHTML = half("t", ch) + half("b", ch); };
+}
 
-// Meetings: the next five working days as a 3D board — days across, 10:00–18:00 IST down the depth.
-// Busy time is a low grey block, a meeting a tall glowing column, a tentative hold an amber one.
 const IST_PARTS = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 const istOf = (iso) => { const p = Object.fromEntries(IST_PARTS.formatToParts(new Date(iso)).map((x) => [x.type, x.value])); return { day: `${p.year}-${p.month}-${p.day}`, min: (+p.hour % 24) * 60 + +p.minute }; };
 // Meetings: the next five working days as a readable week grid with depth. Days across, 10:00–18:00 IST down, laid
-// out straight so times read like a calendar. Importance is height: a meeting stands up out of the board, a tentative
-// hold a little lower, busy time sits almost flat, and free slots that pass every rule are dashed outlines you can
-// click to book. The board tilts a few degrees toward the pointer so the depth reads; a newly booked meeting rises.
+// out flat so times read like a calendar. A meeting is a raised block, a tentative hold an amber one, busy time sits
+// flat in grey, and free slots that pass every rule are dashed outlines you can click to book. The red line is now;
+// the hatched band below it is the notice period nobody can book into. A newly booked meeting rises into place.
 function mountWeek(host, busy, meetings, free = [], ctx = {}) {
   if (!host) return;
   const days = []; const d = new Date();
@@ -417,32 +362,44 @@ function mountWeek(host, busy, meetings, free = [], ctx = {}) {
   for (const m of meetings) {
     const p = place(m.start_utc, m.end_utc); if (!p) continue;
     const tent = m.status === "tentative", fresh = state.justBooked === m.id;
-    cols[p.col].push(`<a class="wk-b ${tent ? "wk-tent" : "wk-meet"}${fresh ? " fresh" : ""}${m.id === nextId ? " next" : ""}" style="${p.style}" href="#/company/${m.company_id}" data-m="${m.id}" aria-haspopup="dialog" title="${tent ? "Tentative" : m.id === nextId ? "Next meeting" : "Meeting"}: ${esc(m.company)} ${hm(m.start_utc)}"><b>${esc(m.company)}</b><span>${hm(m.start_utc)}</span></a>`);
+    cols[p.col].push(`<a class="wk-b ${tent ? "wk-tent" : "wk-meet"}${fresh ? " fresh" : ""}${m.id === nextId ? " next" : ""}" style="${p.style}" href="#/company/${m.company_id}" data-m="${m.id}" aria-haspopup="dialog" title="${tent ? "Tentative" : m.id === nextId ? "Next meeting" : "Meeting"}: ${esc(m.company)} ${hm(m.start_utc)}"><i class="wk-sh"></i><b>${esc(m.company)}</b><span>${hm(m.start_utc)}</span></a>`);
   }
   state.justBooked = null;
-  const nowPct = today.min > START && today.min < END ? ((today.min - START) / SPAN * 100).toFixed(2) : null;
+  const nowMin = Math.max(START, Math.min(END, today.min)), dayOver = today.min >= END, beforeDay = today.min <= START;
+  const nowPct = days.includes(today.day) ? ((nowMin - START) / SPAN * 100).toFixed(2) : null;
   const head = days.map((k) => { const dt = new Date(`${k}T12:00:00+05:30`), isToday = k === today.day;
-    return `<div class="wk-day${isToday ? " today" : ""}"><span>${dt.toLocaleDateString("en-GB", { weekday: "short", timeZone: "Asia/Kolkata" })}</span><b>${dt.toLocaleDateString("en-GB", { day: "numeric", timeZone: "Asia/Kolkata" })}</b></div>`; }).join("");
+    return `<button type="button" class="wk-day${isToday ? " today" : ""}" data-daypop="${k}" aria-haspopup="dialog" title="See everything on this day"><span>${dt.toLocaleDateString("en-GB", { weekday: "short", timeZone: "Asia/Kolkata" })}</span><b>${dt.toLocaleDateString("en-GB", { day: "numeric", timeZone: "Asia/Kolkata" })}</b></button>`; }).join("");
   const hours = Array.from({ length: SPAN / 60 + 1 }, (_, i) => i < SPAN / 60
     ? `<button type="button" class="wk-hr" data-hour="${START + i * 60}" style="top:${(i * 60 / SPAN * 100).toFixed(3)}%" aria-haspopup="dialog" aria-label="Everything at ${String(10 + i).padStart(2, "0")}:00 this week">${String(10 + i).padStart(2, "0")}:00</button>`
     : `<span style="top:100%">18:00</span>`).join("");
   // one invisible cell per half hour: the browser's own 3D hit-testing then tells exactly which time was clicked
   const cells = Array.from({ length: SPAN / 30 }, (_, j) => `<i class="wk-cell" data-min="${START + j * 30}" style="top:${(j * 30 / SPAN * 100).toFixed(3)}%;height:${(30 / SPAN * 100).toFixed(3)}%"></i>`).join("");
-  const intro = !host.dataset.mounted && !reducedMotion(); host.dataset.mounted = "1";
+  const intro = !host.dataset.mounted && !ctx.quiet && !reducedMotion(); host.dataset.mounted = "1";
   host.innerHTML = `<div class="wk3d${intro ? " intro" : ""}" role="group" aria-label="Next five working days: ${plural(meetings.length, "meeting")}, busy time in grey${free.length ? ", free times you can pick as dashed outlines" : ""}">
     <div class="wk-board"><div class="wk-head"><span></span>${head}</div>
-      <div class="wk-body"><div class="wk-hours">${hours}</div>${cols.map((c, i) => `<div class="wk-col${days[i] === today.day ? " today" : ""}" style="--i:${i}" data-day="${days[i]}">${cells}${days[i] === today.day && nowPct ? '<i class="wk-past" aria-hidden="true"></i>' : ""}${c.join("")}${days[i] === today.day && nowPct ? '<i class="wk-now" aria-hidden="true"><b></b></i>' : ""}</div>`).join("")}</div></div></div>`;
+      <div class="wk-body"><div class="wk-hours">${hours}</div>${cols.map((c, i) => `<div class="wk-col${days[i] === today.day ? " today" : ""}" style="--i:${i}" data-day="${days[i]}">${cells}${days[i] === today.day && nowPct ? `<i class="wk-past" aria-hidden="true"></i>${dayOver ? '<span class="wk-over" aria-hidden="true">Day over · nothing more can be booked today</span>' : `<span class="wk-soonwrap" aria-hidden="true"><i class="wk-soon" title="Too soon to book: under ${ctx.leadHours ?? 2} h notice"><em>Too soon</em></i></span>`}` : ""}${c.join("")}${days[i] === today.day && nowPct ? `<i class="wk-now${dayOver ? " over" : beforeDay ? " early" : ""}" aria-hidden="true"><b></b><span class="wk-now-l">${dayOver ? "After hours" : beforeDay ? "Before 10:00" : "Now"}</span></i>` : ""}</div>`).join("")}</div></div></div>`;
   const root = $(".wk3d", host), board = $(".wk-board", root);
+  $$(".wk-meet, .wk-tent", root).forEach((a) => { const b = $("b", a); if (b && b.scrollWidth > b.clientWidth) a.classList.add("tight"); });
+  if (intro) setTimeout(() => root.classList.remove("intro"), 1600); // the arrival is over: hovering answers normally again
   // "now" glides down the day in real time: one linear animation from this minute to 18:00, run by the compositor,
   // so it moves continuously and smoothly; the time already gone in today's column shades behind it
-  const now = $(".wk-now", root), past = $(".wk-past", root);
+  const now = $(".wk-now", root), past = $(".wk-past", root), soon = $(".wk-soon", root);
   if (now) {
-    const H = now.parentElement.clientHeight, startPx = (today.min - START) / SPAN * H, left = Math.max(1, (END - today.min) * 60000 - new Date().getSeconds() * 1000);
-    const z = "translateZ(38px)";
-    now.style.transform = `translateY(${startPx}px) ${z}`; past.style.transform = `scaleY(${startPx / H})`;
-    if (!reducedMotion()) {
-      now.animate([{ transform: `translateY(${startPx}px) ${z}` }, { transform: `translateY(${H}px) ${z}` }], { duration: left, easing: "linear", fill: "forwards" });
+    const H = now.parentElement.clientHeight, startPx = (nowMin - START) / SPAN * H, left = Math.max(1, (END - today.min) * 60000 - new Date().getSeconds() * 1000);
+    // the notice rule drawn on the board: the next N hours after now can't be booked
+    const notice = Math.max(0, Math.min(END, today.min + (ctx.leadHours ?? 2) * 60) - nowMin);
+    if (soon) { soon.style.height = `${notice / SPAN * H}px`; soon.hidden = !notice;
+      // the words sit in the largest open part of the band, never under a call or the red line; with no room, only the stripes show
+      const from = startPx, to = startPx + notice / SPAN * H; let at = from + 6, best = [0, 0];
+      const taken = $$(".wk-busy, .wk-meet, .wk-tent", now.parentElement).map((b) => [b.offsetTop, b.offsetTop + b.offsetHeight]).sort((x, y) => x[0] - y[0]);
+      for (const [t, b] of [...taken, [to, to]]) { const gap = Math.min(t, to) - at; if (gap > best[1]) best = [at, gap]; at = Math.max(at, b); }
+      soon.classList.toggle("thin", best[1] < 22); const em = $("em", soon); if (em) em.style.marginTop = `${best[0] - from + Math.max(2, (best[1] - 18) / 2)}px`; }
+    now.style.transform = `translateY(${startPx}px)`; past.style.transform = `scaleY(${startPx / H})`;
+    if (soon) soon.style.transform = `translateY(${startPx}px)`;
+    if (!reducedMotion() && !dayOver && !beforeDay) {
+      now.animate([{ transform: `translateY(${startPx}px)` }, { transform: `translateY(${H}px)` }], { duration: left, easing: "linear", fill: "forwards" });
       past.animate([{ transform: `scaleY(${startPx / H})` }, { transform: "scaleY(1)" }], { duration: left, easing: "linear", fill: "forwards" });
+      soon?.animate([{ transform: `translateY(${startPx}px)` }, { transform: `translateY(${H}px)` }], { duration: left, easing: "linear", fill: "forwards" });
     }
   }
   // Clicking anything opens a popup with its details and what you can do there.
@@ -450,12 +407,16 @@ function mountWeek(host, busy, meetings, free = [], ctx = {}) {
   const t2 = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
   const isoAt = (day, min) => `${day}T${t2(min)}:00+05:30`;
   const overlaps = (day, a, b) => (x) => { const s1 = istOf(x.start || x.start_utc), e1 = istOf(x.end || x.end_utc); return s1.day === day && s1.min < b && e1.min > a; };
-  const rowMeeting = (m) => `<button type="button" class="wp-row" data-open-m="${m.id}"><i class="wp-dot ${m.status === "tentative" ? "tent" : "meet"}"></i><span><b>${esc(m.company)}</b><small>${hm(m.start_utc)}–${hm(m.end_utc)} · ${m.status === "tentative" ? "Tentative" : "Meeting"}</small></span></button>`;
-  const rowBusy = (b) => `<div class="wp-row static"><i class="wp-dot busy"></i><span><b>${esc(b.title || "Busy")}</b><small>${hm(b.start)}–${hm(b.end)} · On your calendar</small></span></div>`;
+  const mins = (x) => Math.round((new Date(x.end_utc || x.end) - new Date(x.start_utc || x.start)) / 6e4), long = (n) => n % 60 ? (n > 60 ? `${Math.floor(n / 60)} h ${n % 60} min` : `${n} min`) : `${n / 60} hour${n > 60 ? "s" : ""}`;
+  const row = (tag, attrs, cls, x, ic, name, line) => `<${tag} class="ag ${cls}"${attrs}><span class="ag-t"><b>${hm(x.start_utc || x.start)}</b><small>${hm(x.end_utc || x.end)}</small></span><span class="ag-b">${icon(ic, "sm")}<span><b>${name}</b><small>${line}</small></span>${tag === "button" ? icon("chevron", "sm") : ""}</span></${tag}>`;
+  const rowMeeting = (m) => row("button", ` type="button" data-open-m="${m.id}"`, m.status === "tentative" ? "tent" : "meet", m, "user", esc(m.company), `${m.status === "tentative" ? "Tentative call" : "Intro call"}, ${long(mins(m))}`);
+  const rowBusy = (b) => row("div", "", "busy", b, "calendar", esc(b.title || "Busy"), `On your calendar, ${long(mins(b))}`);
+  // the same calendar page as the call cards, so a date looks like a date everywhere
+  const datePage = (k) => { const f = (o) => new Date(`${k}T12:00:00+05:30`).toLocaleDateString("en-GB", { ...o, timeZone: "Asia/Kolkata" }); return `<span class="calp" aria-hidden="true"><i>${f({ month: "short" })}</i><b>${f({ day: "numeric" })}</b><small>${f({ weekday: "short" })}</small></span>`; };
   const bookBlock = (startIso) => {
     const co = ctx.company?.();
     if (!co) return `<p class="wp-note">Meetings can be booked once you have contacted a prospect.</p>`;
-    return `<div class="wp-check" data-check="${esc(startIso)}"><span class="spinner"></span> Checking this time for ${esc(co.name)}…</div>`;
+    return `<div class="wp-check" data-check="${esc(startIso)}"><span class="spinner"></span> Checking this time for ${esc(co.name)}</div>`;
   };
   const runCheck = async (pop) => {
     const box = $("[data-check]", pop); if (!box) return;
@@ -464,21 +425,21 @@ function mountWeek(host, busy, meetings, free = [], ctx = {}) {
       const res = await api("POST", "/api/meetings/validate", { start, company_id: co.id });
       if (!pop.isConnected) return;
       box.outerHTML = res.valid
-        ? `<div class="wp-ok">${icon("check", "sm")}<span>Free, and it follows every scheduling rule.</span></div><div class="wp-actions"><button class="btn primary sm" data-book="${esc(start)}">${icon("calendar", "sm")}Book with ${esc(co.name)}</button></div>`
+        ? `<div class="wp-ok">${icon("check", "sm")}<span>Free, and it follows every scheduling rule.</span></div><div class="wp-actions"><button class="btn primary big3d" data-book="${esc(start)}">${icon("calendar", "sm")}Book with ${esc(co.name)}</button></div>`
         : `<div class="wp-bad">${icon("alert", "sm")}<div><b>Can't be booked:</b><ul>${res.violations.map((v) => `<li>${esc(v)}</li>`).join("")}</ul></div></div>`;
       $("[data-book]", pop)?.addEventListener("click", (e) => withBusy(e.currentTarget, async () => { await ctx.book(start); closeWeekPop(); }));
     } catch (err) { if (pop.isConnected) box.outerHTML = `<div class="wp-bad">${icon("alert", "sm")}<span>${esc(err.message)}</span></div>`; }
   };
   const meetingPop = (m) => openWeekPop(root, `
-      <div class="wp-head"><i class="wp-dot ${m.status === "tentative" ? "tent" : "meet"}"></i><div><h4>${esc(m.company)}</h4><p>${esc(dayName(istOf(m.start_utc).day))} · ${hm(m.start_utc)}–${hm(m.end_utc)} IST</p></div></div>
+      <div class="wp-head">${datePage(istOf(m.start_utc).day)}<div><h4>${esc(m.company)}</h4><p>${esc(dayName(istOf(m.start_utc).day))} · ${hm(m.start_utc)}–${hm(m.end_utc)} IST</p></div></div>
       <dl class="wp-dl">${m.contact_name ? `<dt>With</dt><dd>${esc(m.contact_name)}${m.contact_title ? `, ${esc(m.contact_title)}` : ""}</dd>` : ""}
         <dt>Status</dt><dd>${m.status === "tentative" ? "Tentative: waiting for the prospect to confirm" : "Confirmed"}</dd>
         <dt>Calendar</dt><dd>${m.simulated ? "Demo calendar (simulated; no real invite was sent)" : "Google Calendar"}</dd>
         <dt>Your time</dt><dd>${esc(new Date(m.start_utc).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" }))} (your timezone)</dd></dl>
-      <div class="wp-actions"><a class="btn sm" href="#/company/${m.company_id}">Open company</a>${$(`[data-resched="${m.id}"]`) ? `<button class="btn sm" data-act="resched" data-id="${m.id}">Reschedule</button><button class="btn sm danger" data-act="cancel" data-id="${m.id}">Cancel</button>` : ""}</div>`);
+      <div class="wp-actions"><a class="btn k3 primary" href="#/company/${m.company_id}">Open company</a>${$(`[data-resched="${m.id}"]`) ? `<button class="btn k3" data-act="resched" data-id="${m.id}">Reschedule</button><button class="btn k3 danger" data-act="cancel" data-id="${m.id}">Cancel call</button>` : ""}</div>`);
   const cellPop = (day, min) => {
     const a = min, b = min + 30, here = [...meetings.filter(overlaps(day, a, b)).map(rowMeeting), ...busy.filter(overlaps(day, a, b)).map(rowBusy)];
-    openWeekPop(root, `<div class="wp-head"><i class="wp-dot slot"></i><div><h4>${esc(dayName(day))}</h4><p>${t2(a)}–${t2(b)} IST · 30 min</p></div></div>
+    openWeekPop(root, `<div class="wp-head">${datePage(day)}<div><h4>${esc(dayName(day))}</h4><p>${t2(a)}–${t2(b)} IST · 30 min</p></div></div>
       ${here.length ? `<div class="wp-list">${here.join("")}</div>` : `<p class="wp-note">Nothing is scheduled at this time.</p>`}${bookBlock(isoAt(day, a))}`, runCheck);
   };
   const hourPop = (min) => {
@@ -486,26 +447,39 @@ function mountWeek(host, busy, meetings, free = [], ctx = {}) {
       return `<div class="wp-day"><span class="wp-dk">${esc(new Date(`${k}T12:00:00+05:30`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", timeZone: "Asia/Kolkata" }))}</span>${items.join("") || '<span class="wp-free">Free</span>'}</div>`; }).join("");
     openWeekPop(root, `<div class="wp-head"><i class="wp-dot slot"></i><div><h4>${t2(min)}–${t2(min + 60)} this week</h4><p>Everything booked in this hour, day by day</p></div></div><div class="wp-week">${rows}</div>`);
   };
+  // a whole day: what is on it, in order, and every time that can still be booked
+  const dayPop = (day) => {
+    const on = (x) => istOf(x.start_utc || x.start).day === day, at = (x) => +new Date(x.start_utc || x.start);
+    const ms = meetings.filter(on), items = [...ms.map((x) => [at(x), rowMeeting(x)]), ...busy.filter(on).map((x) => [at(x), rowBusy(x)])].sort((x, y) => x[0] - y[0]);
+    const open = ctx.freeDays?.()?.find((x) => x.day === day)?.times;
+    const others = busy.filter(on), pct = (min) => (Math.max(START, Math.min(END, min)) - START) / SPAN * 100;
+    const seg = (s, e2, cls, n, extra = "") => { const l = pct(s), w = pct(e2) - l; return w > 0 ? `<i class="dt-s ${cls}" style="left:${l}%;width:${w}%;--n:${n}"${extra}></i>` : ""; };
+    const bar = [...(open || []).map((t, n) => { const s = istOf(t.start).min; return seg(s, s + 30, "free", n, ` data-f="${esc(t.start)}"`); }), ...others.map((x, n) => seg(istOf(x.start).min, istOf(x.end).min, "busy", n)), ...ms.map((x, n) => seg(istOf(x.start_utc).min, istOf(x.end_utc).min, x.status === "tentative" ? "tent" : "meet", n))].join("");
+    const hours = []; for (let h = START; h <= END; h += 120) hours.push(`<span style="left:${pct(h)}%">${t2(h)}</span>`);
+    const chip = (cls, n, word) => `<span class="dc ${cls}"><i></i><b>${n}</b>${word}</span>`;
+    const part = (label, xs) => xs.length ? `<div class="wp-part"><span>${label}</span><div class="wp-times">${xs.map((t) => `<button type="button" class="key" data-free="${esc(t.start)}">${esc(t.time)}</button>`).join("")}</div></div>` : "";
+    const full = (o) => new Date(`${day}T12:00:00+05:30`).toLocaleDateString("en-GB", { ...o, timeZone: "Asia/Kolkata" });
+    openWeekPop(root, `<div class="wp-head">${datePage(day)}<div><h4>${full({ weekday: "long" })}, ${full({ day: "numeric", month: "long" })}</h4>
+        <p class="dcs">${chip("meet", ms.length, ms.length === 1 ? "call" : "calls")}${others.length ? chip("busy", others.length, "busy") : ""}${open ? chip("free", open.length, open.length === 1 ? "free time" : "free times") : ""}</p></div></div>
+      <div class="dt" aria-hidden="true"><div class="dt-r">${bar}</div><div class="dt-h">${hours.join("")}</div></div>
+      ${items.length ? `<div class="wp-h">Your day</div><div class="wp-list">${items.map((x) => x[1]).join("")}</div>` : '<p class="wp-note">Nothing on your calendar this day.</p>'}
+      ${open ? (open.length ? `<div class="wp-h">Free to book<small>30 minutes each, IST</small></div>${part("Morning", open.filter((t) => istOf(t.start).min < 720))}${part("Afternoon", open.filter((t) => istOf(t.start).min >= 720))}` : '<p class="wp-note">No time left on this day that follows your rules.</p>') : ""}`,
+      (pop) => { $$("[data-free]", pop).forEach((b) => { const s = $$("[data-f]", pop).find((x) => x.dataset.f === b.dataset.free), lit = (v) => () => s?.classList.toggle("lit", v);
+        b.onmouseenter = b.onfocus = lit(true); b.onmouseleave = b.onblur = lit(false); b.onclick = () => { const t = istOf(b.dataset.free); cellPop(t.day, t.min); }; }); });
+  };
   root.addEventListener("click", (e) => {
     const m = e.target.closest("[data-m]"), bz = e.target.closest("[data-busy]"), fr = e.target.closest("[data-pick]"), hr = e.target.closest("[data-hour]"), col = e.target.closest(".wk-col");
     if (m) { e.preventDefault(); return meetingPop(meetings.find((x) => x.id === +m.dataset.m)); }
     if (bz) { const b = busy[+bz.dataset.busy], k = istOf(b.start).day;
-      return openWeekPop(root, `<div class="wp-head"><i class="wp-dot busy"></i><div><h4>${esc(b.title || "Busy")}</h4><p>${esc(dayName(k))} · ${hm(b.start)}–${hm(b.end)} IST</p></div></div><p class="wp-note">This time is taken on your calendar, so the agent never offers it to prospects.</p>`); }
+      return openWeekPop(root, `<div class="wp-head">${datePage(k)}<div><h4>${esc(b.title || "Busy")}</h4><p>${esc(dayName(k))} · ${hm(b.start)}–${hm(b.end)} IST</p></div></div><p class="wp-note">This time is taken on your calendar, so the agent never offers it to prospects.</p>`); }
     if (fr) { const slot = free.find((x) => x.start === fr.dataset.pick) || { start: fr.dataset.pick }, k = istOf(slot.start).day;
       root.dispatchEvent(new CustomEvent("select", { detail: slot.start }));
-      return openWeekPop(root, `<div class="wp-head"><i class="wp-dot slot"></i><div><h4>Free: ${esc(dayName(k))}</h4><p>${hm(slot.start)} IST · 30 min</p></div></div>${bookBlock(slot.start)}`, runCheck); }
+      return openWeekPop(root, `<div class="wp-head">${datePage(k)}<div><h4>Free: ${esc(dayName(k))}</h4><p>${hm(slot.start)} IST · 30 min</p></div></div>${bookBlock(slot.start)}`, runCheck); }
+    const dh = e.target.closest("[data-daypop]"); if (dh) return dayPop(dh.dataset.daypop);
     if (hr) return hourPop(+hr.dataset.hour);
     const cell = e.target.closest("[data-min]");
     if (col && cell) return cellPop(col.dataset.day, +cell.dataset.min);
   });
-  // the board leans a few degrees toward the pointer (mouse only, never on touch or with reduced motion)
-  if (!reducedMotion() && matchMedia("(hover: hover) and (pointer: fine)").matches) {
-    let raf = 0;
-    root.addEventListener("pointermove", (e) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
-      const r = root.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
-      board.style.setProperty("--ry", `${(x * 7).toFixed(2)}deg`); board.style.setProperty("--rx", `${(14 - y * 6).toFixed(2)}deg`); }); });
-    root.addEventListener("pointerleave", () => { cancelAnimationFrame(raf); board.style.removeProperty("--ry"); board.style.removeProperty("--rx"); });
-  }
 }
 
 // One small popup at a time, opened where you clicked. Esc, a click outside or opening another closes it; focus moves
@@ -522,7 +496,7 @@ function openWeekPop(root, html, onOpen) {
   const back = document.activeElement, ev = window.event, el = document.createElement("div");
   el.className = "wk-pop"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "false");
   el.innerHTML = `<button class="wp-x" type="button" aria-label="Close">${icon("x", "sm")}</button>${html}`;
-  document.body.appendChild(el);
+  document.body.appendChild(el); if ($(".dt", el)) el.classList.add("day");
   const ar = (ev && ev.clientX != null && ev.detail) ? { x: ev.clientX, y: ev.clientY } : (() => { const r = (back || root).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })();
   const w = el.offsetWidth, h = el.offsetHeight, pad = 12;
   let x = ar.x + 14, y = ar.y - 20;
@@ -545,25 +519,405 @@ function openWeekPop(root, html, onOpen) {
   if (onOpen) onOpen(el);
 }
 
-// Overview: the funnel — one amber tower per stage, height = count.
-function mountSkyline(host, funnel) {
-  const max = Math.max(1, ...funnel.map((f) => f.value));
-  const items = funnel.map((f, i) => ({ h: Math.round(Math.max(f.value ? 8 : 3, (f.value / max) * 150)), value: f.value, label: f.label, lead: 24 + (i % 3) * 44 })); // three label heights, so neighbours never share a line
-  mount3d(host, scene3d(items, { G: 86, W: 44, D: 44, PAD: 30, label: `Pipeline funnel: ${funnel.map((f) => `${f.label} ${f.value}`).join(", ")}` }),
-    { key: "funnel", spin: 12, start: -22, rx: 62, maxH: 150, lift: 96 });
+// "How Sprinto works" and the booked moment are drawn by particles.js.
+
+// A meeting is booked: the moment the whole product works toward, and a rare one, so it gets one expressive beat.
+// The calendar forms out of particles with the company and time under it, then the card leaves by itself.
+function celebrateBooking({ company, start, meetingId, simulated, note = "" }) {
+  $$(".booked-moment").forEach((x) => x.remove());
+  const el = document.createElement("div");
+  el.className = "booked-moment"; el.setAttribute("role", "status");
+  el.innerHTML = `<div class="bm-card"><canvas class="bm-cv" aria-hidden="true"></canvas>
+    <div class="bm-k">${esc(note || "Intro call booked")}</div><div class="bm-co">${esc(company)}</div>
+    <div class="bm-when">${esc(fmtIST(start))} · 30 min${simulated ? " · demo calendar" : ""}</div>
+    <div class="bm-act">${meetingId ? `<a class="btn sm primary" href="#/meetings" data-bm-brief="${meetingId}">Prep brief</a>` : ""}<button class="btn sm" type="button" data-bm-x>Done</button></div></div>`;
+  document.body.appendChild(el);
+  const shape = dotStage($(".bm-cv", el), { n: matchMedia("(max-width: 760px)").matches ? 8000 : 12000, moment: true }); shape.show("meet");
+  let timer = setTimeout(() => close(), 5200);
+  const close = () => { clearTimeout(timer); shape.stop(); el.classList.add("out"); setTimeout(() => el.remove(), reducedMotion() ? 0 : 220); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  el.addEventListener("mouseenter", () => clearTimeout(timer)); el.addEventListener("mouseleave", () => { timer = setTimeout(close, 2500); });
+  $("[data-bm-x]", el).onclick = close;
+  $("[data-bm-brief]", el)?.addEventListener("click", (e) => { e.preventDefault(); close(); location.hash = "#/meetings";
+    setTimeout(() => $(`[data-brief="${meetingId}"]`)?.click(), 700); });
 }
 
-// Company: the deal path as a staircase — lit steps are done, the glowing step is where the deal is now.
-const STEP_TONE = { active: "accent", waiting: "accent", you: "blue", blocked: "amber", failed: "red", "stopped-red": "red", stopped: "grey", done: "green" };
-function mountStairs(host, c) {
-  const p = pathState(c);
-  const items = PATH_STAGES.map((label, i) => {
-    const st = p.mode === "done" || i < p.i ? "t-done" : i === p.i ? `t-here tone-${STEP_TONE[p.mode] || "accent"}` : "t-ghost";
-    // only the current stage floats a label; every stage is named on the floor in front of its column
-    return { h: 16 + i * 20, label, billText: "Now", lead: 30, cls: st, bill: i === p.i && p.mode !== "done" };
+// Finding companies, as the funnel it is. Every dot is one headline (up to 900 of them, then each stands for a few):
+// they pour into the top, the ones with no confirmed company slip out under the first layer, the ones that don't fit
+// slip out under the second, and what comes out at the bottom are your companies, by name. The number on each layer
+// counts up as the dots pass through it. During a search it follows the live numbers.
+const FUNNEL = [[40, 160, 118, 112], [136, 104, 204, 70], [222, 62, 286, 42]]; // top y, top radius, bottom y, bottom radius
+function mountFinderSky(host) {
+  const RY = 0.15, back = ([y, r], i) => `<g class="t${i}"><ellipse class="fu-top" cx="180" cy="${y}" rx="${r}" ry="${r * RY}"/><ellipse class="fu-in" cx="180" cy="${y + 2}" rx="${r - 7}" ry="${r * RY - 2.6}"/></g>`;
+  const front = ([y1, r1, y2, r2], i) => { const d = `M${180 - r1} ${y1}A${r1} ${r1 * RY} 0 0 0 ${180 + r1} ${y1}L${180 + r2} ${y2}A${r2} ${r2 * RY} 0 0 1 ${180 - r2} ${y2}Z`;
+    return `<g class="t${i}"><path class="fu-side" d="${d}"/><path class="fu-lit" d="${d}"/><text x="180" y="${(y1 + y2) / 2 + r1 * 0.075 + 11}" class="fu-n">0</text></g>`; };
+  host.innerHTML = `<div class="fu-h"><h3></h3><button type="button" class="btn sm" data-again>${icon("play", "sm")}Watch again</button></div>
+    <div class="fu"><div class="fu-v" aria-hidden="true"><svg viewBox="0 0 360 330"><defs><linearGradient id="fu-l"><stop offset="0" class="l0"/><stop offset=".2" class="l1"/><stop offset=".45" class="l2"/><stop offset="1" class="l3"/></linearGradient></defs>
+      <ellipse class="fu-sh" cx="180" cy="318" rx="62" ry="7"/>${[2, 1, 0].map((i) => back(FUNNEL[i], i)).join("")}</svg><canvas></canvas><svg viewBox="0 0 360 330">${[2, 1, 0].map((i) => front(FUNNEL[i], i)).join("")}</svg></div>
+    <ol class="fu-l">${[0, 1, 2].map((i) => `<li class="t${i}"><b></b><span></span><small></small></li>`).join("")}</ol></div>
+    <div class="fu-out"></div>`;
+  const cv = $("canvas", host), g = cv.getContext("2d"), nums = [0, 1, 2].map((i) => $(`.t${i} .fu-n`, host)), rows = $$(".fu-l li", host);
+  let live = false, tgt = [0, 0, 0], shown = [0, 0, 0], from = [0, 0, 0], at0 = 0, span = 0, dots = [], pour = 0, total = 0, clock = 0, raf = 0, last = 0, played = false, seen = false, settle = 0, cos = [], outKey = "";
+  const DELAY = [0, 1.15, 2.2]; // how long a dot takes to reach each layer
+  const rnd = (i, k) => { const x = Math.sin(i * 91.7 + k * 47.3) * 43758.5453; return x - Math.floor(x); };
+  const width = (y) => (y < 118 ? 150 - (y - 40) * 0.6 : y < 204 ? 96 - (y - 136) * 0.5 : 54 - (y - 222) * 0.27);
+  // fate of dot i out of `of`: spread evenly, so the mix looks right at any moment, not only at the end
+  const fate = (i, of) => { const hit = (n) => of && Math.floor(((i + 1) * n) / of) > Math.floor((i * n) / of); return hit(tgt[2]) ? 2 : hit(tgt[1]) ? 1 : 0; };
+  const put = () => nums.forEach((el, i) => { const v = String(Math.round(shown[i])); if (el.textContent !== v) { el.textContent = v; rows[i].firstChild.textContent = v; } });
+  // each company lands in its place at the moment the counter reaches it
+  const land = () => { const got = tgt[2] ? (shown[2] / tgt[2]) * cos.length : 0; $$(".fu-co", host).forEach((el, i) => el.classList.toggle("in", got >= i + 0.5)); };
+  const frame = (now) => {
+    raf = 0; if (!host.isConnected) return;
+    const gap = (last ? now - last : 16) / 1000, dt = Math.min(0.048, gap); last = now; clock += gap; // the count keeps real time, even when few frames are drawn
+    const css = getComputedStyle(host), col = [0, 1, 2].map((i) => css.getPropertyValue(`--fd${i}`)), out = css.getPropertyValue("--fu-out");
+    const dpr = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight, s = w / 360;
+    if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    g.setTransform(dpr * s, 0, 0, dpr * s, 0, 0); g.clearRect(0, 0, 360, 330);
+    for (let i = 0; i < 3; i++) { const t = Math.max(0, Math.min(1, (clock - at0 - (live ? 0 : DELAY[i])) / span)); shown[i] = from[i] + (tgt[i] - from[i]) * t; }
+    put(); land();
+    // the pour, then a light trickle in the same proportions so the picture stays alive without changing the numbers
+    const before = Math.floor(pour); pour += pour < total ? Math.min(total - pour + 1, gap * (total / span)) : dt * 14;
+    const all = Math.max(1, Math.min(900, tgt[0]));
+    for (let i = before; i < Math.floor(pour); i++) dots.push({ y: 6 - rnd(i, 4) * 10, a: rnd(i, 1) * 6.28, r: 0.2 + rnd(i, 2) * 0.7, z: fate(i % all, all), side: rnd(i, 3) > 0.5 ? 1 : -1, o: 0 });
+    for (const d of dots) {
+      const leave = d.z === 0 ? 126 : d.z === 1 ? 212 : 999;
+      let x, y, c, al = 1;
+      if (d.y < leave) { d.y += dt * (78 + d.y * 0.18); d.a += dt * (2 + d.y / 80); const q = Math.max(6, width(Math.max(40, d.y))) * d.r; x = 180 + Math.cos(d.a) * q; y = d.y + Math.sin(d.a) * q * RY; d.x = x; c = d.y > 212 ? col[2] : d.y > 126 ? col[1] : col[0]; if (d.y > 300) { al = Math.max(0, 1 - (d.y - 300) / 20); if (al <= 0) d.dead = 1; } }
+      else { d.o += dt; const e = d.o; x = d.x + d.side * e * 150; y = leave + e * 10 + e * e * 70; c = out; al = Math.max(0, 0.85 - e); if (al <= 0) d.dead = 1; }
+      g.globalAlpha = al; g.fillStyle = c; g.beginPath(); g.arc(x, y, d.z === 2 ? 4 : 2.3, 0, 6.29); g.fill();
+    }
+    g.globalAlpha = 1; dots = dots.filter((d) => !d.dead);
+    if (seen && !document.hidden) raf = requestAnimationFrame(frame);
+  };
+  const kick = () => { if (!raf && seen && !document.hidden && !reducedMotion()) { last = 0; raf = requestAnimationFrame(frame); } };
+  const play = () => {
+    if (reducedMotion()) { shown = [...tgt]; put(); land(); return; }
+    dots = []; pour = 0; clock = 0; at0 = 0; from = [0, 0, 0]; span = Math.max(1.6, Math.min(5, tgt[0] / 110)); total = Math.min(900, tgt[0]);
+    shown = [0, 0, 0]; put(); land(); clearTimeout(settle);
+    // if the browser stops drawing part way, the final numbers still arrive
+    settle = setTimeout(() => { if (live || !host.isConnected) return; clock = Math.max(clock, DELAY[2] + span); shown = [...tgt]; put(); land(); }, (DELAY[2] + span + 0.5) * 1000);
+    kick();
+  };
+  new IntersectionObserver((en) => { seen = en[0].isIntersecting; if (seen && !played && tgt[0] && !live) { played = true; play(); } else kick(); }, { threshold: 0.2 }).observe(host);
+  document.addEventListener("visibilitychange", kick);
+  $("[data-again]", host).onclick = play;
+  const say = (i, t, s) => { rows[i].children[1].textContent = t; rows[i].children[2].textContent = s; };
+  return {
+    update({ read, matched, qualified, sorting, live: on, companies = [] }) {
+      if (!host.isConnected) return;
+      const next = [read, matched, qualified], moved = next.some((v, i) => v !== tgt[i]), ended = live && !on;
+      live = on; host.classList.toggle("live", on); cos = companies;
+      $(".fu-h h3", host).textContent = on ? "Searching now: reading the news for companies that fit you" : qualified ? `${plural(read, "headline")} in, ${plural(qualified, "company")} out` : `${plural(read, "headline")} in, none fit this time`;
+      say(0, "Headlines read", on && !sorting ? "Looking for the company behind each one" : `${Math.max(0, read - matched)} named no company we could confirm`);
+      say(1, "Real companies", on ? "Checking each one against your rules" : `${Math.max(0, matched - qualified)} were not a clear fit, or already yours`);
+      say(2, "Fit your rules", on ? "Added here as soon as they pass" : qualified ? `1 in every ${Math.round(read / qualified)} headlines` : "Try again later for fresh headlines");
+      const key = cos.map((c) => c.id).join();
+      if (key !== outKey) { outKey = key; $(".fu-out", host).innerHTML = cos.length ? `<p>${on ? "Found so far" : "Your companies from this search"}</p><div>${cos.map((c, i) => `<a class="fu-co" style="--i:${i}" href="#/company/${c.id}">${face({ name: c.name })}<span>${esc(c.name)}</span></a>`).join("")}</div>` : ""; }
+      if (moved) { from = [...shown]; tgt = next; at0 = clock; span = 0.9; }
+      if (on) { played = true; kick(); if (reducedMotion()) { shown = [...tgt]; put(); land(); } }
+      else if (seen && !played && read) { played = true; play(); }
+      else if (reducedMotion() || ended) { if (reducedMotion()) { shown = [...tgt]; put(); land(); } }
+    },
+  };
+}
+
+async function openStory() {
+  let m = state.overviewMetrics;
+  try { m = (await api("GET", "/api/overview")).metrics; state.overviewMetrics = m; } catch { /* keep the last numbers */ }
+  m = m || {};
+  const counts = { found: m.discovered || 0, fit: m.qualified || 0, email: (m.awaiting_approval || 0) + (m.sent || 0), reply: m.replied_companies || 0, meet: m.meeting_companies || 0 };
+  modal({ title: "How Sprinto works", ic: "robot", desc: "Your pipeline so far, stage by stage. Click a dot to jump to a stage.", wide: true, confirm: "", cancel: "Close",
+    body: '<div class="story in-modal" id="story-modal"></div>', onOpen: (ov) => mountStory($("#story-modal", ov), counts) });
+}
+
+document.addEventListener("click", (e) => { if (e.target.closest("[data-story]")) openStory(); });
+
+// Overview: the funnel — one amber tower per stage, height = count.
+// Overview: the company flow, drawn as a Sankey. Each stage is a column whose height is how many companies got that
+// far; curved ribbons carry the ones that moved on, and a grey ribbon falls from a stage to the companies that stopped
+// there (not a fit, opted out). Every company is a dot parked at its furthest stage (point at it for its name, click
+// to open it); drafts waiting for you queue in amber at the gate before "Emailed".
+// The lights are the only ambient motion, and each one means something: it follows the path a company takes and, at
+// every stage, carries on, rests (work in progress), queues at your gate, or falls away, in exactly the proportions
+// of your real pipeline. One reveal plays the first time the chart is seen; with reduced motion it is a still chart.
+const FLOW_STAGES = [["Found", "#/pipeline", "company"], ["Fit checked", "#/pipeline?sort=score", "target"], ["Emailed", "#/inbox", "send"], ["Replied", "#/inbox?f=all", "reply"], ["Meeting booked", "#/meetings", "calendar"]];
+function mountFlow(host, flow, m) {
+  if (!host) return;
+  const K = FLOW_STAGES.length;
+  const n = FLOW_STAGES.map((_, i) => flow.filter((c) => c.stage >= i).length);
+  const gone = FLOW_STAGES.map((_, i) => flow.filter((c) => c.dropped && c.stage === i).length);
+  const gateCos = flow.filter((c) => !c.dropped && c.waiting && c.stage <= 1);
+  const waitN = gateCos.length, replies = m.pending_replies || 0, stopped = gone.reduce((a, b) => a + b, 0);
+  const rate = n.map((v, i) => (i && n[i - 1] ? Math.round((100 * v) / n[i - 1]) : null));
+  const real = rate.filter((r, i) => r != null && i);
+  const worst = real.length > 1 && Math.min(...real) < 100 ? rate.indexOf(Math.min(...real)) : -1;
+  const today = new Date().toLocaleDateString("en-CA"); // your local date, so "once a day" follows your day
+  let asm = false;
+  try { asm = !reducedMotion() && n[0] > 0 && localStorage.getItem("sprinto.flowAssembled") !== today; if (asm) localStorage.setItem("sprinto.flowAssembled", today); } catch { asm = false; }
+  const intro = !asm && !state.flowSeen && !reducedMotion(); state.flowSeen = true;
+  const say = !n[0] ? "" : waitN && (n[2] < waitN || worst === 2)
+    ? `<b>${plural(waitN, "draft")} ${waitN === 1 ? "is" : "are"} waiting for you.</b> That is what holds companies before "Emailed": approve them to move ${waitN === 1 ? "it" : "them"} on. <a class="link" href="#/approvals">Review drafts</a>`
+    : replies ? `<b>${plural(replies, "prospect")} replied and ${replies === 1 ? "is" : "are"} waiting for your answer.</b> <a class="link" href="#/approvals?kind=reply">Answer now</a>`
+    : worst > 0 ? `Most companies stop before <b>${FLOW_STAGES[worst][0]}</b> (${rate[worst]}% get there).` : `Nothing is waiting on you. The agents keep companies moving.`;
+  const story = n[0] ? `Of <b>${n[0]}</b> companies found, <b>${n[1]}</b> fit your ICP, <b>${n[2]}</b> were emailed, <b>${n[3]}</b> replied and <b>${n[4]}</b> booked a meeting.` : "";
+  host.innerHTML = `${n[0] ? `<p class="flow-say">${story} ${say}</p>` : ""}<ol class="flow-cols${intro ? " intro" : ""}${asm ? " waiting" : ""}">${FLOW_STAGES.map(([label, href, ic], i) => `<li class="${i === worst ? "worst" : ""}" style="--i:${i}"><a href="${href}">${pic(ic)}<b>${n[i]}</b><span>${label}</span></a>${rate[i] != null ? `<em title="${rate[i]}% of the step before go on to this one">${rate[i]}%${i === worst ? '<i>biggest drop</i>' : ""}</em>` : ""}</li>`).join("")}</ol>
+    <div class="flow-stage${asm ? " assembling" : ""}"><canvas class="flow-cv" role="img" aria-label="${esc(`Company flow: ${FLOW_STAGES.map(([l], i) => `${l} ${n[i]}`).join(", ")}${stopped ? `; ${stopped} stopped` : ""}${waitN ? `; ${waitN} waiting for your approval` : ""}`)}"></canvas>
+      ${waitN ? `<a class="flow-gate g-send" href="#/approvals"><b>${waitN}</b> waiting for you</a>` : ""}
+      ${replies ? `<a class="flow-gate g-reply" href="#/approvals?kind=reply"><b>${replies}</b> ${replies === 1 ? "reply" : "replies"} to answer</a>` : ""}
+      <div class="flow-tip" role="tooltip" hidden></div></div>
+    <div class="flow-key small"><span><i class="fk live"></i>A company, at its furthest stage</span>${waitN || replies ? '<span><i class="fk wait"></i>Waiting for you</span>' : ""}${stopped ? `<span><i class="fk gone"></i>${plural(stopped, "company")} stopped (not a fit, or opted out)</span>` : ""}
+      ${n[0] ? '<span class="fk-streak-l"><i class="fk light"></i>The moving lights show how companies travel, at your real rates</span>' : ""}</div>`;
+  const cv = $(".flow-cv", host), g = cv.getContext("2d"), tip = $(".flow-tip", host), stage = $(".flow-stage", host);
+  const dpr = Math.min(2, window.devicePixelRatio || 1), still = () => reducedMotion();
+  const NW = 8;
+  let W = 0, H = 0, X = [], top = [], hgt = [], cy = 0, unit = 0, gateX = 0, gateSpan = [0, 0], raf = 0, visible = false, hover = null, last = 0, slow = 0, frames = 0, pal = null;
+  let t0 = performance.now(), seen = false; // the opening starts when the chart is first on screen
+  // a stable pseudo-random number per company, so dots keep their place between refreshes
+  const rnd = (id, k) => { const x = Math.sin(id * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+  const ease = { out3: (t) => 1 - (1 - t) ** 3, io3: (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2), ioSine: (t) => -(Math.cos(Math.PI * t) - 1) / 2, in2: (t) => t * t };
+  const cub = (a, b, c, d, t) => { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d; };
+  const readPal = () => {
+    const css = (v, f) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || f;
+    const dark = document.documentElement.dataset.theme === "dark";
+    pal = { dark, acc: css(dark ? "--accent-line" : "--accent", dark ? "#5c96fa" : "#0a6fb5"), amber: css("--amber", "#e0a106"), grey: css("--text-3", "#7a8699"), text: css("--text-2", "#42506a"), surface: css("--surface", dark ? "#0d1626" : "#fff") };
+  };
+  // ---- layout: stage columns line up with the labels above (the five equal grid columns)
+  const ribbon = (i) => { // the band of companies that moved on from stage i to i+1
+    const x0 = X[i] + NW / 2, x1 = X[i + 1] - NW / 2, h = hgt[i + 1];
+    return { x0, x1, xm: (x0 + x1) / 2, s: top[i], t: top[i + 1], h };
+  };
+  const at = (r, t, lane) => ({ x: cub(r.x0, r.xm, r.xm, r.x1, t), y: cub(r.s, r.s, r.t, r.t, t) + lane * r.h });
+  const tAtX = (r, x) => { let a = 0, b = 1; for (let k = 0; k < 18; k++) { const mid = (a + b) / 2; if (cub(r.x0, r.xm, r.xm, r.x1, mid) < x) a = mid; else b = mid; } return (a + b) / 2; };
+  const dropPath = (i) => { const gh = Math.max(2, gone[i] * unit), y = top[i] + hgt[i] - gh / 2, gap = (X[1] - X[0]);
+    return { x0: X[i] + NW / 2, y0: y, x1: X[i] + gap * 0.34, y1: H - 16, w: gh }; };
+  const dropAt = (d, t) => ({ x: cub(d.x0, d.x0 + (d.x1 - d.x0) * 0.75, d.x1, d.x1, t), y: cub(d.y0, d.y0, d.y1 - 40, d.y1, t) });
+  const dots = [];
+  const place = () => {
+    X = FLOW_STAGES.map((_, i) => (W * (2 * i + 1)) / 10);
+    const bandMax = Math.min(H * 0.5, 132);
+    unit = bandMax / Math.max(1, n[0]); cy = 22 + bandMax / 2;
+    hgt = n.map((v) => (v ? Math.max(4, v * unit) : 0)); top = hgt.map((h) => cy - h / 2);
+    gateX = X[1] + (X[2] - X[1]) * 0.6;
+    if (n[2]) { const r = ribbon(1), t = tAtX(r, gateX), a = at(r, t, 0), b = at(r, t, 1); gateSpan = [a.y, b.y]; }
+    else gateSpan = [top[1] + 2, top[1] + Math.max(10, hgt[1] * 0.4)];
+    // dots: parked just before their stage column (they have arrived there); the gate queue stands before the gate
+    dots.length = 0;
+    const cluster = (list, xRight, yMid, maxW, maxH, cls) => {
+      const rows = Math.max(1, Math.min(list.length, Math.floor(Math.max(14, maxH) / 7)));
+      const cols = Math.ceil(list.length / rows), sp = Math.max(3.6, Math.min(7, maxW / Math.max(1, cols)));
+      const used = Math.min(rows, list.length);
+      list.forEach((c, k) => { const col = Math.floor(k / rows), odd = col % 2 && used > 1 ? sp / 2 : 0;
+        dots.push({ c, cls, x: xRight - col * sp * 0.88, y: yMid + ((k % rows) - (used - 1) / 2) * sp + odd, r: Math.min(2.7, sp * 0.4) }); });
+    };
+    for (let s = 0; s < K; s++) {
+      const here = flow.filter((c) => !c.dropped && c.stage === s && !(c.waiting && s <= 1)).sort((a, b) => a.id - b.id);
+      const room = s ? (X[s] - X[s - 1]) * 0.34 : X[0] - 16;
+      cluster(here, X[s] - NW / 2 - 7, cy, room, hgt[s] + 8, "live");
+    }
+    cluster(gateCos.slice().sort((a, b) => a.id - b.id), gateX - 10, (gateSpan[0] + gateSpan[1]) / 2, (gateX - X[1]) * 0.7, Math.max(28, gateSpan[1] - gateSpan[0] + 10), "wait");
+    for (let s = 0; s < K; s++) {
+      if (!gone[s]) continue;
+      const d = dropPath(s), list = flow.filter((c) => c.dropped && c.stage === s).sort((a, b) => a.id - b.id);
+      list.forEach((c, k) => dots.push({ c, cls: "gone", x: d.x1 + 8 + (k % 10) * 5.4, y: d.y1 - Math.floor(k / 10) * 5.4, r: 1.9 }));
+    }
+    const R = Math.min(W * 0.36, H * 0.46);
+    for (const d of dots) {
+      const a = rnd(d.c.id, 5) * Math.PI * 2, r = Math.sqrt(rnd(d.c.id, 6)) * R;
+      d.cx0 = W * 0.5 + Math.cos(a) * r * 1.5; d.cy0 = H * 0.46 + Math.sin(a) * r * 0.7;
+      d.bend = (rnd(d.c.id, 7) - 0.5) * 70; d.adelay = (d.x / W) * 420 + rnd(d.c.id, 8) * 160;
+    }
+    // a company that moved on since the last refresh travels from its old stage to its place now
+    const prev = state.flowPrev || new Map();
+    for (const d of dots) { const was = prev.get(d.c.id); if (was != null && was < d.c.stage && !d.c.dropped) d.from = { x: X[was], y: cy, delay: rnd(d.c.id, 4) * 300 }; }
+    // the gate and reply labels sit right above what they count
+    const sendTag = $(".g-send", stage), replyTag = $(".g-reply", stage);
+    if (sendTag) { sendTag.style.left = `${gateX}px`; sendTag.style.top = `${Math.max(0, gateSpan[0] - 34)}px`; }
+    if (replyTag) { replyTag.style.left = `${X[3]}px`; replyTag.style.top = `${Math.max(0, top[3] - 34)}px`; }
+  };
+  state.flowPrev = new Map(flow.map((c) => [c.id, c.stage]));
+  // ---- lights
+  const lights = state.flowLights && state.flowLights.key === n.join(",") ? state.flowLights.list : [];
+  state.flowLights = { key: n.join(","), list: lights };
+  let spawnAt = 0;
+  const fate = (i) => { // what a company at stage i does next, weighted by the real counts
+    const next = i < K - 1 ? n[i + 1] : 0, drop = gone[i], gate = i === 1 ? waitN : 0;
+    let r = Math.random() * Math.max(1, n[i]);
+    if ((r -= next) < 0) return "next"; if ((r -= gate) < 0) return "gate"; if ((r -= drop) < 0) return "drop"; return "rest";
+  };
+  const spawn = () => { const l = { i: 0, p: 0, lane: 0.12 + Math.random() * 0.76, trail: [], mode: "", age: 0 }; l.mode = fate(0); if (l.mode === "rest") return; lights.push(l); };
+  const stepLight = (l, dt) => {
+    let pos;
+    if (l.mode === "next" || l.mode === "gate") {
+      const r = ribbon(l.i); l.p += dt / 2600;
+      if (l.mode === "gate" && l.i === 1) { const tg = tAtX(r, gateX - 12); if (l.p >= tg) { l.mode = "wait"; l.age = 0; } }
+      if (l.mode === "next" && l.p >= 1) { l.i += 1; l.p = 0; l.mode = l.i >= K - 1 ? "arrive" : fate(l.i); l.age = 0; if (l.mode === "drop") l.p = 0; }
+      if (l.mode === "next" || l.mode === "gate") pos = at(r, ease.ioSine(Math.min(1, l.p)), l.lane);
+    }
+    if (l.mode === "drop") { const d = dropPath(l.i); l.p += dt / 1500; if (l.p >= 1) return null; pos = dropAt(d, ease.in2(l.p)); }
+    if (l.mode === "rest" || l.mode === "arrive" || l.mode === "wait") { l.age += dt; if (l.age > 700) return null; pos = l.trail[l.trail.length - 1]; }
+    if (!pos) return null;
+    if (l.mode !== "rest" && l.mode !== "arrive" && l.mode !== "wait") { l.trail.push({ x: pos.x, y: pos.y }); if (l.trail.length > 14) l.trail.shift(); }
+    return pos;
+  };
+  // ---- drawing
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); };
+  const draw = (now) => {
+    raf = 0; if (!host.isConnected) { cleanup(); return; }
+    const dt = last ? Math.min(50, now - last) : 16; last = now;
+    if (!still()) { frames++; if (dt > 24) slow++; }
+    const P = pal, reveal = intro ? ease.out3(Math.min(1, (now - t0) / 1300)) : 1;
+    g.clearRect(0, 0, W, H);
+    const since = now - t0, layerA = asm ? Math.max(0, Math.min(1, (since - 1250) / 550)) : 1, asmDone = !asm || since > 2000;
+    g.save(); g.beginPath(); g.rect(0, 0, 20 + (W - 20) * reveal, H); g.clip(); g.globalAlpha = layerA;
+    // moved-on ribbons
+    for (let i = 0; i < K - 1; i++) {
+      if (!n[i + 1]) continue;
+      const r = ribbon(i), grad = g.createLinearGradient(r.x0, 0, r.x1, 0);
+      grad.addColorStop(0, P.dark ? "rgba(92, 150, 250,.30)" : "rgba(10,111,181,.20)"); grad.addColorStop(1, P.dark ? "rgba(92, 150, 250,.17)" : "rgba(10,111,181,.11)");
+      g.beginPath(); g.moveTo(r.x0, r.s); g.bezierCurveTo(r.xm, r.s, r.xm, r.t, r.x1, r.t); g.lineTo(r.x1, r.t + r.h); g.bezierCurveTo(r.xm, r.t + r.h, r.xm, r.s + r.h, r.x0, r.s + r.h); g.closePath();
+      g.fillStyle = grad; g.fill();
+      g.beginPath(); g.moveTo(r.x0, r.s); g.bezierCurveTo(r.xm, r.s, r.xm, r.t, r.x1, r.t);
+      g.strokeStyle = P.dark ? "rgba(120,230,255,.45)" : "rgba(10,111,181,.35)"; g.lineWidth = 1; g.stroke();
+    }
+    // stopped: a grey ribbon falls from the bottom of the stage to a pool
+    for (let i = 0; i < K; i++) {
+      if (!gone[i]) continue;
+      const d = dropPath(i), grad = g.createLinearGradient(0, d.y0, 0, d.y1);
+      grad.addColorStop(0, P.dark ? "rgba(140,155,180,.38)" : "rgba(90,105,130,.30)"); grad.addColorStop(1, P.dark ? "rgba(140,155,180,.06)" : "rgba(90,105,130,.05)");
+      g.beginPath(); g.moveTo(d.x0, d.y0); g.bezierCurveTo(d.x0 + (d.x1 - d.x0) * 0.75, d.y0, d.x1, d.y1 - 40, d.x1, d.y1);
+      g.strokeStyle = grad; g.lineWidth = d.w; g.lineCap = "butt"; g.stroke();
+      g.fillStyle = P.grey; g.globalAlpha = 0.9 * layerA; g.font = "500 11px system-ui, sans-serif"; g.textBaseline = "middle";
+      g.fillText(`${gone[i]} stopped`, d.x1 + 8 + Math.min(10, gone[i]) * 5.4 + 4, d.y1); g.globalAlpha = layerA;
+    }
+    // stage columns
+    for (let i = 0; i < K; i++) {
+      if (!hgt[i]) continue;
+      if (P.dark) { g.shadowColor = "rgba(92, 150, 250,.55)"; g.shadowBlur = 12; }
+      g.fillStyle = P.acc; rr(X[i] - NW / 2, top[i], NW, hgt[i], 4); g.fill(); g.shadowBlur = 0;
+      if (gone[i]) { const gh = Math.max(2, gone[i] * unit); g.fillStyle = P.grey; rr(X[i] - NW / 2, top[i] + hgt[i] - gh, NW, gh, 3); g.fill(); }
+    }
+    // your gate: a steady amber bar where drafts wait for your approval (no pulsing: it is a state, not an alert)
+    if (waitN) {
+      const y0 = gateSpan[0] - 7, y1 = gateSpan[1] + 7;
+      if (P.dark) { g.shadowColor = "rgba(255,180,60,.6)"; g.shadowBlur = 10; }
+      g.fillStyle = P.amber; rr(gateX - 2, y0, 4, Math.max(16, y1 - y0), 2); g.fill(); g.shadowBlur = 0;
+    }
+    g.globalAlpha = 1;
+    // lights (only once the chart has formed; none with reduced motion)
+    if (!still() && reveal >= 1 && asmDone) {
+      if (now > spawnAt && lights.length < (frames > 90 && slow > 45 ? 14 : 34) && n[0] > 1) { spawn(); spawnAt = now + 360 + Math.random() * 260; }
+      g.globalCompositeOperation = P.dark ? "lighter" : "source-over";
+      for (let k = lights.length - 1; k >= 0; k--) {
+        const l = lights[k], pos = stepLight(l, dt);
+        if (!pos) { lights.splice(k, 1); continue; }
+        const fading = l.mode === "rest" || l.mode === "arrive" || l.mode === "wait";
+        const a = fading ? 1 - l.age / 700 : l.mode === "drop" ? 1 - l.p : Math.min(1, l.trail.length / 4);
+        const col = l.mode === "drop" ? P.grey : l.mode === "gate" || l.mode === "wait" ? P.amber : P.acc;
+        const tr = l.trail;
+        for (let j = 1; j < tr.length; j++) {
+          g.globalAlpha = a * (j / tr.length) * 0.5; g.strokeStyle = col; g.lineWidth = 1.6;
+          g.beginPath(); g.moveTo(tr[j - 1].x, tr[j - 1].y); g.lineTo(tr[j].x, tr[j].y); g.stroke();
+        }
+        g.globalAlpha = a; g.fillStyle = col;
+        if (P.dark) { g.shadowColor = col; g.shadowBlur = 8; }
+        g.beginPath(); g.arc(pos.x, pos.y, fading ? 2.2 * (1 - l.age / 1400) : 2.2, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
+      }
+      g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+    }
+    g.restore();
+    // companies
+    const revealX = 20 + (W - 20) * reveal;
+    for (const d of dots) {
+      let x = d.x, y = d.y, fly = 0;
+      if (asm && since < 2000) { // assembling: from the cloud to this company's place, along a gentle curve
+        const p = Math.min(1, Math.max(0, (since - 300 - d.adelay) / 1000)), e = ease.io3(p), u = 1 - e;
+        const mx = (d.cx0 + d.x) / 2 - (d.y - d.cy0) * d.bend / 300, my = (d.cy0 + d.y) / 2 + (d.x - d.cx0) * d.bend / 300;
+        x = u * u * d.cx0 + 2 * u * e * mx + e * e * d.x; y = u * u * d.cy0 + 2 * u * e * my + e * e * d.y; fly = p > 0 && p < 1 ? 1 : 0;
+      } else if (d.from && !still()) {
+        const p = Math.min(1, Math.max(0, (now - t0 - 400 - d.from.delay) / 1200)), e = ease.io3(p);
+        x = d.from.x + (d.x - d.from.x) * e; y = d.from.y + (d.y - d.from.y) * e - Math.sin(Math.PI * e) * 18;
+        if (p >= 1) d.from = null;
+      }
+      d.sx = x; d.sy = y;
+      const a = asm && since < 2000 ? Math.min(1, since / 300) : intro ? Math.max(0, Math.min(1, (revealX - x) / 50)) : 1;
+      if (!a) continue;
+      const on = hover === d;
+      g.globalAlpha = a * (d.cls === "gone" ? 0.55 : 1);
+      g.fillStyle = d.cls === "gone" ? P.grey : d.cls === "wait" || d.c.waiting ? P.amber : P.acc;
+      if (fly && P.dark) { g.shadowColor = g.fillStyle; g.shadowBlur = 6; }
+      g.beginPath(); g.arc(x, y, on ? d.r + 1.6 : d.r, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
+      if (on) { g.globalAlpha = 0.5; g.lineWidth = 1.5; g.strokeStyle = g.fillStyle; g.beginPath(); g.arc(x, y, d.r + 5, 0, Math.PI * 2); g.stroke(); }
+    }
+    g.globalAlpha = 1;
+    const busy = reveal < 1 || (asm && since < 2200) || dots.some((d) => d.from) || (!still() && n[0] > 1);
+    if (visible && !document.hidden && busy) raf = requestAnimationFrame(draw);
+  };
+  const kick = () => { if (!raf) raf = requestAnimationFrame(draw); };
+  const size = () => { const r = cv.getBoundingClientRect(); W = Math.max(300, Math.round(r.width)); H = Math.max(170, Math.round(r.height));
+    cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); place(); lights.length = 0; };
+  const pick = (e) => {
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    let best = null, bd = 10 * 10;
+    for (const d of dots) { const dd = ((d.sx ?? d.x) - x) ** 2 + ((d.sy ?? d.y) - y) ** 2; if (dd < bd) { bd = dd; best = d; } }
+    return best;
+  };
+  cv.addEventListener("pointermove", (e) => {
+    const d = pick(e); if (d === hover) return; hover = d; cv.style.cursor = d ? "pointer" : "";
+    if (!d) { tip.hidden = true; kick(); return; }
+    const c = d.c;
+    tip.innerHTML = `<b>${esc(c.name)}</b>${c.is_demo ? ' <span class="tag demo">Demo</span>' : ""}<span>${c.dropped ? "Stopped · " : ""}${esc(c.waiting ? "Draft waiting for your approval" : c.status_label)}</span>`;
+    tip.hidden = false; tip.style.left = `${Math.min(W - 10, Math.max(10, d.sx ?? d.x))}px`; tip.style.top = `${d.sy ?? d.y}px`; kick();
   });
-  mount3d(host, scene3d(items, { G: 70, W: 70, D: 76, PAD: 22, cls: "stairs3d", floorLabels: true, label: `Deal stage ${p.i + 1} of ${PATH_STAGES.length}: ${PATH_STAGES[p.i]} — ${p.note}` }),
-    { key: `stairs-${c.id}`, spin: 9, start: -24, rx: 60, maxH: 136, lift: 60 });
+  cv.addEventListener("pointerleave", () => { hover = null; tip.hidden = true; kick(); });
+  cv.addEventListener("click", (e) => { const d = pick(e); if (d) location.hash = d.cls === "wait" ? "#/approvals" : `#/company/${d.c.id}`; });
+  const io = new IntersectionObserver((ents) => { if (!host.isConnected) { cleanup(); return; } visible = ents.some((x) => x.isIntersecting); if (visible && !seen) { seen = true; t0 = performance.now();
+      if (asm) { const cols = $(".flow-cols", host); cols?.classList.replace("waiting", "intro"); cols?.classList.add("slow"); setTimeout(() => stage.classList.remove("assembling"), 1800); } } if (visible) kick(); }, { threshold: 0.35 });
+  io.observe(cv);
+  const onVis = () => { if (!document.hidden) { last = 0; kick(); } };
+  document.addEventListener("visibilitychange", onVis);
+  let rz = 0; const onResize = () => { if (!host.isConnected) { cleanup(); return; } clearTimeout(rz); rz = setTimeout(() => { size(); kick(); }, 120); };
+  addEventListener("resize", onResize);
+  const mo = new MutationObserver(() => { if (!host.isConnected) cleanup(); else { readPal(); kick(); } });
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  function cleanup() { removeEventListener("resize", onResize); document.removeEventListener("visibilitychange", onVis); io.disconnect(); mo.disconnect(); }
+  readPal(); size(); kick();
+}
+
+// Tone of the current stage, by who acts and whether it is stuck.
+const STEP_TONE = { active: "accent", waiting: "accent", you: "blue", blocked: "amber", failed: "red", "stopped-red": "red", stopped: "grey", done: "green" };
+// Company: the deal as a real staircase to the meeting. Solid steps are done, the lit one is where the deal stands (the
+// company's own coin is on it), the glass ones are still ahead. The coin climbs only when the deal has moved since you
+// last looked, so the movement always tells you something.
+const ST = { w: 60, dx: 24, dy: 15, rise: 23, base: 34, floor: 232 };
+const stepTop = (i) => ST.floor - ST.base - i * ST.rise;
+const stepSpot = (i) => [i * ST.w + ST.w / 2 - ST.dx / 2, stepTop(i) - ST.dy / 2];
+function dealStepper(c, working) {
+  const p = pathState(c), tone = STEP_TONE[p.mode] || "accent", { w, dx, dy, floor } = ST;
+  const kind = (i) => p.mode === "done" || i < p.i ? (p.mode === "done" && i === PATH_STAGES.length - 1 ? "done win" : "done") : i === p.i ? `here tone-${tone}${working && p.mode === "active" ? " working" : ""}` : "";
+  const blocks = PATH_STAGES.map((st, i) => {
+    const x = i * w, y = stepTop(i), from = i ? stepTop(i - 1) : floor, k = kind(i), done = k.startsWith("done");
+    const mark = done ? `<path class="s-ck" d="M${x + w / 2 - 6} ${y + 18}l4.2 4.4 8-8.6"/>` : `<text x="${x + w / 2}" y="${y + 23}">${i + 1}</text>`;
+    return `<g class="s ${k}" style="--k:${i}"><path class="s-r" d="M${x} ${y}V${from}l${-dx} ${-dy}V${y - dy}Z"/><path class="s-t" d="M${x} ${y}h${w}l${-dx} ${-dy}h${-w}Z"/>
+      <path class="s-f" d="M${x} ${y}h${w}V${floor}h${-w}Z"/><path class="s-sh" d="M${x} ${y}h${w}V${floor}h${-w}Z"/><path class="s-e" d="M${x} ${y}h${w}"/>${mark}</g>`; }).join("");
+  const at = p.mode === "done" ? PATH_STAGES.length - 1 : p.i, [tx, ty] = stepSpot(at);
+  return `<div class="stair" data-stair="${at}" data-co="${c.id}"><svg viewBox="-30 -4 456 248" aria-hidden="true">
+      <defs><linearGradient id="st-sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="a"/><stop offset="1" class="b"/></linearGradient></defs>
+      <path class="s-floor" d="M-24 ${floor - 13}L0 ${floor + 5}H424V${floor - 4}Z"/>${blocks}
+      <g class="s-coin" style="transform:translate(${tx}px,${ty}px);--c:${faceColor(c.name)}"><ellipse class="c-sh" rx="15" ry="4.6"/><circle class="c-b" cx="-3" cy="-17" r="16"/><circle class="c-f" cy="-17" r="16"/><circle class="c-r" cy="-17" r="13"/><text y="-12.6">${esc(initials(c.name))}</text></g></svg>
+    <ol aria-label="Deal stage ${p.i + 1} of ${PATH_STAGES.length}: ${esc(PATH_STAGES[p.i])}">${PATH_STAGES.map((st, i) => `<li class="${kind(i)}"${i === at ? ' aria-current="step"' : ""}>${esc(st)}</li>`).join("")}</ol></div>`;
+}
+function climbStairs() {
+  const el = $(".stair"); if (!el) return;
+  const to = +el.dataset.stair, key = `climb:${el.dataset.co}`, from = Math.min(to, +(sessionStorage.getItem(key) ?? 0));
+  sessionStorage.setItem(key, to);
+  if (from === to || !animateOK()) return;
+  const pos = ([x, y]) => `translate(${x}px, ${y}px)`, frames = [{ transform: pos(stepSpot(from)), easing: "cubic-bezier(.2,.7,.4,1)" }];
+  for (let i = from; i < to; i++) {
+    const [x1, y1] = stepSpot(i), [x2, y2] = stepSpot(i + 1);
+    frames.push({ transform: pos([(x1 + x2) / 2, Math.min(y1, y2) - 13]), easing: "cubic-bezier(.6,0,.8,.4)" }, { transform: pos([x2, y2]), easing: "cubic-bezier(.2,.7,.4,1)" });
+  }
+  $(".s-coin", el).animate(frames, { duration: 260 * (to - from), delay: 350, fill: "backwards" });
 }
 
 // "What happens next" for a company: the current step (and who acts), the next two steps, and who the email
@@ -614,25 +968,6 @@ const scoreCell = (s, key = "") => {
   return `<span class="sc tone-${tone}" tabindex="0"${keyAttr(key)} style="--v:${clamp100(s)};--th:${th}" role="img" aria-label="ICP score ${v} of 100, ${say}">
     <span class="sc-track"><span class="sc-fill"></span><span class="sc-th"></span></span><b>${v}</b><span class="sc-tip">${say}</span></span>`;
 };
-// Overview: what outreach turned into, per company: emailed → replied → interested → meeting, with the rate between
-// each step and the biggest drop called out (where to look first). Doubles as the plain-text version of the funnel.
-function outreachStrip(m) {
-  const steps = [["Emailed", m.reached, "#/inbox"], ["Replied", m.replied_companies, "#/inbox?f=replied"],
-    ["Interested", m.interested, "#/inbox?f=replied"], ["Meeting booked", m.meeting_companies, "#/meetings"]];
-  if (!m.reached) {
-    return `<div class="reach"><div class="reach-head"><span class="k">Outreach</span></div>
-      <p class="reach-empty">No emails sent yet. Approve a draft and its company starts here.${m.awaiting_approval ? ` <a class="link" href="#/approvals">Review ${plural(m.awaiting_approval, "draft")}</a>` : ""}</p></div>`;
-  }
-  const rates = steps.map(([, n], i) => i && steps[i - 1][1] ? Math.round((100 * n) / steps[i - 1][1]) : null);
-  const real = rates.filter((r) => r != null);
-  const worst = real.length > 1 && Math.min(...real) < 100 ? rates.indexOf(Math.min(...real)) : -1;
-  return `<div class="reach" role="group" aria-label="Outreach results">
-    <div class="reach-head"><span class="k">Outreach</span><span class="small faint">Companies at each step, and how many moved on</span></div>
-    <ol class="reach-steps">${steps.map(([label, n, href], i) => `<li class="${i === worst ? "worst" : ""}">
-      ${rates[i] != null ? `<span class="reach-rate" title="${rates[i]}% of the step before"><span class="sr">${rates[i]}% moved on</span><span aria-hidden="true">${rates[i]}%</span>${i === worst ? '<em>Biggest drop</em>' : ""}</span>` : ""}
-      <a href="${href}"><b>${n}</b><span>${label}</span></a></li>`).join("")}</ol></div>`;
-}
-
 // Placeholder where an agent is still producing a value (Attio's enrichment pattern). Shown only while agents are
 // actually running, so the motion always means "an agent is working on this right now".
 const agentsRunning = () => (state.meta?.active_tasks || 0) > 0;
@@ -644,7 +979,7 @@ const emailStatus = (s) => {
   const demo = s.startsWith("demo-"); const base = s.replace("demo-", "");
   const tone = { verified: "green", accept_all: "amber", unknown: "", unverified: "", invalid: "red" }[base] ?? "";
   const label = { verified: "Verified", accept_all: "Accept-all", unknown: "Unverified", unverified: "Unverified", invalid: "Invalid" }[base] || base;
-  return `<span class="pill ${tone}" title="${demo ? "Demo directory value — not a real verification" : "Email verification status"}">${label}${demo ? " · demo" : ""}</span>`;
+  return `<span class="pill ${tone}" title="${demo ? "Demo directory value, not a real check" : "Email verification status"}">${label}${demo ? " · demo" : ""}</span>`;
 };
 const VERDICT = { met: ["green", "Met"], partial: ["amber", "Partly met"], not_met: ["red", "Not met"], unknown: ["", "Unknown"] };
 const verdictPill = (s) => `<span class="pill ${VERDICT[s]?.[0] || ""}">${VERDICT[s]?.[1] || s}</span>`;
@@ -653,20 +988,73 @@ const CLASS_LABEL = { interested: "Interested", not_interested: "Not interested"
 const classPill = (c) => c ? `<span class="pill ${CLASS_TONE[c] || ""}">${CLASS_LABEL[c] || c}</span>` : '<span class="pill blue live">Classifying</span>';
 const MEETING_LABEL = { confirmed: "Confirmed", tentative: "Tentative", cancelled: "Cancelled" };
 const KIND_LABEL = { initial: "First email", reply: "Reply", follow_up: "Follow-up" };
-const engineTag = (e) => !e ? "" : e === "rules" ? '<span class="tag" title="Deterministic rules engine (no LLM configured)">Rules</span>' :
-  e === "human" ? '<span class="tag">Human</span>' : `<span class="tag" title="Generated by ${esc(e)}">Claude</span>`;
+const engineTag = (e) => !e ? "" : e === "rules" ? '<span class="tag" title="Fixed rules decided this. Groq is not connected">Rules</span>' :
+  e === "human" ? '<span class="tag">Human</span>' : `<span class="tag" title="Generated by ${esc(e)}">Groq</span>`;
 const agentLabel = (a) => state.meta?.agent_labels?.[a] || a;
 
 function empty({ ic = "info", title, text = "", actions = "" }) {
-  return `<div class="empty"><div class="ico">${icon(ic)}</div><h3>${esc(title)}</h3>${text ? `<p>${text}</p>` : ""}${actions ? `<div class="actions">${actions}</div>` : ""}</div>`;
+  return `<div class="empty">${pic(ic, "", { size: "big" })}<h3>${esc(title)}</h3>${text ? `<p>${text}</p>` : ""}${actions ? `<div class="actions">${actions}</div>` : ""}</div>`;
 }
 const skeleton = (n = 4) => `<div class="card"><div class="card-body">${Array.from({ length: n }, (_, i) => `<div class="skeleton sk-line" style="width:${90 - i * 12}%"></div>`).join("")}</div></div>`;
 
+// The record keeps every detail; the list says what happened in a few words. Anything without a short form here is
+// shown as it was recorded, and the full record is always one click away.
 const EVENT_ICON = { decision: "check", tool: "tool", transition: "arrow", error: "alert", retry: "refresh", warning: "alert", approval: "user", gate: "shield", learning: "memory", run: "play" };
+const FIT_SAY = { qualified: "a good fit", disqualified: "not a fit", needs_review: "to be reviewed", "needs review": "to be reviewed" };
+const PLAIN = [
+  [/^Failed after \d+ attempt\(s\): (.+)$/, (m) => { const c = CAUSES.find(([re]) => re.test(m[1])); return [c ? c[2](1).replace(/^1 (\w)/, (_, x) => `The ${x}`) : "A step failed", c ? c[3] : m[1], "bad", "alert"]; }],
+  [/^(.+?) in draft #\d+; it still needs approval$/, (m) => [m[1] === "Applied your writing rule" ? "Your writing rule was applied to the email" : m[1] === "New times from your calendar" ? "New call times were put in the email" : m[1], "The email still needs your approval", "you", "edit"]],
+  [/^Growth Lead overrode ICP decision → (\w+)(?:: (.+))?$/, (m) => [`You marked it as ${FIT_SAY[m[1]] || m[1]}`, m[2] || "", m[1] === "qualified" ? "good" : "off", "user"]],
+  [/^(Booked|Held) (.+? IST)(.*)$/, (m) => [m[1] === "Held" ? "Call time held" : "Call booked", m[2] + (/simulated|demo/.test(m[3]) ? " (demo calendar)" : ""), "good", "calendar"]],
+  [/^Rescheduled from (.+? IST) to (.+? IST)(.*)$/, (m) => ["Call moved", `Now ${m[2]}, was ${m[1]}${/simulated/.test(m[3]) ? " (demo calendar)" : ""}`, "info", "calendar"]],
+  [/^Meeting on (.+? IST) cancelled/, (m) => ["Call cancelled", m[1], "off", "calendar"]],
+  [/^Meeting confirmed for (.+? IST)(.*)$/, (m) => ["Call confirmed", m[1], "good", "calendar"]],
+  [/^Run #\d+ finished(?: with (\d+) failed task\(s\))?$/, (m) => ["The agents finished a round of work", m[1] ? `${plural(+m[1], "step")} didn't finish` : "Everything went through", m[1] ? "warn" : "good", "play"]],
+  [/^Draft v(\d+) ready for approval: “(.+)” \(/, (m) => [+m[1] > 1 ? "New version of the email is ready" : "Email written", `“${m[2]}”`, "you", "mail"]],
+  [/^Chose (.+?) \((.+?)\) — .*?(Email verified)?\.?$/, (m) => [`Picked ${m[1]} to write to`, m[2] + (m[3] ? ", email verified" : ""), "good", "user"]],
+  [/^(.+?) returned no usable work emails/, () => ["No work email found", "You can add a contact yourself", "warn", "user"]],
+  [/^Growth Lead approved draft #\d+(.*)$/, (m) => ["You approved the email", /with edits/.test(m[1]) ? "With your edits" : "", "good", "check"]],
+  [/^Growth Lead rejected draft #\d+(?:: (.+))?$/, (m) => ["You rejected the email", m[1] || "", "off", "x"]],
+  [/^Growth Lead edited draft #\d+/, () => ["You edited the email", "", "info", "edit"]],
+  [/^Growth Lead asked to regenerate/, () => ["You asked for a new version", "", "info", "refresh"]],
+  [/^(?:Blocked sending|Stopped \w+) draft #\d+: (.+)$/, (m) => ["An email was stopped before sending", m[1], "warn", "shield"]],
+  [/^ICP ([\w ]+?) — score ([\d.]+)\/100/, (m) => [`Checked: ${FIT_SAY[m[1]] || m[1]}`, `Scored ${Math.round(m[2])} of 100`, m[1] === "qualified" ? "good" : m[1] === "disqualified" ? "off" : "you", "radar"]],
+  [/^Added (\S+) from (\S+)/, (m) => ["Company added", m[1], "info", "plus"]],
+  [/^Reply classified as (.+?) \(/, (m) => ["Reply read", m[1], "info", "inbox"]],
+  [/^Drafted .*reply #\d+/, () => ["Answer written", "It needs your approval", "you", "mail"]],
+  [/^Fetch website pages → (\d+) page/, (m) => [`Read ${plural(+m[1], "page")} of the website`, "", "info", "globe"]],
+  [/^Fetch website pages failed: (.+)$/, (m) => ["Could not read the website", (CAUSES.find(([re]) => re.test(m[1])) || [])[3] || m[1], "bad", "globe"]],
+  [/^Attempt (\d+) failed/, (m) => ["A try failed, so the agent tries again", `Try ${m[1]} did not work`, "warn", "refresh"]],
+  [/^Signal extraction → (\d+) verbatim facts/, (m) => [`Found ${plural(+m[1], "useful fact")}`, "Each one is quoted from their website", "info", "search"]],
+  [/^Profile: .+? — (.+?)(?:; |$)/, (m) => ["Company profile written", m[1].replace(", funding not found", ""), "good", "company"]],
+  [/^Hunter search: (.+?) → (\d+) people/, (m) => [`Looked for ${/^[aeiou]/i.test(m[1]) ? "an" : "a"} ${m[1]}`, `${+m[2] ? plural(+m[2], "person", "people") : "Nobody"} found on Hunter`, "info", "search", "hunter"]],
+  [/^Search contacts → (\d+) people from (.+)$/, (m) => [`Found ${plural(+m[1], "person", "people")}`, `In the ${m[2].replace(/^Demo/, "demo")}`, "info", "person"]],
+  [/^CRM record updated in the local database only/, () => ["Company record updated", "Saved in Sprinto. No outside CRM is connected", "info", "store"]],
+  [/^Pipeline resumed at (.+)$/, (m) => ["The agents picked it up again", `Starting from: ${m[1]}`, "info", "play"]],
+  [/^Import from finder: (\d+) new, (\d+) duplicate/, (m) => ["Company search finished", `${m[1]} new, ${m[2]} already on your list`, "good", "company"]],
+  [/^Shortlist: (.+)$/, (m) => ["Shortlist made", m[1].charAt(0).toUpperCase() + m[1].slice(1), "info", "radar"]],
+  [/^Growth Lead set preference — (.+)$/s, (m) => ["You taught a rule", m[1].replace(/\{first\}/g, "their first name").replace(/\{sender\}/g, "your name"), "good", "memory"]],
+  [/^Preference updated — (.+?) → (\w+)$/, (m) => [{ active: "You switched a rule on", disabled: "You switched a rule off" }[m[2]] || "A rule went back to how it was", m[1], m[2] === "active" ? "good" : "off", "memory"]],
+  [/^Preference removed — (.+)$/s, (m) => ["You removed a rule", m[1], "off", "memory"]],
+];
+const KIND_TONE = { error: "bad", retry: "warn", warning: "warn", learning: "learn", decision: "good" };
+function plainEvent(e) {
+  for (const [re, f] of PLAIN) { const m = e.summary.match(re); if (m) { const [title, note, tone, ic, brand] = f(m); return { title, note, tone, ic, brand }; } }
+  if (e.kind === "transition") { const m = e.summary.match(/^(.+?) → (.+?)(?:: (.+))?$/s); if (m) return { title: `Moved to ${m[2]}`, note: (m[3] || "").replace("Growth Lead", "you").replace(/^./, (x) => x.toUpperCase()), tone: /^Failed/.test(m[2]) ? "bad" : "info", ic: "move" }; }
+  const cutAt = e.summary.search(/(: | — |\. )/), long = e.summary.length > 72 && cutAt > 12;
+  return { title: long ? e.summary.slice(0, cutAt) : e.summary, note: long ? e.summary.slice(cutAt).replace(/^(: | — |\. )/, "") : "", tone: KIND_TONE[e.kind] || "info", ic: EVENT_ICON[e.kind] || "info" };
+}
 function eventRow(e, { showCompany = true } = {}) {
-  return `<div class="event ${esc(e.kind)}"><div class="ico">${icon(EVENT_ICON[e.kind] || "info")}</div>
-    <div><div class="who">${esc(agentLabel(e.agent))}${showCompany && e.company ? ` · <a class="link" href="#/company/${e.company_id}">${esc(e.company)}</a>` : ""}</div>
-    <div class="what">${esc(e.summary)}</div></div><div class="when" title="${esc(fmtDateTime(e.ts))}">${relTime(e.ts)}</div></div>`;
+  const p = plainEvent(e), short = p.title === e.summary, tag = short ? "div" : "summary";
+  const row = `<${tag} class="ev-g"${short ? "" : ' title="Show the exact record"'}>${pic(p.ic, p.tone, { brand: p.brand })}
+    <span class="ev-b"><b>${esc(p.title)}</b>${p.note ? `<small>${esc(p.note)}</small>` : ""}</span>
+    ${showCompany && e.company ? `<a class="ev-c" href="#/company/${e.company_id}">${face({ name: e.company })}<span>${esc(e.company)}</span></a>` : ""}<time title="${esc(fmtDateTime(e.ts))}">${relTime(e.ts)}</time>${short ? "<i></i>" : icon("chevron", "sm")}</${tag}>`;
+  return short ? `<article class="event tn-${p.tone}">${row}</article>` : `<details class="event tn-${p.tone}">${row}<p class="ev-r"><b>${esc(agentLabel(e.agent))}</b>${esc(e.summary)}</p></details>`;
+}
+// the same list split by day, for a quick look back
+function eventDays(list) {
+  const day = (iso) => new Date(iso).toLocaleDateString("en-CA"), now = Date.now(), name = (k) => k === day(now) ? "Today" : k === day(now - 864e5) ? "Yesterday" : new Date(`${k}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  return [...new Set(list.map((e) => day(e.ts)))].map((k) => `<h4 class="ev-day">${name(k)}</h4>${list.filter((e) => day(e.ts) === k).map((e) => eventRow(e)).join("")}`).join("");
 }
 
 // ------------------------------------------------------------------ app state & routing
@@ -674,6 +1062,9 @@ const state = { meta: null, page: null, live: null, busy: false, dirty: false, s
 // True while agents are working, and for a few polls after they stop or after the user queued work,
 // so pages always pick up the final state even when a run finishes between two polls.
 const agentsBusy = () => (state.meta?.active_tasks || 0) > 0 || state.settle > 0;
+
+// Sidebar icons: an outline with a soft fill of the same colour, so each page is easy to tell apart at a glance.
+const navIcon = (k) => `<svg class="svg ph nv" viewBox="0 0 256 256" aria-hidden="true">${DUO[k]}</svg>`;
 
 // The daily workflow, in pipeline order, then the agent's own pages.
 const NAV = [["overview", "Overview", "home"], ["discovery", "Discovery", "radar"], ["pipeline", "Pipeline", "list"],
@@ -701,19 +1092,23 @@ const tabletNav = () => matchMedia("(min-width: 561px) and (max-width: 960px)").
 const railOn = () => document.documentElement.classList.contains("is-rail");
 function syncRail() {
   const root = document.documentElement;
-  root.classList.toggle("is-rail", desktopNav() && (tabletNav() || root.dataset.rail === "1"));
+  if (!tabletNav()) state.railOver = false;  // in a narrow window the full menu opens over the page, then folds away again
+  root.classList.toggle("is-rail", desktopNav() && (tabletNav() ? !state.railOver : root.dataset.rail === "1"));
+  root.classList.toggle("is-over", !!state.railOver); if (desktopNav() && $("#sb-scrim")) $("#sb-scrim").hidden = !state.railOver;
+  const b = $("#sb-rail"), rail = root.classList.contains("is-rail"), say = rail ? "Expand menu" : "Collapse menu";
+  if (b) { b.dataset.tip = `${say} ( [ )`; b.title = rail ? "" : `${say} ( [ )`; b.setAttribute("aria-label", say); b.setAttribute("aria-expanded", !rail); }
 }
 
 function renderNav(active) {
   const m = state.meta || {};
   const counts = { approvals: m.awaiting_approval, inbox: m.needs_attention };
   const prev = state.navCounts || {}; state.navCounts = counts;
-  const link = ([key, label, ic]) => {
+  const link = ([key, label]) => {
     const n = counts[key] || 0, on = active === key;
     const moved = prev[key] != null && n !== (prev[key] || 0) ? (n > (prev[key] || 0) ? "up" : "down") : "";
     const tip = n ? `${label}: ${n.toLocaleString()} ${key === "inbox" ? (n === 1 ? "reply" : "replies") : (n === 1 ? "item" : "items")} waiting on you` : label;
     return `<a href="#/${key}" class="sb-link${on ? " active" : ""}" data-key="${key}" data-tip="${esc(tip)}"${on ? ' aria-current="page"' : ""}>
-      <span class="sb-ic">${icon(ic)}${n ? '<span class="sb-pip" aria-hidden="true"></span>' : ""}</span><span class="sb-fade sb-lbl">${label}</span>${n ? `<span class="sb-count ${moved}" aria-hidden="true">${n > 999 ? "999+" : n}</span><span class="sr">, ${n.toLocaleString()} waiting</span>` : ""}</a>`;
+      <span class="sb-ic">${navIcon(key)}</span><span class="sb-fade sb-lbl">${label}</span>${n ? `<span class="sb-count ${moved}" aria-hidden="true">${n > 999 ? "999+" : n}</span><span class="sr">, ${n.toLocaleString()} waiting</span>` : ""}</a>`;
   };
   const navHtml = NAV_GROUPS.map(([g, items]) => `<div class="sb-group" role="group" aria-label="${g}"><div class="sb-gh" aria-hidden="true"><span class="sb-fade">${g}</span></div>${items.map(link).join("")}</div>`).join("");
 
@@ -722,17 +1117,16 @@ function renderNav(active) {
     ? `<a class="next-step sb-nextlink" href="${ns.href}" data-tip="Next: ${esc(ns.label)}" title="${esc(ns.why)}"><span class="sb-next-ic">${icon("arrow")}</span><span class="sb-fade"><span class="ns-k">Next</span>${esc(ns.label)}</span></a>` : "";
   if ($("#nextstep").dataset.html !== nextHtml) { $("#nextstep").innerHTML = nextHtml; $("#nextstep").dataset.html = nextHtml; }
 
-  const dark = document.documentElement.dataset.theme === "dark", rail = document.documentElement.dataset.rail === "1";
+  const dark = document.documentElement.dataset.theme === "dark";
   const live = (m.active_tasks || 0) > 0;
-  const engine = m.llm?.available ? "Claude" : "Rules engine";
+  const engine = m.llm?.available ? "Groq" : "Rules engine";
   const statusTip = live ? `Agents working: ${plural(m.active_tasks, "task")} running. Open agent activity` : `Agents idle · ${engine}${m.demo_companies ? " · demo data loaded" : ""}`;
   const footHtml = `<a class="sb-status${live ? " live" : ""}" href="#/activity" data-tip="${esc(statusTip)}" aria-label="${esc(statusTip)}">
-      <span class="sb-sdot" aria-hidden="true"></span>
+      <span class="sb-ic">${navIcon("bot")}<i class="sb-sdot" aria-hidden="true"></i></span>
       <span class="sb-fade sb-st"><b>${live ? `Working on ${plural(m.active_tasks, "task")}` : "Agents idle"}</b><small>${live ? "Live · see activity" : `${engine}${m.demo_companies ? " · Demo data" : ""}`}</small></span>
       ${live ? '<span class="sb-fade sb-bar" aria-hidden="true"><i></i></span>' : ""}</a>
     <div class="sb-tools">
       <button class="sb-tool" id="theme-toggle" type="button" data-tip="${dark ? "Light theme" : "Dark theme"}" aria-label="${dark ? "Switch to light theme" : "Switch to dark theme"}" aria-pressed="${dark}">${icon(dark ? "sun" : "moon")}<span class="sb-fade">${dark ? "Light theme" : "Dark theme"}</span></button>
-      <button class="sb-tool sb-railbtn" id="sb-rail" type="button" data-tip="${rail ? "Expand sidebar ( [ )" : "Collapse sidebar ( [ )"}" title="${rail ? "" : "Collapse to icons ( [ )"}" aria-label="${rail ? "Expand sidebar" : "Collapse sidebar to icons"}" aria-expanded="${!rail}" aria-controls="sidebar">${icon("panel")}</button>
     </div>`;
 
   const nav = $("#nav");
@@ -785,17 +1179,21 @@ addEventListener("resize", () => placeInd(true));
 function setRail(on) {
   const root = document.documentElement;
   if (state.lastInput === "key" || reducedMotion()) { root.classList.add("sb-instant"); setTimeout(() => root.classList.remove("sb-instant"), 50); }
-  if (on) root.dataset.rail = "1"; else delete root.dataset.rail;
-  syncRail();
-  try { localStorage.setItem("sprinto-rail", on ? "1" : "0"); } catch { /* private mode */ }
+  if (tabletNav()) { state.railOver = !on; syncRail(); }
+  else {
+    if (on) root.dataset.rail = "1"; else delete root.dataset.rail;
+    syncRail();
+    try { localStorage.setItem("sprinto-rail", on ? "1" : "0"); } catch { /* private mode */ }
+  }
   hideTip(true);
   $("#sidebar-foot").dataset.html = ""; renderNav(parseRoute().name === "company" ? "pipeline" : parseRoute().name);
   placeInd(true);
 }
-document.addEventListener("click", (e) => { if (e.target.closest("#sb-rail") && desktopNav() && !tabletNav()) setRail(document.documentElement.dataset.rail !== "1"); });
+document.addEventListener("click", (e) => { if (e.target.closest("#sb-rail") && desktopNav()) setRail(!railOn()); else if (state.railOver && (e.target.id === "sb-scrim" || e.target.closest("#sidebar a[href]"))) setRail(true); });
 document.addEventListener("keydown", (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") || document.activeElement?.isContentEditable;
-  if (e.key === "[" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !$(".overlay") && desktopNav() && !tabletNav()) { e.preventDefault(); setRail(document.documentElement.dataset.rail !== "1"); }
+  if (e.key === "[" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !$(".overlay") && desktopNav()) { e.preventDefault(); setRail(!railOn()); }
+  if (e.key === "Escape" && state.railOver && !$(".overlay")) { setRail(true); $("#sb-rail").focus({ preventScroll: true }); }
 });
 
 // ---- rail tooltips: the name of each icon. The first one waits a moment (no flicker while the pointer passes by),
@@ -946,11 +1344,16 @@ async function refreshMeta() {
 }
 
 async function route() {
-  if (state.skipNext) { state.skipNext = false; return; }
-  if (state.dirty && !confirm("You have unsaved edits to this email. Leave without saving?")) {
-    state.skipNext = true; history.back(); return;
+  if (state.asking) return;
+  if (state.dirty) {
+    const to = location.hash; state.asking = true;
+    const leave = await ask("Leave without saving?", state.dirtySay || "You changed this email and have not saved it. Leaving discards your edits.", "Discard changes");
+    state.asking = false;
+    if (!leave) { history.replaceState(null, "", state.at || "#/overview"); return; }
+    if (location.hash !== to) history.replaceState(null, "", to);
   }
-  state.dirty = false; state.live = null;
+  state.at = location.hash;
+  state.dirty = false; state.dirtySay = ""; state.live = null;
   document.body.classList.remove("quiet");
   const r = parseRoute();
   // remember the list you came from (with its filters) so "back" on a company page returns you to it
@@ -967,7 +1370,6 @@ async function route() {
   try {
     await page(main, r);
     // gauge numbers count up as their arcs sweep in (first render only, never on background refreshes)
-    if (!samePage && animateOK()) $$(".ring .n[data-count]", main).forEach((n) => { const v = +n.dataset.count; tween(1100, (k) => { n.textContent = Math.round(v * k); }); });
   }
   catch (e) {
     main.innerHTML = `<div class="page">${empty({ ic: "alert", title: e.status === 404 ? "Not found" : "Something went wrong", text: esc(e.message), actions: '<a class="btn" href="#/overview">Back to overview</a>' })}</div>`;
@@ -990,11 +1392,12 @@ document.addEventListener("keydown", (e) => {
 let finderCache = null;
 async function openFinder() {
   if ($(".finder")) return;
+  $$(".menu").forEach((m) => m.remove());
   const ov = document.createElement("div");
   ov.className = "overlay finder-ov";
   ov.innerHTML = `<div class="finder" role="dialog" aria-modal="true" aria-label="Go to a page, company or task">
     <div class="finder-in">${icon("search")}<input id="fq" placeholder="Go to a page, company or task" autocomplete="off" spellcheck="false" aria-label="Search"><kbd>Esc</kbd></div>
-    <div class="finder-list" role="listbox" id="fl"><div class="finder-empty">Loading…</div></div>
+    <div class="finder-list" role="listbox" id="fl"><div class="finder-empty">Loading</div></div>
     <div class="finder-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Ctrl</kbd><kbd>K</kbd> from anywhere</span></div></div>`;
   document.body.appendChild(ov);
   const input = $("#fq", ov);
@@ -1004,25 +1407,26 @@ async function openFinder() {
   ov.addEventListener("mousedown", (e) => { if (e.target === ov) close(); });
   const m = state.meta || {}, ns = nextStep(m);
   const base = [
-    { group: "Next step", label: ns.label, sub: ns.why, href: ns.href, ic: "sparkle" },
-    ...NAV.map((n) => ({ group: "Pages", label: n[1], href: `#/${n[0]}`, ic: n[2] })),
-    ...TOOLS.map((n) => ({ group: "Pages", label: n[1], href: `#/${n[0]}`, ic: n[2] })),
+    { group: "Next step", label: ns.label, sub: ns.why, href: ns.href, ic: { approvals: "mail", inbox: "inbox", discovery: "plus", pipeline: "arrow", activity: "play" }[ns.page] || "mail" },
+    ...NAV.map((n) => ({ group: "Pages", label: n[1], href: `#/${n[0]}`, nav: n[0] })),
+    ...TOOLS.map((n) => ({ group: "Pages", label: n[1], href: `#/${n[0]}`, nav: n[0] })),
     ...(m.pending_replies ? [{ group: "Tasks", label: "Answer replies", sub: plural(m.pending_replies, "reply") + " waiting", href: "#/approvals?kind=reply", ic: "inbox" }] : []),
     ...(m.awaiting_approval ? [{ group: "Tasks", label: "Review drafts", sub: plural(m.awaiting_approval, "draft") + " waiting", href: "#/approvals", ic: "mailcheck" }] : []),
     { group: "Tasks", label: "Import companies", sub: "Paste websites, upload a CSV or load demo data", href: "#/discovery", ic: "plus" },
     { group: "Tasks", label: "Book a meeting", href: "#/meetings", ic: "calendar" },
     { group: "Tasks", label: "Switch light or dark theme", run: () => $("#theme-toggle")?.click(), ic: "moon" },
+    { group: "Tasks", label: "How Sprinto works", sub: "Your pipeline, stage by stage, in a short animation", run: () => openStory(), ic: "play" },
   ];
   const render = () => {
     const q = input.value.trim().toLowerCase();
-    const companies = (finderCache?.rows || []).map((c) => ({ group: "Companies", label: c.name, sub: `${c.status_label}${c.domain ? ` · ${c.domain}` : ""}`, href: `#/company/${c.id}`, face: c.name, key: c.domain }));
+    const companies = (finderCache?.rows || []).map((c) => ({ group: "Companies", label: c.name, sub: c.domain || "", href: `#/company/${c.id}`, face: c.name, key: c.status_label, end: `${c.icp_score != null ? `<span class="fi-fit">Fit <b>${Math.round(c.icp_score)}</b></span>` : ""}${statusPill(c.status, c.status_label)}` }));
     const all = [...base, ...companies];
-    shown = (q ? all.filter((x) => `${x.label} ${x.sub || ""} ${x.key || ""}`.toLowerCase().includes(q)) : [...base.slice(0, 1), ...companies.slice(0, 5), ...base.slice(1)]).slice(0, 14);
+    shown = (q ? all.filter((x) => `${x.label} ${x.sub || ""} ${x.key || ""}`.toLowerCase().includes(q)) : [...base.filter((x) => x.group !== "Tasks"), ...companies.slice(0, 4), ...base.filter((x) => x.group === "Tasks")]).slice(0, q ? 14 : 30);
     sel = Math.max(0, Math.min(sel, shown.length - 1));
     let g = "";
     $("#fl", ov).innerHTML = shown.map((x, i) => { const h = x.group !== g ? `<div class="finder-group">${x.group}</div>` : ""; g = x.group;
-      return `${h}<div class="finder-item ${i === sel ? "on" : ""}" role="option" aria-selected="${i === sel}" data-i="${i}">${x.face ? face({ name: x.face }, "avatar") : `<span class="fi-ic">${icon(x.ic || "arrow")}</span>`}
-        <div class="grow"><div class="t">${esc(x.label)}</div>${x.sub ? `<div class="s">${esc(x.sub)}</div>` : ""}</div></div>`; }).join("")
+      return `${h}<div class="finder-item${x.nav ? " fi-page" : x.face ? " fi-co" : ""} ${i === sel ? "on" : ""}" role="option" aria-selected="${i === sel}" data-i="${i}">${x.face ? face({ name: x.face }, "avatar") : x.nav ? `<span class="sb-ic" data-key="${x.nav}">${navIcon(x.nav)}</span>` : ART[x.ic] ? pic(x.ic) : `<span class="pic">${icon(x.ic || "arrow")}</span>`}
+        <div class="grow"><div class="t">${esc(x.label)}</div>${x.sub ? `<div class="s">${esc(x.sub)}</div>` : ""}</div>${x.end ? `<span class="fi-end">${x.end}</span>` : ""}</div>`; }).join("")
       || `<div class="finder-empty">Nothing matches “${esc(input.value)}”. Try a company name, a domain or a page.</div>`;
     $$(".finder-item", ov).forEach((el) => { el.onmousemove = () => { if (sel !== +el.dataset.i) { sel = +el.dataset.i; mark(); } }; el.onclick = () => go(shown[+el.dataset.i]); });
   };
@@ -1088,7 +1492,7 @@ setInterval(async () => {
   if (state.settle > 0) state.settle--;
 }, 2000);
 
-const page = (head, body, cls = "") => `<div class="page ${cls}">${head}${body}</div>`;
+const page = (head, body, cls = "") => `<div class="page ${cls}">${agentBanner()}${head}${body}</div>`;
 // Page header: big title (with a round back button on detail pages), one line of context, actions on the right.
 const head = (title, sub = "", actions = "", crumb = "") => {
   const back = crumb && (crumb.match(/href="([^"]+)"/) || [])[1];
@@ -1096,7 +1500,7 @@ const head = (title, sub = "", actions = "", crumb = "") => {
     <div><h1>${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ""}</div></div>${actions ? `<div class="actions">${actions}</div>` : ""}</div>`;
 };
 // Initials bubble with a stable colour per company (stands in for the people avatars in the reference).
-const FACE_COLORS = ["#1f8ea8", "#c2621a", "#7a5bd6", "#2f9e6f", "#c23d5a", "#3b6fd1", "#a07a12", "#4b8a99"];
+const FACE_COLORS = ["#1a7890", "#b0540f", "#7352d0", "#217a54", "#bd3753", "#3567c9", "#87660b", "#3b7180"]; // white initials read at 4.5:1 or better on each
 const initials = (name) => {
   const words = (name || "?").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
   return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || "?").slice(0, 2)).toUpperCase();
@@ -1110,22 +1514,30 @@ const coins = (list, moreHref, empty = "None yet", max = 4) => list.length
   ? `<div class="coins" style="--n:${Math.min(list.length, max)}">${list.slice(0, max).map((c, i) => `<a class="coin" href="#/company/${c.id}" style="--i:${i};--c:${faceColor(c.name)}" aria-label="Open ${esc(c.name)}"><span>${esc(initials(c.name))}</span><em>${esc(c.name)}</em></a>`).join("")}${list.length > max ? `<a class="coin more" href="${moreHref}" style="--i:${max}" aria-label="See all ${list.length}"><span>+${list.length - max}</span><em>See all ${list.length}</em></a>` : ""}</div>`
   : `<div class="coins"><span class="none">${esc(empty)}</span></div>`;
 
+// One key number, as a raised panel: a glass tube filled to its real share, the number, what it means, one way in.
+const kpiTile = ({ tone, ic, key, label, n, unit, pct: share, note, href, go, list }) => `<div class="kp-t t-${tone}">
+    <div class="kp-tube"><div class="tube" style="--p:${(clamp100(share) / 100).toFixed(3)}" role="img" aria-label="${Math.round(clamp100(share))}%"><i class="tb-f"${n ? "" : " hidden"}></i><i class="tb-g"></i></div><b aria-hidden="true">${Math.round(clamp100(share))}%</b></div>
+    <div class="kp-x"><div class="kp-l">${pic(ic)}${label}</div><div class="kp-n"><b data-cnt="${key}">${n}</b> ${unit}</div><p>${note}</p></div>
+    <div class="kp-b">${n ? `${coins(list, href, "", 3)}<a class="btn sm" href="${href}">${go}</a>` : ""}</div></div>`;
+
 // ------------------------------------------------------------------ Overview
 async function pageOverview(main) {
   const d = await api("GET", "/api/overview");
-  const m = d.metrics;
+  const m = d.metrics; state.overviewMetrics = m;
   if (!m.discovered) {
     const who = ["Agent", "Agent", "Agent", "Agent", "You approve", "Agent sorts it", "You confirm"];
     const what = ["Reads the public website and keeps every source", "Scores it against your ICP rubric", "Finds the right decision-maker",
       "Writes a first email from real signals", "Nothing is sent without you", "Classifies the reply and drafts a response", "A rule-checked 30-minute slot"];
     main.innerHTML = page(head("From a list of websites to booked intro calls", "Give the agent company websites. It does the research and writing; you make every decision that reaches a prospect."),
-      `<div class="card welcome"><ol class="welcome-path">${PATH_STAGES.map((st, i) => `<li style="--i:${i}" class="${who[i].startsWith("You") ? "you" : ""}">
+      `<section class="card story" id="story" aria-label="How Sprinto works"></section>
+      <div class="card welcome"><ol class="welcome-path">${PATH_STAGES.map((st, i) => `<li style="--i:${i}" class="${who[i].startsWith("You") ? "you" : ""}">
           <span class="node"></span><div class="title">${st}</div><div class="who">${who[i]}</div><div class="sub">${what[i]}</div></li>`).join("")}</ol>
         <div class="welcome-foot"><div><b>Start with your own list</b>, or try the whole flow on ten fictional companies first. Demo data is labelled everywhere and never emails anyone.</div>
           <div class="actions"><button class="btn" id="load-demo">${icon("play")}Try with demo companies</button><a class="btn primary" href="#/discovery">${icon("plus")}Import websites</a></div></div></div>`);
+    mountStory($("#story"), { found: 120, fit: 42, email: 38, reply: 6, meet: 2 }, { example: true });
     $("#load-demo").onclick = (e) => withBusy(e.currentTarget, async () => {
       const r = await api("POST", "/api/discovery/demo");
-      toast(`${r.created.length} demo companies added — research started`); location.hash = "#/discovery";
+      toast(`${r.created.length} demo companies added. Research has started`); location.hash = "#/discovery";
     });
     return;
   }
@@ -1134,15 +1546,29 @@ async function pageOverview(main) {
   const pctOf = (a, b) => (b ? Math.max(a ? 4 : 0, Math.min(100, (100 * a) / b)) : 0);
   // One list of everything that needs the Growth Lead, replies first; each row opens its detail on the right.
   const items = [
-    ...d.pending_drafts.map((x) => ({ key: `d${x.id}`, name: x.company.name, demo: x.company.is_demo, sub: x.subject, tag: KIND_LABEL[x.kind], tone: x.kind === "reply" ? "blue" : "accent",
+    ...d.pending_drafts.map((x) => ({ key: `d${x.id}`, pile: x.kind === "reply" ? "reply" : "email", line: `${x.contact?.name ? `To ${x.contact.name}: ` : ""}${x.subject}`, name: x.company.name, demo: x.company.is_demo, sub: x.subject, tag: KIND_LABEL[x.kind], tone: x.kind === "reply" ? "blue" : "accent",
       company: x.company, draft: x, contact: x.contact, href: `#/approvals?draft=${x.id}`, cta: x.kind === "reply" ? "Review reply" : "Review email" })),
-    ...d.attention.map((c) => ({ key: `c${c.id}`, name: c.name, demo: c.is_demo, sub: c.status === "failed" && c.last_error ? c.last_error : c.next_action || c.status_label, tag: c.status_label, tone: STATUS_TONE[c.status] || "",
+    ...d.attention.map((c) => ({ key: `c${c.id}`, pile: { needs_review: "fit", contact_missing: "contact" }[c.status] || "stuck", line: c.status === "needs_review" ? `Scored ${Math.round(c.icp_score || 0)} of 100, needs ${+state.meta?.icp_threshold || 65}` : c.status === "contact_missing" ? "Fits your rules, but no work email was found" : c.last_error || c.next_action || c.status_label, name: c.name, demo: c.is_demo, sub: c.status === "failed" && c.last_error ? c.last_error : c.next_action || c.status_label, tag: c.status_label, tone: STATUS_TONE[c.status] || "",
       company: c, contact: c.contact, href: `#/company/${c.id}`, cta: c.status === "failed" ? "Open and retry" : "Open company" })),
+    ...(d.suggested_rules ? [{ key: "rules", pile: "rule", line: "Nothing changes in new emails until you accept them", name: `${plural(d.suggested_rules, "writing rule")} learned from your edits`, sub: "Nothing changes in new drafts until you accept them", tag: "Your OK", tone: "blue", rule: true, href: "#/learning", cta: "Review rules" }] : []),
   ];
   const tab = state.ovTab || "needs";
-  const sel = items.find((x) => x.key === state.ovSel) || items[0];
+  // everything waiting on you, as one pile per kind of decision; the pile is as high as the work in it
+  const idle = (...s) => (d.flow || []).filter((c) => !c.waiting && s.includes(c.status)).length;
+  const piles = [["reply", m.pending_replies, "reply to answer", "replies to answer", "#/approvals?kind=reply"], ["email", m.awaiting_approval - m.pending_replies, "email to approve", "emails to approve", "#/approvals"],
+    ["fit", idle("needs_review"), "company to check", "companies to check", "#/pipeline?status=needs_review"], ["contact", idle("contact_missing"), "contact to add", "contacts to add", "#/pipeline?status=contact_missing"],
+    ["stuck", idle("failed", "rejected", "cancelled", "follow_up_due", "replied"), "to pick up again", "to pick up again", "#/pipeline?status=failed,rejected,cancelled,follow_up_due,replied"], ["rule", d.suggested_rules || 0, "writing rule to check", "writing rules to check", "#/learning"]]
+    .map(([key, n, one, many, href]) => ({ key, n, say: n === 1 ? one : many, href, list: items.filter((x) => x.pile === key) })).filter((p) => p.n && p.list.length);
+  const pile = piles.find((p) => p.key === state.ovPile) || piles[0], shownItems = pile ? pile.list.slice(0, 5) : [], todo = piles.reduce((t, p) => t + p.n, 0);
+  const sel = shownItems.find((x) => x.key === state.ovSel) || shownItems[0];
+  const after = piles[(piles.indexOf(pile) + 1) % piles.length] === pile ? null : piles[(piles.indexOf(pile) + 1) % piles.length];
+  const PILE_IC = { reply: "reply", email: "mail", fit: "target", contact: "person", stuck: "refresh", rule: "bulb" };
+  const discs = (n) => `<svg class="pile" viewBox="0 0 96 84" aria-hidden="true"><defs><linearGradient id="pl-g"><stop offset="0" stop-color="#061a3c" stop-opacity=".4"/><stop offset=".24" stop-color="#fff" stop-opacity=".34"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#061a3c" stop-opacity=".45"/></linearGradient></defs><ellipse class="pl-s" cx="48" cy="73" rx="42" ry="9"/>${Array.from({ length: Math.min(n, 6) }, (_, k) => { const y = 62 - k * 9; return `<g style="--k:${k}"><path d="M8 ${y}v6.5a40 10 0 0 0 80 0v-6.5z"/><path class="pl-l" d="M8 ${y}v6.5a40 10 0 0 0 80 0v-6.5z"/><ellipse cx="48" cy="${y}" rx="40" ry="10"/><ellipse class="pl-i" cx="48" cy="${y}" rx="29" ry="6.6"/></g>`; }).join("")}</svg>`;
   const detail = (it) => {
     if (!it) return "";
+    if (it.rule) return `<div class="detail"><div class="detail-head"><div><div class="k">Learned from your edits</div><div class="big">${esc(it.name)}</div></div></div>
+      <p class="muted" style="margin:6px 0 14px">You made the same kind of change to several drafts, so the agent wrote it down as a rule. It is only applied to new emails once you accept it, and you can switch it off at any time.</p>
+      <div class="actionbar"><div class="meta"><span>Kind<b>Writing rule</b></span></div><a class="btn primary pill-cta" href="#/learning">Review rules</a></div></div>`;
     const c = it.company, ct = it.contact;
     return `<div class="detail">
       <div class="detail-head">
@@ -1159,46 +1585,55 @@ async function pageOverview(main) {
         <div class="row"><a class="btn icon" href="#/company/${c.id}" title="Open company" aria-label="Open company">${icon("file")}</a><a class="btn primary pill-cta" href="${it.href}">${it.cta}</a></div></div></div>`;
   };
   const ns = nextStep({ ...(state.meta || {}), ...m, companies: m.discovered, pending_replies: m.pending_replies });
+  // one line of system health: what is live, what is simulated, and anything failing
+  const hs = (d.health || []).filter((h) => ["db", "llm", "hunter", "email", "calendar", "crm"].includes(h.key));
+  const shortName = { db: "Database", llm: "Groq", hunter: "Hunter", email: "Email", calendar: "Calendar", crm: "CRM" };
+  const hgroups = [["ok", "Live", ["connected"]], ["sim", "Practice only", ["simulated"]], ["sim", "Saved in Sprinto", ["local_only"]], ["off", "Not connected", ["not_configured", "disabled"]]].map(([t, l, st]) => [t, l, hs.filter((h) => st.includes(h.status)).map((h) => shortName[h.key])]).filter((x) => x[2].length);
+  const health = hs.length ? `<div class="health"><a href="#/integrations" aria-label="What is connected. Open Integrations">${hgroups.map(([tone, label, names]) => `<span class="hs ${tone}"><i></i>${label}<em>${names.join(", ")}</em></span>`).join("")}</a>
+      <a href="#/activity"><span class="hs ${m.failed_tasks ? "bad" : "ok"}"><i></i>${m.failed_tasks ? `${plural(m.failed_tasks, "step")} didn't finish` : "Every step finished"}</span>${m.active_tasks ? `<span class="hs run"><i></i>${plural(m.active_tasks, "step")} running</span>` : ""}</a></div>` : "";
   main.innerHTML = page(head("Overview", esc(ns.why),
       `<a class="btn icon" href="#/discovery" title="Import companies" aria-label="Import companies">${icon("plus")}</a><a class="btn primary" href="${ns.href}">${esc(ns.label)}</a>`),
-    `${journey(m)}
-    <div class="summary">
-      <section class="card" aria-label="Key numbers"><div class="kpis">
-        <div class="kpi"><div class="kpi-top"><span class="k">Waiting on you</span>${m.awaiting_approval ? '<a class="link small" href="#/approvals">Review</a>' : ""}</div>
-          <div class="v">${m.awaiting_approval}<small>${m.awaiting_approval === 1 ? "draft" : "drafts"}</small></div>${bar3d(pctOf(m.awaiting_approval, m.qualified), "accent", "kpi-bar", "kpi-waiting")}
-          <p class="kpi-note">${m.awaiting_approval ? `Ready to send to ${plural(g.waiting.length, "company")}` : "Nothing waiting. New drafts land here."}</p>${coins(g.waiting, "#/approvals", "No drafts waiting")}</div>
-        <div class="kpi data"><div class="kpi-top"><span class="k">Qualified</span><a class="link small" href="#/pipeline?sort=score">View</a></div>
-          <div class="v">${m.qualified}<small>of ${m.researched}</small></div>${bar3d(pctOf(m.qualified, m.researched), "data", "kpi-bar", "kpi-qualified")}
-          <p class="kpi-note">${m.researched ? `${Math.round((100 * m.qualified) / m.researched)}% of researched companies fit your ICP` : "Import companies to start"}</p>${coins(g.qualified, "#/pipeline?sort=score", "None qualified yet")}</div>
-        <div class="kpi win"><div class="kpi-top"><span class="k">Meetings booked</span>${m.meetings ? '<a class="link small" href="#/meetings">See</a>' : ""}</div>
-          <div class="v">${m.meetings}<small>${m.meetings === 1 ? "intro call" : "intro calls"}</small></div>${bar3d(pctOf(m.meetings, m.qualified), "green", "kpi-bar", "kpi-meetings")}
-          <p class="kpi-note">${m.qualified ? `${m.meetings} of ${m.qualified} qualified companies` : "Meetings appear once prospects reply"}</p>${coins(g.meetings, "#/meetings", "None booked yet")}</div>
-      </div>${outreachStrip(m)}<div class="kpi-foot">
-        <span title="Estimated from completed agent tasks">Time saved <b>${hours ? `${hours}h ` : ""}${mins}m</b> <span class="faint">est.</span></span><span>Agent success <b>${pct(m.success_rate)}</b></span>
-        ${m.failed_tasks ? `<a class="link" href="#/activity?tab=tasks&status=failed">Failed tasks <b style="color:var(--red)">${m.failed_tasks}</b></a>` : ""}</div></section>
-      <section class="card feature hud skyline-wrap" aria-label="Pipeline funnel"><div class="feature-head"><div><div class="k">Companies in play</div><div class="v">${m.discovered}</div></div>
-          <span class="status-chip"><span class="sdot ${m.active_tasks ? "live" : ""}"></span>${m.active_tasks ? `${m.active_tasks} running` : "Agents idle"}</span></div>
-        <div id="skyline"></div>
-        <div class="feature-foot"><span class="small faint">Drag to turn it all the way round</span><a class="btn primary pill-cta" href="#/pipeline">Open pipeline</a></div></section>
-    </div>
-    <section class="card work" aria-label="Your work">
+    `${health}${journey(m)}
+    <section class="card work ov-work" aria-label="Your work">
       <div class="work-tabs" role="tablist">
-        <button role="tab" data-ovtab="needs" class="${tab === "needs" ? "active" : ""}">Needs you <span class="n">${items.length}</span></button>
-        <button role="tab" data-ovtab="activity" class="${tab === "activity" ? "active" : ""}">Agent decisions</button>
+        <button role="tab" data-ovtab="needs" class="${tab === "needs" ? "active" : ""}">Needs you <span class="n">${todo}</span></button>
+        <button role="tab" data-ovtab="activity" class="${tab === "activity" ? "active" : ""}">Recent activity</button>
       </div>
-      <div class="work-head"><h3>${tab === "needs" ? "Waiting for your decision" : "Recent agent decisions"}</h3>${tab === "activity" ? '<a class="link small" href="#/activity">All activity</a>' : ""}</div>
-      ${tab === "needs" ? (items.length ? `<div class="work-body"><div class="wlist" role="listbox" aria-label="Items waiting for you">${items.map((it) => `<div class="witem ${it === sel ? "selected" : ""}" role="option" tabindex="0" aria-selected="${it === sel}" data-sel="${it.key}">
-            ${face({ name: it.name }, "avatar")}<div style="min-width:0"><div class="title">${esc(it.name)}</div><div class="sub">${esc(it.sub || "")}</div></div><span class="pill ${it.tone}">${esc(it.tag)}</span></div>`).join("")}</div>
+      <div class="work-head"><h3>${tab === "needs" ? (piles.length ? `${plural(todo, "decision")} waiting for you` : "Nothing needs you right now") : "What just happened"}</h3>${tab === "activity" ? '<a class="link small" href="#/activity">All activity</a>' : ""}</div>
+      ${tab === "needs" ? (piles.length ? `<div class="piles" role="group" aria-label="Kinds of decision">${piles.map((p) => `<button type="button" class="pl pl-${p.key}${p === pile ? " on" : ""}" data-pile="${p.key}" aria-pressed="${p === pile}">${discs(p.n)}<span><b>${art(PILE_IC[p.key] || "doc")}${p.n}</b>${p.say}</span></button>`).join("")}</div>
+          <div class="work-body dec"><div class="dis">${shownItems.map((it) => `<button type="button" class="di${it === sel ? " selected" : ""}" data-sel="${it.key}" aria-expanded="${it === sel}">
+            ${it.rule ? `<span class="avatar rule-av" aria-hidden="true">${icon("memory", "sm")}</span>` : face({ name: it.name }, "avatar")}<span class="di-t"><b>${esc(it.name)}</b><small>${esc(it.line || "")}</small></span>${icon("chevron", "sm")}</button>`).join("")}
+            ${pile.n > shownItems.length ? `<a class="btn sm di-all" href="${pile.href}">See all ${pile.n}</a>` : ""}
+            ${shownItems.length < 3 && after ? `<button type="button" class="di-next" data-pile="${after.key}">${art(PILE_IC[after.key] || "doc")}<span><small>After this</small><b>${after.n} ${after.say}</b></span>${icon("arrow", "sm")}</button>` : ""}</div>
           <div id="ov-detail">${detail(sel)}</div></div>`
         : `<div class="work-body single">${empty({ ic: "check", title: "You're all caught up", text: "Nothing is waiting on you. New drafts and replies appear here." })}</div>`)
-      : `<div class="work-body single"><div class="timeline">${d.activity.map((e) => eventRow(e)).join("") || empty({ title: "No activity yet" })}</div></div>`}
-    </section>`);
-  mountSkyline($("#skyline"), d.funnel);
+      : `<div class="work-body single"><div class="timeline">${eventDays(d.activity.slice(0, 8)) || empty({ title: "No activity yet" })}</div></div>`}
+    </section>
+    <section class="card flow-card" aria-label="Company flow"><div class="flow-head"><div><div class="k">Companies in play</div><div class="v">${m.discovered}</div></div>
+        <div class="flow-act"><span class="status-chip"><span class="sdot ${m.active_tasks ? "live" : ""}"></span>${m.active_tasks ? `${m.active_tasks} running` : "Agents idle"}</span><a class="btn k3" href="#/pipeline">Open pipeline${icon("arrow")}</a></div></div>
+      <div id="flow"></div></section>
+    <section class="card kpi-card" aria-label="Key numbers"><div class="kp">
+        ${kpiTile({ tone: "blue", ic: "target", key: "kpi-qualified", label: "Qualified", n: m.qualified, unit: "companies", pct: pctOf(m.qualified, m.researched), note: m.researched ? `of ${m.researched} researched fit your ICP` : "Import companies to start", href: "#/pipeline?sort=score", go: "See companies", list: g.qualified })}
+        ${kpiTile({ tone: "amber", ic: "mail", key: "kpi-waiting", label: "Waiting on you", n: m.awaiting_approval, unit: m.awaiting_approval === 1 ? "draft" : "drafts", pct: pctOf(m.awaiting_approval, m.qualified), note: m.awaiting_approval ? "written and ready for your review" : "New drafts land here", href: "#/approvals", go: "Review drafts", list: g.waiting })}
+        ${kpiTile({ tone: "green", ic: "calendar", key: "kpi-meetings", label: "Meetings booked", n: m.meetings, unit: m.meetings === 1 ? "call" : "calls", pct: pctOf(m.meetings, m.qualified), note: m.meetings ? `from ${m.qualified} qualified companies` : "Appear once prospects reply", href: "#/meetings", go: "See calls", list: g.meetings })}
+      </div><div class="kpi-foot">
+        <span title="Estimated from completed agent tasks">Time saved <b>${hours ? `${hours}h ` : ""}${mins}m</b> <span class="faint">est.</span></span><span>Agent success <b>${pct(m.success_rate)}</b></span>
+        ${m.failed_tasks ? `<a class="link" href="#/activity?show=failed">Failed tasks <b style="color:var(--red)">${m.failed_tasks}</b></a>` : ""}</div></section>`);
+  mountFlow($("#flow"), d.flow || [], m);
   $$("[data-ovtab]").forEach((b) => b.onclick = () => { state.ovTab = b.dataset.ovtab; pageOverview(main); });
-  $$("[data-sel]").forEach((el) => {
-    const pickIt = () => { state.ovSel = el.dataset.sel; $$(".witem").forEach((x) => { x.classList.toggle("selected", x === el); x.setAttribute("aria-selected", x === el); }); $("#ov-detail").innerHTML = detail(items.find((x) => x.key === el.dataset.sel)); };
-    el.onclick = pickIt; el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickIt(); } };
-  });
+  $$("[data-pile]").forEach((b) => b.onclick = () => { state.ovPile = b.dataset.pile; state.ovSel = null; pageOverview(main).then(() => $(`.pl[data-pile="${state.ovPile}"]`)?.focus({ preventScroll: true })); });
+  // wide: the choice opens beside the list. Narrow: it opens right under the row you pressed.
+  const dh = $("#ov-detail"), wb = $(".work-body.dec");
+  if (dh && wb) {
+    let narrow = null;
+    const seat = () => { const s = $(".di.selected"); if (narrow) s.after(dh); else wb.append(dh); dh.hidden = narrow && s.getAttribute("aria-expanded") !== "true"; };
+    new ResizeObserver(() => { const nw = wb.clientWidth < 780, on = $(".di.selected", wb); if (nw === narrow || !on || !wb.isConnected) return; narrow = nw; wb.classList.toggle("narrow", nw); on.setAttribute("aria-expanded", !nw || !!state.ovSel); seat(); }).observe(wb);
+    $$("[data-sel]").forEach((el) => el.onclick = () => {
+      const shut = narrow && el.classList.contains("selected") && el.getAttribute("aria-expanded") === "true"; state.ovSel = shut ? null : el.dataset.sel;
+      $$(".di").forEach((x) => { x.classList.toggle("selected", x === el); x.setAttribute("aria-expanded", x === el && !shut); });
+      dh.innerHTML = detail(items.find((x) => x.key === el.dataset.sel)); seat();
+    });
+  }
   state.live = async () => { if (agentsBusy()) await pageOverview(main); };
 }
 
@@ -1208,14 +1643,14 @@ function journey(m) {
   if (m.meetings > 0) return "";
   const steps = [
     { done: m.discovered > 0, title: "Import companies", text: `${m.discovered} added`, href: "#/discovery", cta: "Import" },
-    { done: m.researched > 0 && !m.active_tasks, title: "Agent researches & drafts", text: m.active_tasks ? `${m.active_tasks} task(s) running…` : `${m.qualified} qualified of ${m.researched}`, href: "#/pipeline", cta: "Pipeline" },
+    { done: m.researched > 0 && !m.active_tasks, title: "Agent researches & drafts", text: m.active_tasks ? `${plural(m.active_tasks, "task")} running` : `${m.qualified} qualified of ${m.researched}`, href: "#/pipeline", cta: "Pipeline" },
     { done: m.sent > 0, title: "Review & send", text: m.awaiting_approval ? `${m.awaiting_approval} waiting for you` : m.sent ? `${m.sent} sent` : "Nothing to review yet", href: "#/approvals", cta: "Review drafts" },
     { done: m.replies > 0 && !m.pending_replies, title: "Handle replies", text: m.pending_replies ? `${m.pending_replies} response${m.pending_replies === 1 ? "" : "s"} to approve` : m.replies ? `${m.replies} received` : state.meta?.demo_companies ? "Use “Simulate reply” in the inbox" : "Waiting for prospects", href: m.pending_replies ? "#/approvals" : "#/inbox", cta: m.pending_replies ? "Review response" : "Open inbox" },
     { done: false, title: "Book the meeting", text: "Confirm a rule-compliant slot", href: "#/meetings", cta: "Meetings" },
   ];
   const current = steps.findIndex((s) => !s.done);
   const fill = (current / (steps.length - 1)) * 100;
-  return `<section class="card journey" aria-label="Your path to the first meeting"><div class="journey-head"><h3>Your path to the first meeting</h3><span class="meta">Step ${current + 1} of ${steps.length}</span></div>
+  return `<section class="card journey" aria-label="Your path to the first meeting"><div class="journey-head"><h3>Your path to the first meeting</h3><span class="row" style="gap:10px"><button type="button" class="link small story-replay" data-story>${icon("play", "sm")}How Sprinto works</button><span class="meta">Step ${current + 1} of ${steps.length}</span></span></div>
     <div class="journey-steps" style="--fill:${fill}%"><div class="path-track"><span class="path-fill anim"></span></div><ol>${steps.map((s, i) => `<li class="${s.done ? "done" : i === current ? "current" : ""}" style="--i:${i}">
     <span class="dot">${s.done ? icon("check", "sm") : i + 1}</span><div class="title">${s.title}</div><div class="sub">${esc(s.text)}</div>
     ${i === current ? `<a class="btn sm primary" href="${s.href}">${s.cta}</a>` : ""}</li>`).join("")}</ol></div></section>`;
@@ -1224,41 +1659,59 @@ function journey(m) {
 // ------------------------------------------------------------------ Discovery
 async function pageDiscovery(main, r) {
   const tab = r.query.tab || "find";
-  main.innerHTML = page(head("Discovery", "Add the companies you want researched. The agent normalises and de-duplicates the list, then researches each company in the background."),
+  main.innerHTML = page(head("Discovery", "Find new companies or add your own. Each one is researched and checked against your rules in the background."),
     `<div class="grid-2">
       <div class="stack">
-        <div class="card"><div class="card-head"><div class="seg" role="tablist">
-          ${[["find", "Find companies"], ["paste", "Paste websites"], ["csv", "Upload CSV"], ["news", "News sources"], ["demo", "Demo data"]].map(([k, l]) => `<button role="tab" class="${tab === k ? "active" : ""}" data-tab="${k}">${l}</button>`).join("")}
+        <div class="card"><div class="card-head"><div class="seg ways" role="tablist" aria-label="How to add companies">
+          ${[["find", "Find companies", "search"], ["paste", "Paste websites", "globe"], ["csv", "Upload CSV", "upload"], ["news", "Read the news", "news"], ["demo", "Demo companies", "company"]].map(([k, l, ic]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? "active" : ""}" data-tab="${k}">${pic(ic)}<span>${l}</span></button>`).join("")}
         </div></div><div class="card-body" id="disc-body"></div></div>
         <div id="import-result"></div>
       </div>
-      <div class="card"><div class="card-head"><h3>Runs</h3><span class="meta">Live progress</span></div><div id="runs">${skeleton(3)}</div></div>
+      <div class="card"><div class="card-head"><h3>Your searches and imports</h3></div><div id="runs">${skeleton(3)}</div></div>
     </div>`);
   $$("[data-tab]").forEach((b) => b.onclick = () => { location.hash = `#/discovery?tab=${b.dataset.tab}`; });
   const body = $("#disc-body");
   const showResult = (res) => {
-    const lines = [...res.duplicates.map((d) => `<li><span class="mono">${esc(d.value)}</span> — ${esc(d.reason)}${d.company_id ? ` · <a class="link" href="#/company/${d.company_id}">open</a>` : ""}</li>`),
-      ...res.invalid.map((d) => `<li><span class="mono">${esc(d.value || "(empty)")}</span> — ${esc(d.reason)}</li>`)];
+    const lines = [...res.duplicates.map((d) => `<li><span class="mono">${esc(d.value)}</span>: ${esc(d.reason)}${d.company_id ? ` · <a class="link" href="#/company/${d.company_id}">open</a>` : ""}</li>`),
+      ...res.invalid.map((d) => `<li><span class="mono">${esc(d.value || "(empty)")}</span>: ${esc(d.reason)}</li>`)];
     $("#import-result").innerHTML = `<div class="notice ${res.created.length ? "ok" : "warn"}">${icon(res.created.length ? "check" : "info")}<div>
-      <b>${plural(res.created.length, "company")} added</b>${res.created.length ? " — research has started" : ""}. ${res.duplicates.length} duplicate, ${res.invalid.length} invalid.
+      <b>${plural(res.created.length, "company")} added</b>${res.created.length ? ", research has started" : ""}.${res.duplicates.length ? ` ${res.duplicates.length} already in your pipeline.` : ""}${res.invalid.length ? ` ${res.invalid.length} could not be read as a website.` : ""}
       ${lines.length ? `<ul style="margin:6px 0 0;padding-left:18px">${lines.join("")}</ul>` : ""}</div></div>`;
     loadRuns();
   };
+  const step = (n, title, inner) => `<section class="fp-s"><span class="fp-no">${n}</span><div><div class="fp-h"><h4>${title}</h4></div>${inner}</div></section>`;
+  const bigBtn = (label, ic, off = false) => `<button class="btn primary big3d" id="go"${off ? " disabled" : ""}>${icon(ic)}<span>${label}</span></button>`;
   if (tab === "find") {
     // Find companies: the rubric decides what to look for; funding news supplies names; the pipeline scores them.
-    const plan = await api("GET", "/api/discovery/find/plan");
+    const [plan, set] = await Promise.all([api("GET", "/api/discovery/find/plan"), api("GET", "/api/settings")]);
     let runId = state.finderRun || (await api("GET", "/api/discovery/find/latest"))?.run_id || null;
-    const stageText = plan.stages.length ? plan.stages.join(", ") : "any stage";
-    body.innerHTML = `<div class="find-plan">
-        <p class="muted" style="margin-bottom:12px">Finds companies that just raised money, then scores each one against <b>your ICP rubric</b> and keeps the best.</p>
-        <div class="find-rubric"><div class="fr-h">Your rubric <a class="link small" href="#/settings">Change</a></div>
-          <div class="row wrap" style="gap:6px">${plan.criteria.map((c) => `<span class="chip">${esc(c.label)} <span class="faint">${c.weight}${c.required ? ", required" : ""}</span></span>`).join("")}</div>
-          <div class="small faint" style="margin-top:8px">Qualifies at ${plan.threshold}+ · looking for ${esc(stageText)}</div></div>
-        <div class="find-sources">${plan.sources.map((x) => `<div class="fs ${x.status}"><span class="fs-dot"></span><div><b>${esc(x.label)}</b><div class="small faint">${esc(x.note)}</div></div></div>`).join("")}</div>
-        <div class="row wrap" style="gap:10px;margin-top:16px;align-items:end">
-          <div class="field" style="width:150px"><label for="fl">How many to keep</label><select id="fl" class="select">${[5, 10, 15, 20].map((n) => `<option value="${n}" ${n === 10 ? "selected" : ""}>Best ${n}</option>`).join("")}</select></div>
-          <button class="btn primary" id="find-go">${icon("search")}Find companies</button></div>
-        <p class="hint" style="margin-top:8px">Takes about a minute. Nothing is emailed: you review every company before any draft is sent.</p></div>`;
+    const must = plan.criteria.every((c) => c.required), top = Math.max(1, ...plan.criteria.map((c) => c.weight));
+    const SRC_SAY = { techcrunch: "Funding news as it is published", google_news: "Searches built from your rules" };
+    body.innerHTML = `<div class="fp"><p class="fp-lead">Finds companies that just raised money, checks each one against your rules, and keeps the best.</p>
+        <section class="fp-s"><span class="fp-no">1</span><div><div class="fp-h"><h4>Who counts as a good fit</h4><a class="btn sm" href="#/settings">Change rules</a></div>
+          <p>${esc(plan.stages.length ? plan.stages.join(", ") : "Any funding stage")}. A company needs <b>${plan.threshold} of 100 points</b>${must ? ", and every rule below is a must-have" : ""}.</p>
+          <ul class="fp-rules">${plan.criteria.map((c) => `<li><span>${esc(c.label)}${c.required && !must ? " <em>must-have</em>" : ""}</span><b>${c.weight}</b><i class="rod" style="--v:${(100 * c.weight) / top}%"></i></li>`).join("")}</ul></div></section>
+        <section class="fp-s"><span class="fp-no">2</span><div><div class="fp-h"><h4>Where it looks</h4></div>
+          <ul class="fp-src">${plan.sources.map((x) => `<li class="${x.status}">${pic("news", x.status === "ready" ? "good" : "", { brand: x.key })}<div><b>${esc(x.label)}</b><span>${x.status === "ready" ? esc(SRC_SAY[x.key] || x.note) : `Needs a paid login, so it isn't read. <a class="link" href="#/discovery?tab=csv">Upload a list from it</a>`}</span></div></li>`).join("")}</ul></div></section>
+        <section class="fp-s"><span class="fp-no">3</span><div><div class="fp-h"><h4>How many to keep</h4></div>
+          <div class="fp-n" role="group" aria-label="How many to keep">${[5, 10, 15, 20].map((n) => `<button type="button" class="key${n === 10 ? " on" : ""}" data-keep="${n}" aria-pressed="${n === 10}">${n}</button>`).join("")}<input class="key" id="fk" type="number" inputmode="numeric" min="1" max="${plan.max_keep}" step="1" placeholder="Other" aria-label="Your own number, 1 to ${plan.max_keep}" aria-describedby="fk-say"></div><p class="fp-say" id="fk-say" aria-live="polite">Or type your own number, up to ${plan.max_keep}.</p>
+          <button class="btn primary big3d" id="find-go">${icon("search")}<span>Find 10 companies</span></button>
+          <p class="fp-note">${icon("shield", "sm")}<span>Takes about a minute, longer for bigger numbers. No email goes out: you review every company first.</span></p></div></section>
+        <section class="fp-s"><span class="fp-no">4</span><div><div class="fp-h"><h4>Or let it search by itself</h4><button type="button" class="lr-sw" role="switch" id="mo" aria-checked="${set.controls.morning_on}" aria-label="Search every weekday morning"><span>${set.controls.morning_on ? "On" : "Off"}</span><i></i></button></div>
+          <p>Every weekday at about ${esc(set.controls.morning_time)} IST, up to ${set.controls.morning_limit} new companies.${set.hunter_live ? " Looking up their emails uses your Hunter.io credits." : ""}</p>${set.morning_ready ? "" : '<p class="fp-say">On this website it also needs a CRON_SECRET in your Vercel settings before it can start.</p>'}</div></section></div>`;
+    $("#mo").onclick = (e) => { const b = e.currentTarget, on = b.getAttribute("aria-checked") !== "true"; b.disabled = true;
+      api("PUT", "/api/settings", { controls: { morning_on: on } }).then(() => { b.setAttribute("aria-checked", on); b.firstElementChild.textContent = on ? "On" : "Off"; toast(on ? "Sprinto searches every weekday morning" : "Morning search is off"); }, (x) => toast(x.message, "error")).finally(() => { b.disabled = false; }); };
+    let keep = 10;
+    const own = $("#fk"), setKeep = (n, typed) => {
+      const ok = Number.isInteger(n) && n >= 1 && n <= plan.max_keep; keep = ok ? n : null;
+      $$("[data-keep]").forEach((x) => { const on = !typed && +x.dataset.keep === n; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
+      own.classList.toggle("on", typed && ok); own.setAttribute("aria-invalid", !!typed && !ok); if (!typed) own.value = "";
+      $("#fk-say").textContent = ok ? (typed ? `Keeping the best ${n}.` : `Or type your own number, up to ${plan.max_keep}.`) : `Enter a whole number from 1 to ${plan.max_keep}.`; $("#fk-say").classList.toggle("bad", !ok);
+      $("#find-go").disabled = !ok; $("#find-go span").textContent = ok ? `Find ${n === 1 ? "1 company" : `${n} companies`}` : "Choose how many first";
+    };
+    $$("[data-keep]").forEach((b) => b.onclick = () => setKeep(+b.dataset.keep));
+    own.oninput = () => (own.value === "" && !own.validity.badInput ? setKeep(10) : setKeep(Number(own.value || NaN), true));
+    own.onkeydown = (e) => { if (e.key === "Enter" && keep) $("#find-go").click(); };
     const showFind = async () => {
       const el = $("#import-result"); if (!el) return;
       if (!runId) { el.innerHTML = ""; return; }
@@ -1270,10 +1723,10 @@ async function pageDiscovery(main, r) {
       const head = running ? `<div class="row" style="gap:10px"><span class="spinner"></span><b>${esc(sm.phase || "Working")}</b></div>
           <div class="find-meter"><div class="progress live"><span style="width:${Math.min(100, (100 * found) / target)}%"></span></div><b>${found}</b> of ${target} found${sm.rounds ? ` · round ${sm.rounds}` : ""}</div>
           ${f.tasks_total ? `<div class="small faint" style="margin-top:4px">${f.tasks_total - f.tasks_active} of ${f.tasks_total} research steps done</div>` : ""}
-          <div class="small faint" style="margin-top:4px">It keeps searching new feeds and industries until it has ${target} companies that match your rubric. Emails are looked up only for the final ${target}.</div>`
+          <div class="small faint" style="margin-top:4px">It keeps searching new feeds and industries until it has ${target} companies that fit your rules. Emails are looked up only for the final ${target}.</div>`
         : sm.error ? `<div class="notice error">${icon("alert")}<div><b>The search stopped.</b> ${esc(sm.error)}</div></div>`
-        : sm.reached || found >= target ? `<b>Found ${Math.min(found, target)} of ${target} companies that match your rubric</b> <span class="muted">in ${sm.rounds || 1} ${(sm.rounds || 1) === 1 ? "round" : "rounds"}. Emails were looked up for the top ${sm.shortlisted ?? target} only${sm.shortlisted && found > sm.shortlisted ? `; ${found - sm.shortlisted} more qualified companies have a Find contact button.` : "."}</span>`
-        : `<b>Found ${found} of ${target} after ${sm.rounds || 1} rounds.</b> <span class="muted">The feeds have no more matching companies right now. Run it again later for fresh headlines, or loosen the rubric in Settings.</span>`;
+        : sm.reached || found >= target ? `<b>Found ${Math.min(found, target)} of ${target} companies that fit your rules</b> <span class="muted">in ${sm.rounds || 1} ${(sm.rounds || 1) === 1 ? "round" : "rounds"}. Emails were looked up for the top ${sm.shortlisted ?? target} only${sm.shortlisted && found > sm.shortlisted ? `; ${found - sm.shortlisted} more qualified companies have a Find contact button.` : "."}</span>`
+        : `<b>Found ${found} of ${target} after ${sm.rounds || 1} rounds.</b> <span class="muted">The feeds have no more matching companies right now. Run it again later for fresh headlines, or loosen the rules in Settings.</span>`;
       const row = (c) => `<a class="witem find-row" href="#/company/${c.id}">${face({ name: c.name }, "avatar")}
           <div style="min-width:0"><div class="title">${esc(c.name)}</div><div class="sub">${esc(c.domain)}${c.source_detail ? ` · ${esc(c.source_detail.split(". Website")[0])}` : ""}</div></div>
           <div class="fr-side">${c.icp_score != null ? scoreCell(c.icp_score, `co${c.id}`) : running ? pending("An agent is scoring this company") : '<span class="small faint">Not scored</span>'}${c.icp_decision ? statusPill(c.icp_decision === "qualified" ? "sent" : c.icp_decision === "needs_review" ? "needs_review" : "disqualified", { qualified: "Qualified", disqualified: "Not a fit", needs_review: "Needs review" }[c.icp_decision]) : ""}</div></a>`;
@@ -1286,105 +1739,103 @@ async function pageDiscovery(main, r) {
       const scored = f.companies.filter((c) => c.icp_score != null).length;
       const steps = [["Headlines read", sm.headlines || 0], ["Websites matched", sm.resolved || 0], ["Researched & scored", scored],
         ["Qualified", found, `of ${target}`], ["Emails looked up", sm.shortlisted || 0]];
-      const strip = sm.headlines || running ? `<ol class="search-strip" aria-label="Search progress">${steps.map(([l, n, of], i) => `<li class="${i === nowAt ? "now" : i < nowAt || !running ? "done" : ""}">
+      const strip = running ? `<ol class="search-strip" aria-label="Search progress">${steps.map(([l, n, of], i) => `<li class="${i === nowAt ? "now" : i < nowAt || !running ? "done" : ""}">
           <b data-cnt="fs-${runId}-${i}">${n}</b>${of ? `<small>${of}</small>` : ""}<span>${l}</span>${i === nowAt ? '<i class="fill-pending" aria-hidden="true"></i>' : ""}</li>`).join("")}</ol>` : "";
+      // the live picture of the search sits above the result and persists across refreshes, so dots glide, never jump
+      if (sm.headlines || running) {
+        let sky = $("#find-sky");
+        if (!sky || !state.finderSky) { sky?.remove(); sky = document.createElement("div"); sky.id = "find-sky"; sky.className = "card find-sky"; el.before(sky); state.finderSky = mountFinderSky(sky); }
+        state.finderSky.update({ read: sm.headlines || 0, matched: sm.resolved || 0, qualified: found, sorting: nowAt >= 2, live: running, companies: best });
+      }
       el.innerHTML = `<div class="card find-result"><div class="card-body">${head}${strip}
-        ${sm.headlines ? `<div class="small faint" style="margin-top:8px">Read ${sm.headlines} funding headlines · matched ${sm.resolved ?? 0} to real websites${sk.outside_stage ? ` · ${sk.outside_stage} outside your funding stage` : ""}${sk.already_known ? ` · ${sk.already_known} already in your pipeline` : ""}${sk.unresolved ? ` · ${sk.unresolved} websites couldn't be verified` : ""}</div>` : ""}</div>
+        ${sk.outside_stage || sk.already_known || sk.unresolved ? `<div class="small muted" style="margin-top:8px">Left out: ${[sk.outside_stage && `${sk.outside_stage} outside your funding stage`, sk.already_known && `${sk.already_known} already in your pipeline`, sk.unresolved && `${sk.unresolved} with no website we could verify`].filter(Boolean).join(", ")}.</div>` : ""}</div>
         ${best.length ? `<div class="find-h">Best matches <span class="faint">${best.length}</span></div><div class="wlist" style="padding:0 8px 8px">${best.map(row).join("")}</div>` : ""}
         ${others.length ? `<details class="find-others"${best.length ? "" : " open"}><summary>${best.length ? "Other companies checked" : "Companies checked"} <span class="faint">${others.length}</span></summary><div class="wlist" style="padding:0 8px 8px">${others.map(row).join("")}</div></details>` : ""}
+        ${running || !f.has_report ? "" : `<div class="card-body pv-see"><button type="button" class="btn k3" data-report="${runId}">${icon("list", "sm")}What happened to every company</button></div>`}
         ${!running && f.companies.length ? `<div class="card-body" style="border-top:1px solid var(--border)"><span class="small faint">Check each website is the right company: names can be shared. The headline under each name shows where it came from.</span></div>` : ""}</div>`;
+      $$("[data-report]", el).forEach((b) => b.onclick = () => withBusy(b, () => searchReport(+b.dataset.report)));
       state.finderRunning = running;
       clearTimeout(state.finderTimer);
       if (running) state.finderTimer = setTimeout(() => { if (location.hash.startsWith("#/discovery") && $("#import-result")) showFind(); }, 1000);
     };
     $("#find-go").onclick = (e) => withBusy(e.currentTarget, async () => {
-      const res = await api("POST", "/api/discovery/find", { limit: +$("#fl").value });
+      const res = await api("POST", "/api/discovery/find", { limit: keep });
       runId = state.finderRun = res.run_id; toast("Searching funding news. You can leave this page; the search keeps running."); await showFind(); loadRuns();
     });
     await showFind();
     const baseLive = () => { loadRuns(); };
     state.live = async () => { if (state.finderRunning || agentsBusy()) { await showFind(); baseLive(); } };
   } else if (tab === "paste") {
-    body.innerHTML = `<div class="field"><label for="urls">Company websites</label>
-      <textarea id="urls" class="textarea" rows="8" placeholder="acme.com&#10;https://www.example.io&#10;northwind.co"></textarea>
-      <span class="hint">One per line or comma-separated. URLs are normalised to their domain; duplicates and invalid entries are reported, not imported.</span></div>
-      <div class="row" style="margin-top:14px"><button class="btn primary" id="go">${icon("play")}Start research</button></div>`;
+    body.innerHTML = `<div class="fp"><p class="fp-lead">Already have a list? Paste the websites and the agents research each one.</p>
+      ${step(1, '<label for="urls">Paste the websites</label>', `<textarea id="urls" class="textarea" rows="7" placeholder="acme.com&#10;https://www.example.io&#10;northwind.co" aria-describedby="urls-say"></textarea><p class="fp-say" id="urls-say" aria-live="polite">One on each line, or separated by commas.</p>`)}
+      ${step(2, "Start the research", `${bigBtn("Research these companies", "play", true)}<p class="fp-note">${icon("shield", "sm")}<span>Duplicates and broken links are skipped and listed for you. No email goes out.</span></p>`)}</div>`;
     $("#go").onclick = (e) => withBusy(e.currentTarget, async () => {
       const text = $("#urls").value.trim();
       if (!text) { $("#urls").classList.add("invalid"); throw new Error("Enter at least one company website"); }
       const res = await api("POST", "/api/discovery/import", { text });
-      $("#urls").value = ""; showResult(res);
+      $("#urls").value = ""; $("#urls").oninput({ target: $("#urls") }); showResult(res);
     });
-    $("#urls").oninput = (e) => e.target.classList.remove("invalid");
+    $("#urls").oninput = (e) => { e.target.classList.remove("invalid"); const n = e.target.value.split(/[\s,;]+/).filter(Boolean).length;
+      $("#go").disabled = !n; $("#go span").textContent = n ? `Research ${n === 1 ? "1 company" : `${n} companies`}` : "Research these companies"; $("#urls-say").textContent = n ? `${plural(n, "website")} pasted.` : "One on each line, or separated by commas."; };
   } else if (tab === "csv") {
-    body.innerHTML = `<label class="field" for="csv" style="cursor:pointer"><span class="label">CSV file</span>
-      <div class="notice" style="justify-content:center;padding:28px;border-style:dashed">${icon("upload")}<div><b id="csv-name">Choose a .csv file</b><div class="hint">Needs a <span class="mono">website</span>, <span class="mono">url</span> or <span class="mono">domain</span> column (optional <span class="mono">name</span>), or one URL per line.</div></div></div>
-      <input id="csv" type="file" accept=".csv,text/csv" class="hide"></label>
-      <div class="row" style="margin-top:14px"><button class="btn primary" id="go" disabled>${icon("upload")}Upload and research</button></div>`;
-    $("#csv").onchange = (e) => { $("#csv-name").textContent = e.target.files[0]?.name || "Choose a .csv file"; $("#go").disabled = !e.target.files.length; };
+    body.innerHTML = `<div class="fp"><p class="fp-lead">Have a spreadsheet of companies? Save it as CSV and drop it here.</p>
+      ${step(1, "Choose the file", `<div class="fp-drop">${pic("upload")}<div><b id="csv-name">Drop your CSV here, or click to choose</b><span>It needs a column called website, url or domain. A name column is optional.</span></div><input id="csv" type="file" accept=".csv,text/csv" aria-label="Choose a CSV file"></div>`)}
+      ${step(2, "Start the research", `${bigBtn("Upload and research", "play", true)}<p class="fp-note">${icon("shield", "sm")}<span>Duplicates and broken links are skipped and listed for you. No email goes out.</span></p>`)}</div>`;
+    $("#csv").onchange = (e) => { $("#csv-name").textContent = e.target.files[0]?.name || "Drop your CSV here, or click to choose"; $(".fp-drop").classList.toggle("has", !!e.target.files.length); $("#go").disabled = !e.target.files.length; };
     $("#go").onclick = (e) => withBusy(e.currentTarget, async () => {
       const fd = new FormData(); fd.append("file", $("#csv").files[0]);
       showResult(await api("POST", "/api/discovery/csv", fd));
     });
   } else if (tab === "news") {
     const feeds = await api("GET", "/api/discovery/feeds");
-    body.innerHTML = `<div class="form-row"><div class="field"><label for="feed">Source</label><select id="feed" class="select">${feeds.map((f) => `<option value="${f.key}" data-q="${esc(f.default_query || "")}">${esc(f.label)}</option>`).join("")}</select></div>
-      <div class="field" id="q-field"><label for="q">Search query</label><input id="q" class="input" value="${esc(feeds[0].default_query || "")}"></div></div>
-      <div class="row" style="margin-top:14px"><button class="btn primary" id="go">${icon("refresh")}Fetch headlines</button><span class="hint">Live RSS. Headlines become candidates; you confirm each domain before research starts.</span></div>
-      <div class="section-title">Candidates</div><div id="cands"></div>`;
-    const syncQ = () => { const opt = $("#feed").selectedOptions[0]; $("#q-field").classList.toggle("hide", !opt.dataset.q); };
-    $("#feed").onchange = syncQ; syncQ();
+    const FEED_SAY = { google_news: ["Google News", "Search for what you want"], techcrunch: ["TechCrunch", "Its latest funding stories"] };
+    let feed = feeds[0].key;
+    body.innerHTML = `<div class="fp"><p class="fp-lead">Read funding news yourself and pick the companies you like. Want it done for you? Use <a class="link" href="#/discovery?tab=find">Find companies</a>.</p>
+      ${step(1, "Choose where to read", `<div class="fp-pick" role="group" aria-label="News source">${feeds.map((f) => { const [t, s] = FEED_SAY[f.key] || [f.label, ""]; return `<button type="button" class="di${f.key === feed ? " selected" : ""}" data-feed="${f.key}" aria-pressed="${f.key === feed}">${pic(f.default_query ? "search" : "news")}<span class="di-t"><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`; }).join("")}</div>`)}
+      ${step(2, "Get the headlines", `<div id="q-field"><label class="fp-lab" for="q">Search for</label><input id="q" class="input" value="${esc(feeds[0].default_query || "")}"></div>${bigBtn("Get headlines", "refresh")}`)}
+      ${step(3, 'Pick the companies you like <span class="n3" id="cand-n"></span>', '<div id="cands"></div>')}</div>`;
+    $$("[data-feed]").forEach((b) => b.onclick = () => { feed = b.dataset.feed; $$("[data-feed]").forEach((x) => { x.classList.toggle("selected", x === b); x.setAttribute("aria-pressed", x === b); }); $("#q-field").classList.toggle("hide", !feeds.find((f) => f.key === feed).default_query); });
     const loadCands = async () => {
       const cands = await api("GET", "/api/discovery/candidates");
-      $("#cands").innerHTML = cands.length ? `<div class="card"><div class="list">${cands.map((c) => `<div class="list-item"><div class="grow">
-        <div class="title">${esc(c.name || "Unknown company")}</div><div class="sub"><a class="link" href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.headline)} ${icon("external", "sm")}</a></div>
-        <div class="row" style="margin-top:8px"><input class="input" style="max-width:220px;height:30px" placeholder="company domain" data-domain="${c.id}"><button class="btn sm" data-add="${c.id}">Add</button><button class="btn sm ghost" data-dismiss="${c.id}">Dismiss</button></div>
-        </div><span class="faint small nowrap">${esc(c.source)}</span></div>`).join("")}</div></div>` : `<p class="hint">No candidates yet. Fetch a source above.</p>`;
+      $("#cand-n").textContent = cands.length || "";
+      $("#cands").innerHTML = cands.length ? `<p>Type the company's website and add it. Research starts right away.</p><div class="cands">${cands.map((c) => `<article class="cand"><div class="cand-h">${face({ name: c.name || "?" }, "avatar")}<div><b>${esc(c.name || "Company name not clear")}</b><a class="link" href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.headline)} ${icon("external", "sm")}</a></div></div>
+        <div class="cand-a"><input class="input" placeholder="website, like acme.com" aria-label="Website of ${esc(c.name || "this company")}" data-domain="${c.id}"><button class="btn primary" data-add="${c.id}">Add</button><button class="btn" data-dismiss="${c.id}">Skip</button></div></article>`).join("")}</div>`
+        : '<p class="fp-empty">Headlines you fetch appear here, each with the company it is about. You decide which ones to add.</p>';
       $$("[data-add]").forEach((b) => b.onclick = () => withBusy(b, async () => {
         const domain = $(`[data-domain="${b.dataset.add}"]`).value.trim();
         if (!domain) throw new Error("Enter the company's domain first");
         showResult(await api("POST", `/api/discovery/candidates/${b.dataset.add}/add`, { domain })); loadCands();
       }));
-      $$("[data-dismiss]").forEach((b) => b.onclick = () => withBusy(b, async () => {
+      $$("[data-dismiss]").forEach((b) => b.onclick = () => openMenu(b, [{ hint: "Why skip it? The reason is kept in Agent activity." },
+        ...["Not our ICP", "Wrong company", "Too early", "Already talking to them", "Other"].map((reason) => ({ label: reason, onClick: () => dismissCand(b, reason) }))]));
+      const dismissCand = (b, reason) => withBusy(b, async () => {
         const cid = b.dataset.dismiss;
-        await api("POST", `/api/discovery/candidates/${cid}/dismiss`); loadCands();
+        await api("POST", `/api/discovery/candidates/${cid}/dismiss`, { reason }); loadCands();
         toast("Headline dismissed", "ok", { label: "Undo", undo: async () => { await api("POST", `/api/discovery/candidates/${cid}/restore`); toast("Headline restored"); loadCands(); } });
-      }));
+      });
     };
     $("#go").onclick = (e) => withBusy(e.currentTarget, async () => {
-      const res = await api("POST", "/api/discovery/feeds", { feed: $("#feed").value, query: $("#q").value });
+      const res = await api("POST", "/api/discovery/feeds", { feed, query: $("#q").value });
       toast(`${res.items} headlines read, ${res.new_candidates} new candidates`); loadCands();
     });
     loadCands();
   } else {
-    body.innerHTML = `<p class="muted">Loads ten <b>fictional</b> SaaS companies on reserved <span class="mono">.example</span> domains. They run through the same agents as real companies — research, qualification, contacts and drafting — but their web pages, contacts, sends and calendar are simulated and labelled <span class="tag demo">Demo</span> everywhere.</p>
-      <div class="row" style="margin-top:14px"><button class="btn primary" id="go">${icon("play")}Load demo companies</button></div>`;
+    body.innerHTML = `<div class="fp"><p class="fp-lead">See the whole journey safely, with ten made-up companies.</p>
+      ${step(1, "They go through every step", "<p>Research, fit check, contact and email, by the same agents that handle real companies.</p>")}
+      ${step(2, "Nothing real happens", `<p>Their websites, contacts, emails and calendar are simulated, and each one is marked <span class="tag demo">Demo</span>.</p>`)}
+      ${step(3, "Load them", bigBtn("Load 10 demo companies", "play"))}</div>`;
     $("#go").onclick = (e) => withBusy(e.currentTarget, async () => showResult(await api("POST", "/api/discovery/demo")));
   }
 
   async function loadRuns() {
     const runs = (await api("GET", "/api/runs?limit=30")).filter((x) => x.kind === "discovery").slice(0, 12);
     const el = $("#runs"); if (!el) return;
-    el.innerHTML = runs.length ? `<div class="list">${runs.map((run, idx) => {
-      const running = run.status === "running";
-      const tone = { running: "blue live", completed: "green", completed_with_errors: "amber", cancelled: "" }[run.status] || "";
-      // Only the newest (or a running) run is open; older runs fold to one line so the column stays readable.
-      if (idx > 0 && !running) {
-        return `<details class="list-item run-old"><summary><span class="ro-id">Run #${run.id}</span><span class="pill ${tone}">${esc(run.status.replace(/_/g, " "))}</span>
-          <span class="ro-meta">${plural(run.companies.length, "company")} · ${relTime(run.created_at)}</span>${icon("chevron", "sm")}</summary>
-          <div class="ro-body">${run.companies.length ? runOutcome(run.companies) : ""}<div class="list">${run.companies.map((c) => `<a class="list-item click" href="#/company/${c.id}">${face({ name: c.name }, "face")}<span class="grow truncate">${esc(c.name)}</span>${statusPill(c.status, c.status_label)}</a>`).join("")}</div></div></details>`;
-      }
-      return `<div class="list-item" style="display:block"><div class="row between" style="align-items:flex-start"><div class="grow"><div class="title">Run #${run.id} <span class="pill ${tone}" style="margin-left:4px">${esc(run.status.replace(/_/g, " "))}</span></div>
-        <div class="faint small">${esc(run.kind === "discovery" ? "Import" : "Pipeline")} · ${esc(run.source)} · ${relTime(run.created_at)}</div></div>
-        ${running ? `<button class="btn sm danger" data-cancel="${run.id}">${icon("stop", "sm")}Cancel</button>` : ""}</div>
-        ${run.total ? `<div class="row" style="margin-top:8px"><div class="progress grow ${running ? "live" : ""}"><span style="width:${run.progress * 100}%"></span></div><span class="small faint nowrap">${run.done}/${run.total} tasks${run.tasks.failed ? ` · ${run.tasks.failed} failed` : ""}</span></div>` : ""}
-        ${!running && run.companies.length ? runOutcome(run.companies) : ""}
-        ${run.companies.length ? (running ? `<div class="row wrap" style="margin-top:8px;gap:6px">${run.companies.slice(0, 6).map((c) => `<a class="chip btnlike" href="#/company/${c.id}">${esc(c.name)} · ${esc(c.status_label)}</a>`).join("")}${run.companies.length > 6 ? `<span class="chip">+${run.companies.length - 6}</span>` : ""}</div>`
-          : `<details class="run-list"><summary>Show ${plural(run.companies.length, "company")}</summary><div class="list">${run.companies.map((c) => `<a class="list-item click" href="#/company/${c.id}">${face({ name: c.name }, "face")}<span class="grow truncate">${esc(c.name)}</span>${statusPill(c.status, c.status_label)}</a>`).join("")}</div></details>`) : ""}
-      </div>`;
-    }).join("")}</div>` : empty({ ic: "play", title: "No runs yet", text: "Each import starts a run you can monitor and cancel here." });
+    const rows = runs.map((run, idx) => runCard(run, idx === 0 || run.status === "running"));
+    el.innerHTML = runs.length ? `<div class="runs">${rows.slice(0, 4).join("")}${rows.length > 4 ? `<details class="runs-more"><summary class="btn sm">Show ${rows.length - 4} older</summary><div class="runs">${rows.slice(4).join("")}</div></details>` : ""}</div>`
+      : empty({ ic: "play", title: "Nothing here yet", text: "Every search or import shows up here with what came out of it." });
+    $$("[data-report]", el).forEach((b) => b.onclick = () => withBusy(b, () => searchReport(+b.dataset.report)));
     $$("[data-cancel]").forEach((b) => b.onclick = () => withBusy(b, async () => {
-      const res = await api("POST", `/api/runs/${b.dataset.cancel}/cancel`); toast(`Run cancelled — ${res.cancelled_tasks} queued task(s) stopped`); loadRuns();
+      const res = await api("POST", `/api/runs/${b.dataset.cancel}/cancel`); toast(`Search stopped. ${plural(res.cancelled_tasks, "waiting step")} cancelled`); loadRuns();
     }));
     return runs;
   }
@@ -1392,18 +1843,21 @@ async function pageDiscovery(main, r) {
   if (tab !== "find") state.live = async () => { if (agentsBusy()) await loadRuns(); };
 }
 
-// What a finished run produced, and the one obvious next step.
-function runOutcome(companies) {
-  const n = (set) => companies.filter((c) => set.includes(c.status)).length;
-  const ready = n(["awaiting_approval", "approved"]);
-  const notFit = n(["disqualified"]);
-  const attention = n(["needs_review", "contact_missing", "failed", "cancelled"]);
-  const later = companies.length - ready - notFit - attention;
-  const parts = [ready && `<b>${ready}</b> ${ready === 1 ? "draft" : "drafts"} ready`, notFit && `${notFit} not a fit`,
-    attention && `<a class="link" href="#/pipeline?status=needs_review,contact_missing,failed,rejected,cancelled">${attention} need${attention === 1 ? "s" : ""} you</a>`,
-    later > 0 && `${later} further along`].filter(Boolean);
-  return `<div class="run-outcome"><span class="small">${parts.join(" · ")}</span>
-    ${ready ? `<a class="btn sm primary" href="#/approvals">Review drafts ${icon("arrow", "sm")}</a>` : ""}</div>`;
+// One search or import: where it came from, and where its companies are now, as one glass tube split by outcome.
+const RUN_FROM = { finder: ["Search of funding news", "search"], demo: ["Demo companies", "company"], manual: ["Websites you pasted", "edit"], csv: ["CSV upload", "upload"] };
+function runCard(run, open) {
+  const cs = run.companies, n = (set) => cs.filter((c) => set.includes(c.status)).length, running = run.status === "running";
+  const ready = n(["awaiting_approval", "approved"]), no = n(["disqualified", "closed_lost", "opted_out"]), you = n(["needs_review", "contact_missing", "failed", "cancelled", "rejected"]), on = cs.length - ready - no - you;
+  const parts = [["ready", ready, "ready to review"], ["on", on, running ? "being checked" : "further along"], ["you", you, you === 1 ? "needs a decision" : "need a decision"], ["no", no, "not a fit"]].filter((p) => p[1]);
+  const [name, ic] = RUN_FROM[run.source] || [run.source.replace(/^./, (x) => x.toUpperCase()), "plus"], failed = run.tasks.failed || 0;
+  const tube = running ? `<span class="rt live"><i class="on" style="flex:${Math.max(3, run.progress * 100)}"></i><i class="gap" style="flex:${100 - run.progress * 100}"></i></span>`
+    : cs.length ? `<span class="rt" role="img" aria-label="${parts.map((p) => `${p[1]} ${p[2]}`).join(", ")}">${parts.map((p) => `<i class="${p[0]}" style="flex:${p[1]}"></i>`).join("")}</span>` : "";
+  return `<details class="run"${open ? " open" : ""}><summary>${pic(running ? "refresh" : ic, "", { spin: running })}
+      <span class="run-t"><b>${running ? "Searching now" : cs.length ? plural(cs.length, "company") : "No new companies"}</b><small>${esc(name)}, ${relTime(run.created_at)}${run.status === "cancelled" ? ", stopped by you" : ""}</small></span>${icon("chevron", "sm")}${tube}${parts.length ? `<span class="run-l">${parts.map((p) => `<span class="${p[0]}"><b>${p[1]}</b> ${p[2]}</span>`).join("")}</span>` : ""}</summary>
+    <div class="run-b">${running ? `<p>${run.done} of ${run.total} steps done.</p>` : ""}
+      <div class="run-a">${run.has_report && !running ? `<button type="button" class="btn sm" data-report="${run.id}">${icon("list", "sm")}What happened to each</button>` : ""}${running ? `<button class="btn sm danger" data-cancel="${run.id}">${icon("stop", "sm")}Stop</button>` : ""}${ready ? `<a class="btn sm primary" href="#/approvals">Review emails</a>` : ""}${you ? `<a class="btn sm" href="#/pipeline?status=needs_review,contact_missing,failed,rejected,cancelled">Make decisions</a>` : ""}</div>
+      ${cs.length ? `<details class="run-list"><summary>See the ${cs.length === 1 ? "company" : `${cs.length} companies`}</summary><div class="list">${cs.map((c) => `<a class="list-item click" href="#/company/${c.id}">${face({ name: c.name }, "face")}<span class="grow truncate">${esc(c.name)}</span>${statusPill(c.status, c.status_label)}</a>`).join("")}</div></details>` : ""}
+      ${failed && !running ? `<p class="run-w">${icon("alert", "sm")}<span>${failed} of ${run.total} steps didn't finish. <a class="link" href="#/activity?show=failed">See which</a></span></p>` : ""}</div></details>`;
 }
 
 // ------------------------------------------------------------------ Pipeline
@@ -1418,22 +1872,27 @@ async function pagePipeline(main, r) {
     `<div class="filterbar"><span class="label">${icon("filter", "sm")}Filters</span>
       <div class="search">${icon("search")}<input id="q" class="input" placeholder="Search companies or domains" value="${esc(q.q)}" aria-label="Search"></div>
       <select id="sort" class="select inline" aria-label="Sort">${[["recent", "Recent activity"], ["score", "ICP score"], ["name", "Name"], ["status", "Stage"]].map(([v, l]) => `<option value="${v}" ${q.sort === v ? "selected" : ""}>Sort: ${l}</option>`).join("")}</select>
-      <span class="count-note" id="count"></span></div>
+      <span class="count-note" id="count"></span>
+      <div class="seg view-seg" role="group" aria-label="View"><button type="button" data-view="board">${icon("columns", "sm")}Board</button><button type="button" data-view="table">${icon("list", "sm")}Table</button></div></div>
+    <div id="board-host"></div><div id="table-host">
     <div class="stage-bar" id="stage-bar" role="group" aria-label="Companies by stage"></div>
-    <section class="card work"><div class="work-tabs" role="tablist" id="stage-tabs"></div>
-      <div class="work-head"><h3 id="tab-title">All companies</h3></div><div id="triage"></div><div class="table-wrap pipe-scroll" id="table" style="padding:0 8px 8px">${skeleton(6)}</div></section>`);
+    <section class="card work">
+      <div class="work-head"><h3 id="tab-title">All companies</h3></div><div id="triage"></div><div class="table-wrap pipe-scroll" id="table" style="padding:0 8px 8px">${skeleton(6)}</div></section></div>`);
+  // The board is for moving companies along, the table for searching and sorting. A stage filter opens the table.
+  let view = q.status || r.query.sort || smallScreen() ? "table" : localStorage.getItem("sprinto.pipeView") || "board";
   const load = async () => {
-    const params = new URLSearchParams({ sort: q.sort }); if (q.q) params.set("q", q.q);
+    const params = new URLSearchParams({ sort: q.sort }); if (q.q) params.set("q", q.q); if (view === "board") params.set("moves", "true");
     const all = await api("GET", `/api/companies?${params}`);
+    $$("[data-view]").forEach((b) => { b.classList.toggle("active", b.dataset.view === view); b.setAttribute("aria-pressed", b.dataset.view === view); });
+    $("#sort").hidden = $("#table-host").hidden = view === "board"; $("#board-host").hidden = view !== "board"; main.firstElementChild.classList.toggle("wide", view === "board");
+    if (view === "board") { $("#count").textContent = plural(all.length, "company"); return drawBoard($("#board-host"), all, load); }
     const inGroup = (c, v) => !v || v.split(",").includes(c.status);
     const rows = all.filter((c) => inGroup(c, q.status));
-    $("#stage-tabs").innerHTML = STATUS_FILTERS.map(([v, l]) => { const n = all.filter((c) => inGroup(c, v)).length;
-      return `<button role="tab" data-st="${v}" class="${q.status === v ? "active" : ""}" aria-selected="${q.status === v}">${l} <span class="n">${n}</span></button>`; }).join("");
     // how the whole pipeline splits across stages; each segment filters to that stage
-    const TONES = ["var(--accent)", "var(--blue, #3653d1)", "var(--green)", "var(--green)", "var(--amber)", "var(--text-3)"];
-    const groups = STATUS_FILTERS.slice(1).map(([v, l], i) => ({ v, l, n: all.filter((c) => inGroup(c, v)).length, c: TONES[i] })).filter((g) => g.n);
-    $("#stage-bar").innerHTML = all.length ? groups.map((g) => `<button class="sb-seg ${q.status === g.v ? "on" : ""}" style="flex:${g.n};--c:${g.c}" data-st="${g.v}" title="${g.l}: ${g.n}" aria-label="${g.l}: ${g.n} companies">
-        <span class="sb-n">${g.n}</span><span class="sb-l">${g.l}</span></button>`).join("") : "";
+    const TONES = ["#8468e0", "#3f7df0", "#2a9db0", "#23a86f", "#e59a2c", "#7c90b5"];
+    const groups = [{ v: "", l: "All companies", n: all.length, c: "#5b86c9" }, ...STATUS_FILTERS.slice(1).map(([v, l], i) => ({ v, l, n: all.filter((c) => inGroup(c, v)).length, c: TONES[i] })).filter((g) => g.n)];
+    $("#stage-bar").innerHTML = all.length ? groups.map((g) => `<button type="button" class="col3${q.status === g.v ? " on" : ""}" style="--t:${g.c};--r:${(g.n / all.length).toFixed(3)}" data-st="${g.v}" aria-pressed="${q.status === g.v}">
+        <span class="c3-w" aria-hidden="true"><i></i></span><b>${g.n}</b><span>${g.l}</span></button>`).join("") : "";
     // Needs attention: why, grouped, with the one bulk action that is free and safe (retry failed research)
     const NEED = { contact_missing: ["No decision-maker found", "Add a contact by hand, or check the company on its page"], needs_review: ["Needs your call", "Not enough public information to score it"],
       failed: ["A step failed", "Usually a website that blocked the research"], rejected: ["Draft rejected", "Regenerate or edit from the company page"], cancelled: ["Run cancelled", "Resume from the company page"] };
@@ -1445,13 +1904,13 @@ async function pagePipeline(main, r) {
       for (const c of failed) { try { await api("POST", `/api/companies/${c.id}/resume`, {}); ok++; } catch { /* reported below */ } }
       toast(`Retrying ${plural(ok, "company")}${ok < failed.length ? `; ${failed.length - ok} could not be retried` : ""}`); load();
     }));
-    $$("[data-st]").forEach((b) => b.onclick = () => { q.status = q.status === b.dataset.st && b.classList.contains("sb-seg") ? "" : b.dataset.st; sync(); });
+    $$("[data-st]").forEach((b) => b.onclick = () => { q.status = q.status === b.dataset.st ? "" : b.dataset.st; sync(); });
     $("#tab-title").textContent = q.status ? STATUS_FILTERS.find(([v]) => v === q.status)?.[1] || "Companies" : "All companies";
     $("#count").textContent = plural(rows.length, "company");
     $("#table").innerHTML = rows.length ? `<table class="table"><thead><tr>
       <th class="sortable" data-sort="name">Company</th><th class="sortable" data-sort="status">Stage · next action</th><th class="sortable" data-sort="score">ICP score</th><th class="col-opt">Funding</th><th>Decision-maker</th><th class="sortable" data-sort="recent">Last activity</th></tr></thead><tbody>
       ${rows.map((c) => `<tr class="click" data-id="${c.id}" tabindex="0">
-        <td><div class="primary-cell co-name">${esc(c.name)} ${demoTag(c)}</div><div class="sub-cell">${esc(c.domain)}</div></td>
+        <td><div class="primary-cell co-name">${esc(c.name)} ${demoTag(c)}</div><div class="sub-cell">${esc(c.domain)}</div>${c.why_now ? `<div class="why-now" title="${esc(`Why now: ${c.why_now.claim} (${pagePath(c.why_now.source_url) || "their site"})`)}">${icon("sparkle", "sm")}<span>${esc(c.why_now.claim)}</span></div>` : ""}</td>
         <td><div class="stage-cell">${statusPill(c.status, c.status_label)}${miniPath(c)}</div><div class="sub-cell truncate" style="max-width:260px;margin-top:4px" title="${esc(c.status === "failed" && c.last_error ? c.last_error : c.next_action || "")}">${c.status === "failed" && c.last_error ? `<span style="color:var(--red)">${esc(c.last_error)}</span>` : esc(c.next_action || "")}</div></td><td>${c.icp_score == null && isWorking(c) ? pending("An agent is scoring this company") : scoreCell(c.icp_score, `co${c.id}`)}</td>
         <td class="nowrap col-opt">${c.funding_stage ? esc(c.funding_stage) : '<span class="faint">—</span>'}</td>
         <td>${c.contact ? `<div class="nowrap">${esc(c.contact.name)}</div><div class="sub-cell truncate" style="max-width:190px">${esc(c.contact.title)}</div>` : c.status === "finding_contact" && agentsRunning() ? pending("An agent is finding the decision-maker") : '<span class="faint">—</span>'}</td>
@@ -1462,15 +1921,17 @@ async function pagePipeline(main, r) {
     $("#clear")?.addEventListener("click", () => { q.q = ""; q.status = ""; $("#q").value = ""; sync(); });
   };
   const sync = () => { history.replaceState(null, "", `#/pipeline?${new URLSearchParams(Object.entries(q).filter(([, v]) => v))}`); load(); };
+  $$("[data-view]").forEach((b) => b.onclick = () => { view = b.dataset.view; localStorage.setItem("sprinto.pipeView", view); if (view === "board") q.status = ""; sync(); });
   let t; $("#q").oninput = (e) => { clearTimeout(t); t = setTimeout(() => { q.q = e.target.value.trim(); sync(); }, 220); };
   $("#sort").onchange = (e) => { q.sort = e.target.value; sync(); };
   await load();
-  state.live = async () => { if (agentsBusy() && document.activeElement?.id !== "q") await load(); };
+  state.live = async () => { if (agentsBusy() && !dragNow && !openPanel && document.activeElement?.id !== "q") await load(); };
 }
 
 // ------------------------------------------------------------------ Company workspace
 const CAT_LABEL = { saas: "SaaS model", b2b: "B2B", consumer: "Consumer", services: "Services", funding: "Funding", enterprise: "Enterprise", compliance: "Compliance", audit_prep: "Audit in progress", security_review: "Security reviews", hiring: "Security hiring", hiring_sales: "Enterprise sales hiring", expansion: "Expansion", mature_compliance: "Mature GRC", product: "Product", inference: "Inference" };
 const pageShort = (u) => { try { const p = new URL(u).pathname.replace(/\/$/, ""); return p ? p.split("/").pop() : "home"; } catch { return ""; } };
+const sitePage = (u) => { const p = pageShort(u).replace(/[-_]+/g, " ").replace(/\.\w+$/, ""); return p.length > 24 || !p ? "Their website" : `${p[0].toUpperCase()}${p.slice(1)} page`; };
 const pagePath = (u) => { try { const x = new URL(u); return x.host + (x.pathname === "/" ? "" : x.pathname); } catch { return u || ""; } };
 
 async function pageCompany(main, r) {
@@ -1486,13 +1947,14 @@ async function pageCompany(main, r) {
 
   const actions = [];
   if (c.status === "failed" || c.status === "cancelled") actions.push(`<button class="btn primary" data-act="resume">${icon("refresh")}Retry ${esc(agentLabel(c.failed_stage || "research"))}</button>`);
-  if (c.status === "needs_review" || c.status === "disqualified") actions.push(`<button class="btn ${c.status === "needs_review" ? "primary" : ""}" data-act="qualify">Qualify anyway</button>`);
-  if (c.status === "needs_review") actions.push(`<button class="btn" data-act="disqualify">Disqualify</button>`);
+  if (c.status === "needs_review" || c.status === "disqualified") actions.push(`<button class="btn ${c.status === "needs_review" ? "primary" : ""}" data-act="qualify">Mark as a fit</button>`);
+  if (c.status === "needs_review") actions.push(`<button class="btn" data-act="disqualify">Not a fit</button>`);
   if (c.status === "qualified") actions.push(`<button class="btn primary" data-act="find-contact">${icon("search")}Find contact</button>`);
   if (c.status === "contact_missing") actions.push(`<button class="btn primary" data-act="add-contact">${icon("plus")}Add contact</button>`);
   if (pendingDraft) actions.push(`<a class="btn primary" href="#/approvals?draft=${pendingDraft.id}">${icon("mailcheck")}${pendingDraft.status === "approved" ? "Send approved email" : pendingDraft.kind === "reply" ? "Review reply" : pendingDraft.kind === "follow_up" ? "Review follow-up" : "Review email"}</a>`);
   if (["sent", "follow_up_due", "nurture"].includes(c.status) && !pendingDraft) actions.push(`<button class="btn" data-act="follow-up">Draft follow-up</button>`);
   if (post) actions.push(`<button class="btn" data-act="reply">${icon("inbox")}Simulate reply</button>`);
+  actions.push(`<button class="btn" data-act="move">${icon("columns")}Move</button>`);
   actions.push(`<button class="btn icon" data-act="more" aria-label="More actions">${icon("dots")}</button>`);
   // The page's one main action lives in the stage panel, next to the step it completes; the header keeps the rest.
   const pi = actions.findIndex((a) => a.includes("btn primary"));
@@ -1501,10 +1963,12 @@ async function pageCompany(main, r) {
   if (!mainAction && ["sent", "follow_up_due", "nurture", "replied"].includes(c.status)) mainAction = `<a class="btn primary" href="#/inbox?c=${c.id}">${icon("inbox")}Open conversation</a>`;
 
   const tabs = [["overview", "Overview"], ["evidence", `Evidence <span class="count">${d.evidence.length}</span>`], ["outreach", `Outreach <span class="count">${d.messages.length + d.drafts.length}</span>`], ["activity", "Activity"]];
+  const keys = (h) => h.replace('class="btn"', 'class="btn k3"').replace('class="btn ', 'class="btn k3 ');
+  mainAction = keys(mainAction);
   main.innerHTML = page(head(`${esc(c.name)} <span style="vertical-align:middle">${demoTag(c)}</span>`,
     `<a class="link" href="${esc(c.website)}" target="_blank" rel="noopener">${esc(c.domain)} ${icon("external", "sm")}</a>${c.product ? ` · ${esc(c.product)}` : ""}`,
-    actions.join(""), `<a href="${esc(state.cameFrom || "#/pipeline")}">Back</a> / <span>${esc(c.name)}</span>`),
-    `<div class="card deal-card hud"><div class="deal-grid"><div class="deal-visual" id="stairs3d"></div>
+    actions.map(keys).join(""), `<a href="${esc(state.cameFrom || "#/pipeline")}">Back</a> / <span>${esc(c.name)}</span>`),
+    `<div class="card deal-card hud"><div class="deal-grid"><div class="deal-visual">${dealStepper(c, working)}</div>
       <div class="deal-info"><div class="row wrap" style="gap:8px">${statusPill(c.status, c.status_label)}
           ${working ? '<span class="small faint row"><span class="spinner" style="width:12px;height:12px"></span>Agent working</span>' : ""}</div>
         <div class="deal-stage">Stage ${pathState(c).i + 1} of ${PATH_STAGES.length} <span>${PATH_STAGES[pathState(c).i]}</span></div>
@@ -1513,50 +1977,63 @@ async function pageCompany(main, r) {
         ${mainAction ? `<div class="deal-cta">${mainAction}</div>` : ""}</div>
       ${whatNext(c, primary)}
       ${q ? (() => { const thr = +((q.rationale || "").match(/(\d+) threshold/) || [])[1] || +state.meta?.icp_threshold || 65, g = Math.round(q.score) - thr;
-        return `<div class="deal-score">${ring(q.score, "ICP score", "", thr)}<div class="ring-verdict ${q.decision}">${esc({ qualified: "Qualified", disqualified: "Not a fit", needs_review: "Needs review" }[q.decision] || "")}</div>
-          <div class="small faint">${g >= 0 ? `${g ? `${g} above` : "Right on"} the ${thr} needed` : `${-g} short of ${thr}`}</div></div>`; })() : ""}</div></div>
+        return `<div class="deal-score">${ring(q.score, thr, q.decision)}<div class="ring-verdict ${q.decision}">${esc({ qualified: "Qualified", disqualified: "Not a fit", needs_review: "Needs review" }[q.decision] || "")}</div>
+          <div class="d-note">${g > 0 ? `<b>${g} above</b> the pass mark of ${thr}` : g ? `<b>${-g} below</b> the pass mark of ${thr}` : `Exactly at the pass mark of ${thr}`}</div></div>`; })() : ""}</div></div>
      ${c.status === "failed" && c.last_error ? `<div class="notice error" style="margin-bottom:16px">${icon("alert")}<div><b>${esc(agentLabel(c.failed_stage))} failed:</b> ${esc(c.last_error)}</div></div>` : ""}
      ${c.opted_out ? `<div class="notice warn" style="margin-bottom:16px">${icon("shield")}<div>This prospect opted out. Sending, follow-ups and scheduling are blocked.</div></div>` : ""}
      <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab === k ? "active" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>
-     <div id="tab-body"></div>`);
-  mountStairs($("#stairs3d"), c);
+     <div id="tab-body" class="cp"></div>`);
+  climbStairs();
   $$("[data-tab]").forEach((b) => b.onclick = () => history.replaceState(null, "", `#/company/${c.id}?tab=${b.dataset.tab}`) || pageCompany(main, { ...r, query: { tab: b.dataset.tab } }));
   const tb = $("#tab-body");
 
   if (tab === "overview") {
     const crit = q?.criteria || [];
-    tb.innerHTML = `<div class="grid-2"><div class="stack">
-      <div class="card"><div class="card-head"><h3>ICP qualification</h3>${q ? `<span class="row">${engineTag(q.engine)}<span class="meta">${relTime(q.created_at)}</span></span>` : ""}</div>
-        ${q ? `<div class="card-body"><div class="qual-sum">${statusPill(q.decision === "qualified" ? "sent" : q.decision === "needs_review" ? "needs_review" : "disqualified", { qualified: "Qualified", disqualified: "Not a fit", needs_review: "Needs review" }[q.decision])}
-            <span><b>${Math.round(q.score)}</b>/100</span><span class="faint">${pct(q.confidence)} confidence</span>${q.overridden ? '<span class="tag">Overridden</span>' : ""}</div>
-          <p class="muted qual-why">${esc(q.rationale)}</p>
-          <div class="criteria">${crit.map((cr) => {
-            // one row per criterion; its sources fold away (duplicates removed) so the card reads as a checklist
-            const seen = new Set(), ev = (cr.evidence_ids || []).map((id) => evById[id]).filter((e) => e && !seen.has(e.claim + e.source_url) && seen.add(e.claim + e.source_url));
-            return `<details class="crit"><summary><span class="crit-name">${esc(cr.label)}<span class="faint small"> ${cr.weight} pts${cr.required ? ", required" : ""}</span></span>${verdictPill(cr.status)}</summary>
-              ${cr.note ? `<div class="note">${esc(cr.note)}</div>` : ""}
-              ${ev.length ? `<div class="ev">${ev.map((e) => `<button class="chip btnlike" data-ev="${e.id}" title="${esc(e.snippet || e.claim)}">${esc(e.claim.slice(0, 44))} <span class="faint">· ${esc(pageShort(e.source_url))}</span></button>`).join("")}</div>` : ""}</details>`; }).join("")}</div>
-          ${q.missing?.length ? `<div class="notice" style="margin-top:12px">${icon("info")}<div><b>Missing information:</b> ${esc(q.missing.join(", "))}. Absence on the website is treated as unknown, not as a fail.</div></div>` : ""}
-        </div>` : `<div class="card-body">${working ? '<div class="skeleton sk-line"></div><div class="skeleton sk-line" style="width:70%"></div><p class="hint">Research and qualification in progress…</p>' : '<p class="muted">Not qualified yet.</p>'}</div>`}
-      </div></div>
+    const thr = +((q?.rationale || "").match(/(\d+) threshold/) || [])[1] || +state.meta?.icp_threshold || 65;
+    const day = (iso) => iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) : "";
+    const WHY = { funding: "news", audit_prep: "doc", hiring_sales: "people", expansion: "globe", security_review: "shield", hiring: "person", compliance: "shield" }, order = Object.keys(WHY);
+    const sig = facts.filter((e) => WHY[e.category]).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category)).slice(0, 4);
+    const brief = (c.product || sig.length) ? `<section class="cp-c"><header><h3>Why them, why now</h3></header>${c.product ? `<p class="cp-lead">${esc(c.product)}</p>` : ""}
+        ${sig.length ? `<ul class="cp-why">${sig.map((e) => `<li>${pic(WHY[e.category])}<div><b>${esc(e.claim)}</b><a class="link" href="${esc(e.source_url || "#")}" target="_blank" rel="noopener" title="${esc(e.snippet || "")}">${esc(sitePage(e.source_url))} ${icon("external", "sm")}</a></div></li>`).join("")}</ul>` : ""}</section>` : "";
+    // the deal's story in time order: what research found, what you sent, what came back, what got booked
+    const tl = [
+      ...(facts.length ? [{ t: facts.map((e) => e.observed_at).sort()[0], k: "research", what: `Research read their site: ${plural(facts.length, "fact")} found` }] : []),
+      ...d.drafts.filter((x) => x.approved_at).map((x) => ({ t: x.approved_at, k: "you", what: `You approved the ${KIND_LABEL[x.kind].toLowerCase()}${x.edited ? " (with edits)" : ""}` })),
+      ...d.messages.map((x) => ({ t: x.created_at, k: x.direction === "out" ? "out" : "in", what: x.direction === "out" ? `Email sent: ${x.subject || "(no subject)"}` : `They replied${x.classification ? `: ${CLASS_LABEL[x.classification] || x.classification}` : ""}` })),
+      ...d.meetings.map((x) => ({ t: x.start_utc, k: "meet", what: `Intro call ${MEETING_LABEL[x.status]?.toLowerCase() || x.status}: ${fmtIST(x.start_utc)}` })),
+    ].filter((x) => x.t).sort((a, b) => new Date(a.t) - new Date(b.t));
+    const nowAt = tl.findIndex((x) => new Date(x.t) > new Date());
+    const TL = { research: "globe", you: "tick", out: "send", in: "reply", meet: "calendar" };
+    const timeline = tl.length ? `<section class="cp-c"><header><h3>What happened so far</h3></header><ol class="cp-tl">${tl.map((x, i) =>
+      `${i === nowAt ? '<li class="today"><span>Today</span></li>' : ""}<li class="${new Date(x.t) > new Date() ? "future" : ""}">${pic(TL[x.k])}<span>${esc(x.what)}</span><time>${esc(relTime(x.t))}</time></li>`).join("")}${nowAt < 0 ? '<li class="today"><span>Today</span></li>' : ""}</ol></section>` : "";
+    const MARK = { met: ["check", "Met"], partial: ["minus", "Partly met"], not_met: ["x", "Not met"], unknown: ["search", "Not found"] };
+    // the agent's reason in one plain sentence: the rules listed under it already say which were met
+    const reason = (t) => String(t || "").replace(/\s*(Met|Partly met|Not met|Unknown): .*$/s, "").replace("threshold", "pass mark").replace("Fails a required criterion", "Fails a must-have").replace("of the rubric weight is unknown", "of the score could not be checked");
+    const rec = d.crm_record, row = (ic, k, v) => v ? `<li>${pic(ic)}<div><small>${k}</small><span>${v}</span></div></li>` : "";
+    const synced = d.crm.slice(0, 3), inside = synced.length && synced.every((x) => x.target === "local" && x.status === "ok");
+    tb.innerHTML = `<div class="grid-2"><div class="stack">${brief}
+      <section class="cp-c"><header><h3>Fit check</h3>${q ? `<small>${relTime(q.created_at)}</small>` : ""}</header>
+        ${q ? `<p class="cp-lead">${q.confidence ? esc(reason(q.rationale)) : "Their website does not say enough to score them."}${q.overridden ? " You decided this one." : ""}</p><p class="cp-say">${q.confidence >= 1 ? "Every rule could be checked on their website." : q.confidence ? `${pct(q.confidence)} of the score could be checked on their website.` : "Open their site, then decide yourself."}</p>
+          <div class="cp-crs">${crit.map((cr) => {
+            const seen = new Set(), ev = (cr.evidence_ids || []).map((id) => evById[id]).filter((e) => e && !seen.has(e.claim + e.source_url) && seen.add(e.claim + e.source_url)), m = MARK[cr.status] || MARK.unknown;
+            return `<details class="cp-cr v-${cr.status}"><summary><i class="cp-m">${icon(m[0], "sm")}</i><span><b>${esc(cr.label)}</b><small>${plural(cr.weight, "point")}${cr.required ? ", must have" : ""}</small></span><em>${m[1]}</em>${icon("chevron", "sm")}</summary>
+              <div>${cr.note ? `<p>${esc(cr.note)}</p>` : ""}${ev.length ? `<div class="dlg-pick">${ev.map((e) => `<button type="button" class="key" data-ev="${e.id}" title="${esc(e.snippet || e.claim)}">${esc(e.claim)}</button>`).join("")}</div>` : cr.note ? "" : "<p>Nothing on their website says this.</p>"}</div></details>`; }).join("")}</div>
+          ${q.missing?.length ? `<p class="cp-say">What their website does not say counts as not found, never as a no.</p>` : ""}`
+        : working ? '<div class="skeleton sk-line"></div><div class="skeleton sk-line" style="width:70%"></div><p class="cp-say">Research and the fit check are running</p>' : '<p class="cp-say">Not checked yet.</p>'}
+      </section>${timeline}</div>
       <div class="stack">
-        <div class="card"><div class="card-head"><h3>Record</h3><button class="btn sm ghost" data-act="crm" title="Sync the record to your CRM">${icon("refresh", "sm")}Sync</button></div><div class="card-body"><dl class="kv">
-          <dt>Business</dt><dd>${esc(c.business_model || "—")} · ${c.is_saas == null ? "SaaS unknown" : c.is_saas ? "SaaS" : "Not SaaS"} · ${c.is_b2b == null ? "B2B unknown" : c.is_b2b ? "B2B" : "Not B2B"}</dd>
-          <dt>Funding</dt><dd>${esc(c.funding_stage || "Not found")}</dd>
-          <dt>Emails sent</dt><dd>${d.crm_record.emails_sent}${d.crm_record.last_reply ? ` · last reply ${classPill(d.crm_record.last_reply.classification)}` : ""}</dd>
-          <dt>Meeting</dt><dd>${d.crm_record.meeting ? `${fmtIST(d.crm_record.meeting.start_utc)} · ${esc(MEETING_LABEL[d.crm_record.meeting.status] || d.crm_record.meeting.status)}` : "—"}</dd>
-          ${d.crm_record.follow_up_due ? `<dt>Follow-up</dt><dd>${fmtDateTime(d.crm_record.follow_up_due)}</dd>` : ""}
-          <dt>Source</dt><dd>${esc(c.source_detail || c.source)} · added ${fmtDateTime(c.created_at)}</dd></dl>
-          <p class="hint" style="margin-top:10px">${d.crm.length ? `CRM last synced ${relTime(d.crm[0].created_at)}: ${[...new Set(d.crm.slice(0, 3).map((x) => `${x.target === "local" ? "local database only" : x.target} (${x.status})`))].join(", ")}` : "Not synced to a CRM yet"}</p></div></div>
-        <div class="card"><div class="card-head"><h3>Decision-maker</h3><button class="btn sm" data-act="add-contact">${icon("plus", "sm")}Add</button></div>
-          ${primary ? `<div class="card-body"><div class="row between"><div><div style="font-weight:600">${esc(primary.name)}</div><div class="muted small">${esc(primary.title)}</div></div>${emailStatus(primary.email_status)}</div>
-            <dl class="kv" style="margin-top:12px"><dt>Email</dt><dd class="mono">${esc(primary.email)}</dd>
-            <dt>Profile</dt><dd>${primary.profile_url ? `<a class="link" href="${esc(primary.profile_url)}" target="_blank" rel="noopener">${esc(pagePath(primary.profile_url))}</a>` : "—"}</dd>
-            <dt>Source</dt><dd>${esc(primary.source)} · ${pct(primary.confidence)} confidence</dd></dl>
-            <p class="muted small" style="margin-top:10px">${esc(primary.rationale || "")}</p></div>
-            ${d.contacts.length > 1 ? `<div class="list" style="border-top:1px solid var(--border)">${d.contacts.filter((x) => !x.is_primary).map((x) => `<div class="list-item"><div class="grow"><div class="title">${esc(x.name)}</div><div class="sub">${esc(x.title)} · ${esc(x.email)}</div></div>${emailStatus(x.email_status)}${post ? "" : `<button class="btn sm" data-primary="${x.id}">Make primary</button>`}</div>`).join("")}</div>` : ""}`
-            : `<div class="card-body"><p class="muted">${c.status === "contact_missing" ? (state.meta?.hunter_live ? "Hunter.io has nobody with a usable email here at any level we search: compliance, security, engineering, CTO or CEO. Add the right person with Add." : "No contact found. Add one with Add, or connect Hunter.io in Integrations to search automatically.") : "Not searched yet."}</p></div>`}
-        </div>
+        <section class="cp-c"><header><h3>Decision-maker</h3><button type="button" class="btn k3" data-act="add-contact">${icon("plus")}Add</button></header>
+          ${primary ? `<div class="cp-who">${face(primary, "avatar")}<div><b>${esc(primary.name)}</b><small>${esc(primary.title)}</small></div></div>
+            <ul class="cp-kv">${row("mail", "Email", `${esc(primary.email)} ${emailStatus(primary.email_status)}`)}${row("person", "Profile", primary.profile_url && `<a class="link" href="${esc(primary.profile_url)}" target="_blank" rel="noopener">${esc(pagePath(primary.profile_url))}</a>`)}${row("search", "Found in", `${esc(primary.source)}, ${pct(primary.confidence)} sure`)}</ul>
+            ${primary.rationale ? `<p class="cp-say">${esc(primary.rationale.replace(/ — /g, ": "))}</p>` : ""}
+            ${d.contacts.length > 1 ? `<h4>Also at ${esc(c.name)}</h4><ul class="cp-also">${d.contacts.filter((x) => !x.is_primary).map((x) => `<li>${face(x, "avatar")}<div><b>${esc(x.name)}</b><small>${esc(x.title)}</small><small>${esc(x.email)}</small>${emailStatus(x.email_status)}</div>${post ? "" : `<button type="button" class="btn k3" data-primary="${x.id}">Write to them</button>`}</li>`).join("")}</ul>` : ""}`
+            : `<p class="cp-say">${c.status === "contact_missing" ? (state.meta?.hunter_live ? "Hunter.io has nobody with a usable email here at any level we search: compliance, security, engineering, CTO or CEO. Add the right person yourself." : "No contact found. Add one yourself, or connect Hunter.io in Integrations to search automatically.") : "Not searched yet."}</p>`}
+        </section>
+        <section class="cp-c"><header><h3>Company record</h3><button type="button" class="btn k3" data-act="crm" title="Save the record to your CRM again">${icon("refresh")}Sync</button></header>
+          <ul class="cp-kv">${row("company", "Business", esc(c.business_model || [c.is_b2b == null ? "" : c.is_b2b ? "B2B" : "Not B2B", c.is_saas == null ? "" : c.is_saas ? "SaaS" : "Not SaaS"].filter(Boolean).join(" ") || "Not found"))}${row("news", "Funding", esc(c.funding_stage || "Not found"))}
+            ${row("send", "Emails sent", `${rec.emails_sent}${rec.last_reply ? ` ${classPill(rec.last_reply.classification)}` : ""}`)}${row("calendar", "Meeting", rec.meeting && `${fmtIST(rec.meeting.start_utc)}, ${esc((MEETING_LABEL[rec.meeting.status] || rec.meeting.status).toLowerCase())}`)}
+            ${row("mailclock", "Follow-up", rec.follow_up_due && fmtDateTime(rec.follow_up_due))}${row("search", "Where it came from", `${esc((c.source_detail || c.source || "").replace(/\.\s*$/, ""))}, ${day(c.created_at)}`)}</ul>
+          <p class="cp-say">${!synced.length ? "Not saved to a CRM yet." : inside ? `Saved in Sprinto ${relTime(d.crm[0].created_at)}. No outside CRM is connected.` : `Last saved ${relTime(d.crm[0].created_at)}: ${esc([...new Set(synced.map((x) => `${x.target === "local" ? "Sprinto" : x.target} (${x.status})`))].join(", "))}`}</p></section>
       </div></div>`;
   } else if (tab === "evidence") {
     const filter = r.query.ev || "all";
@@ -1564,7 +2041,7 @@ async function pageCompany(main, r) {
     tb.innerHTML = `<div class="row between" style="margin-bottom:12px"><div class="seg">${[["all", `All ${d.evidence.length}`], ["facts", `Facts ${facts.length}`], ["inferences", `Inferences ${infs.length}`]].map(([k, l]) => `<button class="${filter === k ? "active" : ""}" data-evf="${k}">${l}</button>`).join("")}</div>
       <span class="hint">Facts quote the company's own pages. Inferences are the agent's interpretation and cite the facts they rest on.</span></div>
       <div class="ev-grid">${list.map((e) => `<article class="ev-card ${e.kind}" id="ev-${e.id}">
-        <header class="ev-src"><span class="tag ${e.kind}">${e.kind}</span><span class="ev-cat">${esc(CAT_LABEL[e.category] || e.category)}</span>
+        <header class="ev-src"><span class="tag ${e.kind}">${e.kind === "fact" ? "Fact" : "Inference"}</span><span class="ev-cat">${esc(CAT_LABEL[e.category] || e.category)}</span>
           ${e.source_url ? `<a class="ev-page" href="${esc(e.source_url)}" target="_blank" rel="noopener" title="${esc(e.source_url)}">${icon("external", "sm")}${esc(pagePath(e.source_url))}</a>` : ""}</header>
         <b class="ev-claim">${esc(e.claim)}</b>
         ${e.snippet ? `<blockquote>“${esc(e.snippet)}”</blockquote>` : ""}
@@ -1573,15 +2050,16 @@ async function pageCompany(main, r) {
           ${e.basis?.length ? `<span>Based on ${e.basis.map((b) => `<button class="chip btnlike" data-ev="${b}">#${b}</button>`).join(" ")}</span>` : ""}</footer></article>`).join("") || `<div class="card">${empty({ title: "No evidence yet", text: working ? "Research is in progress." : "Research has not produced evidence for this company." })}</div>`}</div>`;
     $$("[data-evf]").forEach((b) => b.onclick = () => { history.replaceState(null, "", `#/company/${c.id}?tab=evidence&ev=${b.dataset.evf}`); pageCompany(main, { ...r, query: { tab: "evidence", ev: b.dataset.evf } }); });
   } else if (tab === "outreach") {
-    tb.innerHTML = `<div class="grid-2"><div class="stack">
-      <div class="card"><div class="card-head"><h3>Conversation</h3><span class="meta">${plural(d.messages.length, "message")}</span></div><div class="card-body">
-        ${d.messages.length ? `${thread(d.messages)}` : `<p class="muted">Nothing sent yet. Every first email needs your approval before it goes out.</p>`}</div></div></div>
-      <div class="stack"><div class="card"><div class="card-head"><h3>Drafts</h3></div><div class="list">${d.drafts.map((x) => `<a class="list-item click" href="#/approvals?draft=${x.id}"><div class="grow"><div class="title truncate">${esc(x.subject)}</div><div class="sub">${KIND_LABEL[x.kind]} · ${relTime(x.updated_at)}</div></div><span class="pill ${{ draft: "accent", approved: "accent", sent: "green", rejected: "amber" }[x.status] || ""}">${esc(x.status === "draft" ? "Awaiting approval" : x.status)}</span></a>`).join("") || '<div class="card-body muted">No drafts.</div>'}</div></div>
-      <div class="card"><div class="card-head"><h3>Meetings</h3><a class="link small" href="#/meetings">Meetings</a></div><div class="list">${d.meetings.map((m) => `<div class="list-item"><div class="grow"><div class="title">${fmtIST(m.start_utc)}</div><div class="sub">30 min · ${esc(m.provider === "demo" ? "Demo calendar" : "Google Calendar")}</div></div>${m.simulated ? '<span class="tag sim">Simulated</span>' : ""}<span class="pill ${{ confirmed: "green", tentative: "amber" }[m.status] || ""}">${esc(MEETING_LABEL[m.status] || m.status)}</span></div>`).join("") || '<div class="card-body muted">No meetings.</div>'}</div></div></div></div>`;
+    const DS = { draft: ["accent", "Waiting for you"], approved: ["accent", "Approved"], sent: ["green", "Sent"], rejected: ["amber", "Rejected"] };
+    tb.innerHTML = `<div class="grid-2"><div class="stack"><section class="cp-c"><header><h3>Conversation</h3><small>${plural(d.messages.length, "message")}</small></header>
+        ${d.messages.length ? thread(d.messages) : '<p class="cp-say">Nothing sent yet. Every first email needs your approval before it goes out.</p>'}</section></div>
+      <div class="stack"><section class="cp-c"><header><h3>Emails written</h3></header>${d.drafts.length ? `<ul class="cp-also">${d.drafts.map((x) => { const [tone, l] = DS[x.status] || ["", x.status]; return `<li><a href="#/approvals?draft=${x.id}">${pic({ initial: "mail", follow_up: "mailclock", reply: "reply" }[x.kind] || "mail")}<div><b>${esc(x.subject)}</b><small>${KIND_LABEL[x.kind]}, ${relTime(x.updated_at)}</small><span class="pill ${tone}">${esc(l)}</span></div></a></li>`; }).join("")}</ul>` : '<p class="cp-say">Nothing written yet.</p>'}</section>
+      <section class="cp-c"><header><h3>Calls</h3><a class="btn k3" href="#/meetings">Calendar</a></header>${d.meetings.length ? `<ul class="cp-also">${d.meetings.map((m) => `<li>${pic("calendar")}<div><b>${fmtIST(m.start_utc)}</b><small>30 min, ${m.provider === "demo" ? "demo calendar" : "Google Calendar"}</small><span class="pill ${{ confirmed: "green", tentative: "amber" }[m.status] || ""}">${esc(MEETING_LABEL[m.status] || m.status)}</span></div></li>`).join("")}</ul>` : '<p class="cp-say">No call booked yet.</p>'}</section></div></div>`;
   } else {
-    tb.innerHTML = `<div class="grid-2"><div class="card"><div class="card-head"><h3>Agent history</h3><span class="meta">${plural(d.events.length, "event")}</span></div><div class="timeline">${d.events.map((e) => eventRow(e, { showCompany: false })).join("") || empty({ title: "No activity" })}</div></div>
-      <div class="card"><div class="card-head"><h3>Tasks</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Agent</th><th>Status</th><th>Tries</th><th>When</th></tr></thead><tbody>
-      ${d.tasks.map((t) => `<tr><td>${esc(agentLabel(t.agent))}${t.error ? `<div class="sub-cell" style="color:var(--red)">${esc(t.error)}</div>` : t.summary ? `<div class="sub-cell">${esc(t.summary)}</div>` : ""}</td><td>${taskPill(t.status)}</td><td>${t.attempts}/${t.max_attempts}</td><td class="faint small nowrap">${relTime(t.finished_at || t.started_at || t.created_at)}</td></tr>`).join("")}</tbody></table></div></div></div>`;
+    const TS = { succeeded: "Done", failed: "Failed", running: "Working", queued: "Waiting", cancelled: "Stopped" };
+    tb.innerHTML = `<section class="cp-c"><header><h3>Agent history</h3><small>${plural(d.events.length, "step")}</small></header><div class="timeline">${d.events.map((e) => eventRow(e, { showCompany: false })).join("") || empty({ title: "No activity" })}</div></section>
+      ${d.tasks.length ? `<details class="cp-c cp-tech"><summary><h3>Technical record</h3><small>${plural(d.tasks.length, "task")}</small>${icon("chevron", "sm")}</summary><div class="table-wrap"><table class="table"><thead><tr><th>Agent</th><th>Result</th><th>Status</th><th>Tries</th><th>When</th></tr></thead><tbody>
+      ${d.tasks.map((t) => `<tr><td>${esc(agentLabel(t.agent))}</td><td>${t.error ? `<span class="error-text">${esc(t.error)}</span>` : esc(t.summary || "")}</td><td>${taskPill(t.status).replace(`>${t.status}<`, `>${TS[t.status] || t.status}<`)}</td><td>${t.attempts} of ${t.max_attempts}</td><td class="nowrap">${relTime(t.finished_at || t.started_at || t.created_at)}</td></tr>`).join("")}</tbody></table></div></details>` : ""}`;
   }
 
   $$("[data-ev]").forEach((b) => b.onclick = () => {
@@ -1605,13 +2083,13 @@ function thread(messages) {
 function msgCard(m, collapsed = false) {
   const out = m.direction === "out";
   if (collapsed) {
-    return `<details class="msg ${out ? "out" : "in"} collapsed"><summary class="msg-head"><span class="truncate">${out ? "<b>You</b>" : "<b>Prospect</b>"} · ${fmtDateTime(m.created_at)} · <span class="faint">${esc((m.body || "").replace(/\s+/g, " ").slice(0, 90))}…</span></span>${out ? "" : classPill(m.classification)}</summary>
+    return `<details class="msg ${out ? "out" : "in"} collapsed"><summary class="msg-head"><span class="truncate">${out ? "<b>You</b>" : "<b>Prospect</b>"} · ${fmtDateTime(m.created_at)} · <span class="faint">${esc((m.body || "").replace(/\s+/g, " ").slice(0, 90))}</span></span>${out ? "" : classPill(m.classification)}</summary>
       <div class="msg-body">${esc(m.body)}</div></details>`;
   }
-  return `<div class="msg ${out ? "out" : "in"}"><div class="msg-head"><span>${out ? `<b>You</b> → prospect` : `<b>Prospect</b> → you`} · ${fmtDateTime(m.created_at)}</span>
-    <span class="row">${out ? (m.delivery === "simulated" ? '<span class="tag sim" title="Recorded in the simulated outbox — no email left this machine">Simulated send</span>' : '<span class="tag">SMTP</span>') : (m.delivery === "inbound-simulated" ? '<span class="tag sim">Simulated reply</span>' : "")}</span></div>
-    ${m.subject ? `<div class="msg-head" style="color:var(--text);font-weight:500">${esc(m.subject)}</div>` : ""}<div class="msg-body">${esc(m.body)}</div>
-    ${!out ? `<div class="msg-foot">${classPill(m.classification)}${m.confidence != null ? `<span class="faint">${pct(m.confidence)}</span>` : ""}${engineTag(m.engine)}${m.next_action ? `<span>→ ${esc(m.next_action)}</span>` : ""}${m.needs_human ? '<span class="pill amber">Needs you</span>' : ""}</div>` : ""}</div>`;
+  return `<div class="msg ${out ? "out" : "in"}"><div class="msg-head"><span><b>${out ? "You wrote" : "They wrote"}</b> ${fmtDateTime(m.created_at)}</span>
+    ${out ? (m.delivery === "simulated" ? '<span class="tag sim" title="Recorded in the simulated outbox. No email left this machine">Simulated send</span>' : '<span class="tag">Sent</span>') : (m.delivery === "inbound-simulated" ? '<span class="tag sim">Simulated reply</span>' : "")}</div>
+    ${m.subject ? `<div class="msg-sub">${esc(m.subject)}</div>` : ""}<div class="msg-body">${esc(m.body)}</div>
+    ${!out ? `<div class="msg-foot"><span>Read as <b>${esc((CLASS_LABEL[m.classification] || "being read now").toLowerCase())}</b>${m.confidence != null ? `, ${pct(m.confidence)} sure` : ""}${m.next_action ? `. Next: ${esc(m.next_action.charAt(0).toLowerCase() + m.next_action.slice(1))}` : ""}</span>${m.needs_human ? '<span class="pill amber">Needs you</span>' : ""}</div>` : ""}</div>`;
 }
 
 async function companyAction(btn, act, c, reload) {
@@ -1619,24 +2097,28 @@ async function companyAction(btn, act, c, reload) {
   if (act === "resume") return withBusy(btn, async () => { await api("POST", `/api/companies/${c.id}/resume`, {}); toast("Pipeline resumed"); reload(); });
   if (act === "qualify" || act === "disqualify") {
     const decision = act === "qualify" ? "qualified" : "disqualified";
-    return modal({ title: act === "qualify" ? "Qualify this company anyway?" : "Disqualify this company?", desc: "Your decision is recorded next to the agent's assessment.",
-      body: `<div class="field"><label for="note">Reason (optional)</label><input id="note" class="input" placeholder="e.g. Known from a referral"></div>`, confirm: act === "qualify" ? "Qualify" : "Disqualify",
-      onConfirm: async (ov) => { await api("POST", `/api/companies/${c.id}/override`, { decision, note: $("#note", ov).value }); toast(act === "qualify" ? "Qualified — finding a contact" : "Marked as not a fit"); reload(); } });
+    return modal({ title: act === "qualify" ? "Mark this company as a fit?" : "Mark this company as not a fit?", ic: "target", desc: "Your decision is recorded next to the agent's assessment.",
+      body: `<div class="field"><label for="note">Why?</label><input id="note" class="input" maxlength="300" placeholder="${act === "qualify" ? "e.g. Known from a referral" : "e.g. They sell to consumers"}"><span class="hint">Kept in Learning, under what the agent got wrong.</span></div>`, confirm: act === "qualify" ? "Mark as a fit" : "Not a fit",
+      onConfirm: async (ov) => { const note = $("#note", ov).value.trim(); if (note.length < 3) { $("#note", ov).focus(); throw new Error("Say why in a few words, so the agent's mistake is on record"); } await api("POST", `/api/companies/${c.id}/override`, { decision, note }); toast(act === "qualify" ? "Marked as a fit. The agent is finding a contact" : "Marked as not a fit"); reload(); } });
   }
+  if (act === "move") return moveMenu(btn, c, reload);
   if (act === "add-contact") return addContactModal(c, reload);
-  if (act === "follow-up") return withBusy(btn, async () => { const r = await api("POST", `/api/companies/${c.id}/follow-up`); toast("Follow-up drafted — review it before sending"); location.hash = `#/approvals?draft=${r.draft_id}`; });
+  if (act === "follow-up") return withBusy(btn, async () => { const r = await api("POST", `/api/companies/${c.id}/follow-up`); toast("Follow-up written. Review it before it goes out"); location.hash = `#/approvals?draft=${r.draft_id}`; });
   if (act === "reply") return simulateReplyModal(c, reload);
-  if (act === "crm") return withBusy(btn, async () => { await api("POST", `/api/companies/${c.id}/crm-sync`); toast("CRM sync queued"); setTimeout(reload, 1200); });
+  if (act === "crm") return withBusy(btn, async () => { await api("POST", `/api/companies/${c.id}/crm-sync`); toast("Saving the company record"); setTimeout(reload, 1200); });
   if (act === "more") {
-    const pre = !["sent", "replied", "meeting_pending", "meeting_booked", "nurture", "follow_up_due", "opted_out", "closed_lost"].includes(c.status);
-    const rerun = (stage, label) => ({ label, icon: "refresh", disabled: !pre, onClick: async () => { try { await api("POST", `/api/companies/${c.id}/resume`, { stage }); toast(`${label} queued`); reload(); } catch (e) { toast(e.message, "error"); } } });
-    return openMenu(btn, [rerun("research", "Re-run research"), rerun("qualify", "Re-qualify"), rerun("contacts", "Find contacts again"), rerun("personalize", "Write a new draft"),
-      { label: "Sync CRM now", icon: "refresh", onClick: () => companyAction(btn, "crm", c, reload) }, ...(pre ? [] : [{ hint: "Research stages are locked after outreach." }])]);
+    // the same rules as the Move menu, and only what works now: a greyed-out row helps nobody
+    const pre = !["sent", "replied", "meeting_pending", "meeting_booked", "nurture", "follow_up_due", "opted_out", "closed_lost"].includes(c.status) && !WORKING.has(c.status);
+    const waits = ["awaiting_approval", "approved"].includes(c.status), rerun = (stage, label, sub, ic) => ({ label, sub, icon: ic, onClick: async () => { try { await api("POST", `/api/companies/${c.id}/resume`, { stage }); toast(`${label}: the agent has started`); reload(); } catch (e) { toast(e.message, "error"); } } });
+    return openMenu(btn, [...(pre ? [...(c.moves?.researching?.mode === "ask" ? [{ label: "Research again", sub: "Reads their website again", icon: "globe", onClick: () => moveCompany(c, "researching", reload) }] : []),
+      rerun("qualify", "Check the fit again", "Scores what was already found", "target"), ...(c.icp_decision === "qualified" ? [rerun("contacts", "Find the contact again", "Then writes a new email", "person"), rerun("personalize", "Write a new email", "Uses the same contact", "pen")] : [])] : []),
+      { label: "Save to the CRM again", sub: "Updates the company record", icon: "db", onClick: () => companyAction(btn, "crm", c, reload) },
+      ...(c.is_demo && !pre ? [{ label: "Start this practice again", sub: "Back to its first email", icon: "refresh", onClick: () => restartPractice(c, reload) }] : []), ...(pre && waits ? [{ hint: "Starting any of the first four takes back the email that is waiting. A new one is written." }] : [])]);
   }
 }
 
 function addContactModal(c, reload) {
-  return modal({ title: "Add a contact", desc: `Added manually for ${esc(c.name)}. The email is marked unverified.`,
+  return modal({ title: "Add a contact", ic: "person", desc: `Added manually for ${esc(c.name)}. The email is marked unverified.`,
     body: `<div class="field"><label for="cn">Full name</label><input id="cn" class="input" autocomplete="off"></div>
       <div class="field"><label for="ct">Title</label><input id="ct" class="input" placeholder="e.g. Head of Security"></div>
       <div class="field"><label for="ce">Work email</label><input id="ce" class="input" type="email"></div>
@@ -1646,27 +2128,51 @@ function addContactModal(c, reload) {
 
 async function simulateReplyModal(c, reload) {
   const templates = await api("GET", "/api/demo/reply-templates");
-  return modal({ title: "Simulate an incoming reply", wide: true,
+  return modal({ title: "Simulate an incoming reply", ic: "reply", wide: true,
     desc: "No inbox is connected, so replies are entered here. They are labelled <span class='tag sim'>Simulated reply</span> and go through the real Reply Intelligence agent.",
-    body: `<div class="row wrap" style="gap:6px">${templates.map((t) => `<button class="chip btnlike" data-t="${t.id}">${esc(t.label)}</button>`).join("")}</div>
+    body: `<div class="dlg-pick">${templates.map((t) => `<button type="button" class="key" data-t="${t.id}">${esc(t.label)}</button>`).join("")}</div>
       <div class="field"><label for="rb">Reply text</label><textarea id="rb" class="textarea" rows="6" placeholder="Paste or write the prospect's reply"></textarea></div>`,
     confirm: "Process reply",
     onOpen: (ov) => $$("[data-t]", ov).forEach((b) => b.onclick = () => { $$("[data-t]", ov).forEach((x) => x.classList.remove("on")); b.classList.add("on"); $("#rb", ov).value = templates.find((t) => t.id === b.dataset.t).body; }),
-    onConfirm: async (ov) => { await api("POST", `/api/companies/${c.id}/replies`, { body: $("#rb", ov).value }); toast("Reply received — the agent is classifying it"); setTimeout(reload, 300); } });
+    onConfirm: async (ov) => { await api("POST", `/api/companies/${c.id}/replies`, { body: $("#rb", ov).value }); toast("Reply received. The agent is reading it now"); setTimeout(reload, 300); } });
 }
 
 // ------------------------------------------------------------------ Approvals
+// Why a draft deserves a closer look before approving. Approving everything the same way turns review into reflex
+// clicking, so the queue puts drafts with a reason first ("Needs your eyes") and the rest under "Ready to approve".
+function draftChecks(x) {
+  const out = [], st = (x.contact?.email_status || "").replace("demo-", "");
+  if (!x.contact?.email) out.push("No recipient");
+  else if (st === "invalid") out.push("Email invalid");
+  else if (st && st !== "verified" && st !== "accept_all") out.push("Email not verified");
+  if (x.kind === "initial" && !(x.evidence || []).length) out.push("No sources");
+  if (x.confidence != null && x.confidence < 0.7) out.push("Low confidence");
+  const stop = firstStop(x.checks); if (stop && stop.kind !== "address" && CHECK_SHORT[stop.kind]) out.unshift(CHECK_SHORT[stop.kind]);
+  if (x.meeting_id) out.push("Confirms a meeting");
+  return out;
+}
+
+// Sending folds the letter up and into its envelope in the tray, and the envelope leaves: you see where it went.
+async function mailAway() {
+  const L = $("#editor > .card"), E = $("#queue .selected"); if (!L) return;
+  const l = L.getBoundingClientRect(), e = E?.getBoundingClientRect();
+  L.style.setProperty("--dx", `${e ? Math.round(e.left + e.width / 2 - l.left - l.width / 2) : 0}px`); L.style.setProperty("--dy", `${e ? Math.round(Math.max(-600, e.top + e.height / 2 - l.top)) : -120}px`);
+  await Promise.all([motionOut(L, "letter-away", 460), motionOut(E, "env-away", 460)]);
+}
 async function pageApprovals(main, r) {
-  const drafts = await api("GET", "/api/drafts?status=draft,approved");
+  // drafts in the send window are on their way out: they leave the queue (Undo brings them back)
+  const every = await api("GET", "/api/drafts?status=draft,approved,unconfirmed"), unsure = every.filter((x) => x.status === "unconfirmed");
+  const drafts = every.filter((x) => x.status !== "unconfirmed" && !outbox.has(`d${x.id}`)), settled = async () => { draftCache.clear(); await refreshMeta(); await pageApprovals(main, r); };
   if (!drafts.length) {
     const rv = state.review || {}, did = [[rv.send, "sent"], [rv.approve, "approved to send later"], [rv.discard, "rejected"]].filter(([n]) => n).map(([n, w]) => `${n} ${w}`);
     main.innerHTML = page(head("Approvals", "Every email the agent writes waits here for you. Nothing is sent without your approval."),
-      rv.done ? `<div class="card queue-done"><div class="qd-mark" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="m16 27 7 7 14-15"/></svg></div>
+      unsureCards(unsure) + (rv.done ? `<div class="card queue-done"><div class="qd-mark" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="m16 27 7 7 14-15"/></svg></div>
           <h2>Queue cleared</h2><p class="muted">You reviewed ${plural(rv.done, "email")} in this sitting${did.length ? `: ${did.join(", ")}` : ""}. Nothing else is waiting on you here.</p>
           <p class="small faint">Replies land in the inbox, and the agent drafts the answer for you to approve. New drafts appear here as soon as they are written.</p>
           <div class="actions"><a class="btn primary" href="#/inbox">Open inbox</a><a class="btn" href="#/meetings">See meetings</a><a class="btn" href="#/overview">Back to overview</a></div></div>`
       : `<div class="card">${empty({ ic: "check", title: "You're all caught up", text: "Every draft has been reviewed. Replies from prospects land in the inbox; new drafts appear here as the agent writes them.",
-        actions: '<a class="btn primary" href="#/inbox">Open inbox</a><a class="btn" href="#/meetings">See meetings</a><a class="btn" href="#/discovery">Import more companies</a>' })}</div>`);
+        actions: '<a class="btn primary" href="#/inbox">Open inbox</a><a class="btn" href="#/meetings">See meetings</a><a class="btn" href="#/discovery">Import more companies</a>' })}</div>`));
+    wireUnsure(main, settled);
     state.live = async () => { if (state.meta?.awaiting_approval) await pageApprovals(main, r); };
     return;
   }
@@ -1674,29 +2180,36 @@ async function pageApprovals(main, r) {
   const kind = r.query.kind || "";
   const KINDS = [["", "All"], ["reply", "Replies"], ["initial", "First emails"], ["follow_up", "Follow-ups"]];
   const shown = drafts.filter((x) => !kind || x.kind === kind);
-  const list = shown.length ? shown : drafts;
+  const pool = shown.length ? shown : drafts;
+  const eyes = pool.filter((x) => draftChecks(x).length), ready = pool.filter((x) => !draftChecks(x).length);
+  const list = [...eyes, ...ready];
   const selectedId = +(r.query.draft || 0) && list.some((x) => x.id === +r.query.draft) ? +r.query.draft : list[0].id;
   // Switching drafts: keep the current email (and the queue's scroll) on screen until the next one has loaded,
   // so moving through the queue never flashes a loading skeleton.
-  const oldEditor = $("#editor", main), prevScroll = $("#queue", main)?.scrollTop || 0;
-  const prevEditor = !oldEditor ? "" : $(".send-away, .discard", oldEditor) ? " " : oldEditor.innerHTML; // a sent/rejected email stays gone
+  const oldEditor = $("#editor", main), prevScroll = $("#queue", main)?.scrollLeft || 0;
+  const prevEditor = !oldEditor ? "" : $(".letter-away, .discard", oldEditor) ? " " : oldEditor.innerHTML; // a sent/rejected email stays gone
   main.innerHTML = page(head("Approvals", `${plural(drafts.length, "email")} waiting. Nothing is sent without your approval; your edits teach the agent.`,
-      `<span class="kbd-hint" title="J / K move through the queue · Ctrl+Enter approves and sends"><kbd>J</kbd><kbd>K</kbd><kbd>Ctrl</kbd><kbd>Enter</kbd></span>`),
-    `<section class="card work"><div class="work-tabs" role="tablist">${KINDS.map(([k, l]) => { const n = drafts.filter((x) => !k || x.kind === k).length;
+      `<span class="kbd-hint" title="J / K move through the queue · Ctrl+Enter approves and sends · Z takes back a send for 10 seconds"><kbd>J</kbd><kbd>K</kbd><kbd>Ctrl</kbd><kbd>Enter</kbd><kbd>Z</kbd></span>`),
+    `${unsureCards(unsure)}<section class="card work ap"><div class="work-tabs" role="tablist">${KINDS.map(([k, l]) => { const n = drafts.filter((x) => !k || x.kind === k).length;
         return n || !k ? `<a role="tab" class="${kind === k ? "active" : ""}" href="#/approvals${k ? `?kind=${k}` : ""}">${l} <span class="n">${n}</span></a>` : ""; }).join("")}</div>
-      <div class="work-head"><h3>Review queue</h3>${(() => { const done = state.review?.done || 0, left = drafts.length;
-        return `<div class="review-progress" title="Drafts you have handled since opening the app"><span>${done ? `Reviewed <b>${done}</b> · ` : ""}<b>${left}</b> left</span><span class="bar"><span style="width:${done ? Math.round((100 * done) / (done + left)) : 0}%"></span></span></div>`; })()}</div>
-      <div class="split three" style="padding:8px 16px 16px"><div class="wlist sticky" id="queue" role="listbox" aria-label="Drafts waiting for approval">
-      ${list.map((x) => `<a class="witem ${x.id === selectedId ? "selected" : ""}" href="#/approvals?draft=${x.id}${kind ? `&kind=${kind}` : ""}" data-q="${x.id}" role="option" aria-selected="${x.id === selectedId}">
-        ${face({ name: x.company.name }, "avatar")}<div style="min-width:0"><div class="title">${esc(x.company.name)}</div><div class="sub">${esc(x.subject)}</div>
-        <div class="row" style="margin-top:5px;gap:6px">${x.status === "approved" ? '<span class="pill accent">Approved · not sent</span>' : ""}${x.edited ? '<span class="pill plain">Edited</span>' : ""}${demoTag(x.company)}</div></div>
-        <div style="display:grid;justify-items:end;gap:4px"><span class="pill ${x.kind === "reply" ? "blue" : "accent"} plain">${KIND_LABEL[x.kind]}</span><span class="faint small nowrap">${relTime(x.created_at)}</span></div></a>`).join("")}
-    </div><div id="editor">${prevEditor || skeleton(8)}</div><div id="why"></div></div></section>`);
-  if (prevScroll) $("#queue", main).scrollTop = prevScroll;
-  $$("[data-q]").forEach((a) => a.onclick = (e) => {
-    if (state.dirty && !confirm("Discard your unsaved edits?")) { e.preventDefault(); return; }
-    state.dirty = false;
-  });
+      <div class="ap-h"><h3>${plural(list.length, "email")} to review</h3><div class="ap-n"><button type="button" class="key" id="ap-prev" aria-label="Previous email">${icon("chevron")}</button><span id="ap-at"></span><button type="button" class="key" id="ap-next" aria-label="Next email">${icon("chevron")}</button><button type="button" class="key ap-all" id="ap-all" aria-pressed="false">See all</button></div></div>
+      ${(() => { const done = state.review?.done || 0, segs = [[done, "reviewed", "#23a86f"], [eyes.length, "check first", "#e59a2c"], [ready.length, "ready to send", "#3f7df0"]].filter(([n]) => n);
+        return `<div class="ap-p"><div class="ap-t" aria-hidden="true">${segs.map(([n, , c]) => `<i style="flex:${n};--q:${c}"></i>`).join("")}</div><div class="run-l">${segs.map(([n, l, c]) => `<span style="--q:${c}"><b>${n}</b> ${l}</span>`).join("")}</div></div>`; })()}
+      <div class="tray" id="queue" role="listbox" aria-label="Emails waiting for approval" aria-orientation="horizontal">
+      ${list.map((x) => { const why = draftChecks(x), warn = why.length; return `<a class="env ${warn ? "e-check" : "e-ready"}${x.id === selectedId ? " selected" : ""}" href="#/approvals?draft=${x.id}${kind ? `&kind=${kind}` : ""}" data-q="${x.id}" role="option" aria-selected="${x.id === selectedId}">
+        <i class="env-p" aria-hidden="true"></i><span class="env-x"><span class="env-h">${face({ name: x.company.name }, "avatar")}<b>${esc(x.company.name)}</b></span><span class="env-t">${esc(x.subject)}</span>
+        <span class="env-s">${esc(x.status === "approved" ? "Approved, not sent" : why[0] || "Ready")}${why.length > 1 ? ` +${why.length - 1}` : ""}${x.company.is_demo ? "<em>Demo</em>" : ""}</span></span></a>`; }).join("")}
+      </div>
+      <div class="desk"><div id="editor">${prevEditor || skeleton(8)}</div><div id="why"></div></div></section>`);
+  // the tray keeps its place, and always shows the envelope whose letter is open
+  wireUnsure(main, settled);
+  const tray = $("#queue", main), openEnv = $(".selected", tray), at = list.findIndex((x) => x.id === selectedId);
+  const seat = () => { if (!openEnv || tray.classList.contains("all")) return; const x = openEnv.offsetLeft - tray.offsetLeft; if (x < tray.scrollLeft + 20 || x + openEnv.offsetWidth > tray.scrollLeft + tray.clientWidth - 20) tray.scrollLeft = x - (tray.clientWidth - openEnv.offsetWidth) / 2; };
+  tray.scrollLeft = prevScroll; seat();
+  $("#ap-at").textContent = `${at + 1} of ${list.length}`;
+  [["#ap-prev", -1], ["#ap-next", 1]].forEach(([s, d]) => { const to = $$("[data-q]", tray)[at + d], b = $(s); b.disabled = !to; b.onclick = () => to?.click(); });
+  $("#ap-all").onclick = (e) => { const on = tray.classList.toggle("all"); e.currentTarget.textContent = on ? "Show one row" : "See all"; e.currentTarget.setAttribute("aria-pressed", on); seat(); };
+  if (main.getBoundingClientRect().top < -80) scrollTo({ top: 0 }); // after a send, start the next one from the top
   await renderEditor(selectedId, main, r);
 }
 
@@ -1709,14 +2222,21 @@ function sentenceSpans(text) {
   while ((m = re.exec(text))) { const s = m[0]; const lead = s.length - s.trimStart().length; if (s.trim().length > 3) out.push({ start: m.index + lead, end: m.index + s.trimEnd().length, text: s.trim() }); }
   return out;
 }
-function linkEvidence(textarea, evidence) {
+// A sentence that states something specific about the prospect (a number, funding, hiring, an audit, a launch) should
+// rest on a source. Time asks like "15 minutes" are not claims.
+const CLAIMY = /\$|%|\b\d{2,}\b|\b(raised|raise|funding|series [a-e]|seed|hiring|hired|launch(ed|es)?|announced|acquired|soc ?2|iso ?27001|hipaa|gdpr|pci|audit|customers|expan(d|ding|sion)|grew|growth|revenue|valuation)\b/i;
+const NOT_CLAIM = /\b\d+\s*(-|–)?\s*(min|mins|minute|minutes|hour|hours)\b|\bSprinto\b/i;
+// only sentences about the prospect count: they name the company, speak to "you", or report something seen
+const ABOUT_THEM = (name) => new RegExp(`\\b(you|your|you're|you've|saw|noticed|read|congrat\\w*)\\b${name ? `|${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}` : ""}`, "i");
+function linkEvidence(textarea, evidence, company = "") {
   const wrap = textarea.closest(".hl-wrap"), back = wrap && $(".hl-back", wrap);
-  const items = $$("#why .ev-item");
-  if (!back || !evidence?.length || !items.length) return { refresh() {} };
+  const items = $$("#why .ev-item"), claims = $("#claims");
+  if (!back) return { refresh() {} };
+  evidence = evidence || [];
   // the backdrop must lay text out exactly like the textarea
   const cs = getComputedStyle(textarea);
   for (const p of ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "tabSize"]) back.style[p] = cs[p];
-  let active = null;
+  let lit = null; // { start, end, warn }
   const match = (ev) => {
     const want = tokensOf(`${ev.claim} ${ev.snippet || ""}`);
     let best = null;
@@ -1726,20 +2246,39 @@ function linkEvidence(textarea, evidence) {
     }
     return best;
   };
+  const unsupported = () => {
+    const backed = new Set(evidence.map((ev) => match(ev)?.start).filter((x) => x != null));
+    const spans = sentenceSpans(textarea.value);
+    const about = ABOUT_THEM(company);
+    return spans.filter((s, i) => i > 0 && i < spans.length - 1 && CLAIMY.test(s.text) && about.test(s.text) && !NOT_CLAIM.test(s.text) && !backed.has(s.start));
+  };
   const paint = () => {
-    const t = textarea.value, span = active == null ? null : match(evidence[active]);
-    back.innerHTML = span ? `${esc(t.slice(0, span.start))}<mark>${esc(t.slice(span.start, span.end))}</mark>${esc(t.slice(span.end))}\n` : `${esc(t)}\n`;
+    const t = textarea.value, span = lit;
+    back.innerHTML = span ? `${esc(t.slice(0, span.start))}<mark class="${span.warn ? "warn" : ""}">${esc(t.slice(span.start, span.end))}</mark>${esc(t.slice(span.end))}\n` : `${esc(t)}\n`;
   };
   const label = () => items.forEach((el) => {
     const s = match(evidence[+el.dataset.ev]);
-    $(".ev-use", el).textContent = s ? `Used in: “${s.text.length > 60 ? `${s.text.slice(0, 57)}…` : s.text}”` : "Not used in this email";
+    $(".ev-use", el).innerHTML = s ? `<small>The email says</small><span>“${esc(s.text)}”</span>` : "<small>Not used in this email</small>";
     el.classList.toggle("unused", !s);
   });
-  const on = (el) => { active = +el.dataset.ev; items.forEach((x) => x.classList.toggle("lit", x === el)); paint(); };
-  const off = () => { active = null; items.forEach((x) => x.classList.remove("lit")); paint(); };
+  const check = () => {
+    if (!claims) return;
+    const bad = unsupported(), used = evidence.filter((ev) => match(ev)).length;
+    claims.innerHTML = `<div class="claim-sum light ${bad.length ? "l-warn" : "l-ok"}"><i>${icon(bad.length ? "alert" : "check", "sm")}</i><span>${bad.length
+      ? `${plural(bad.length, "sentence")} with no source` : evidence.length ? "Every fact has a source" : "No facts to check"}</span></div>
+      ${bad.map((b) => `<button type="button" class="claim-row" data-s="${b.start}" data-e="${b.end}">“${esc(b.text)}”</button>`).join("")}`;
+    $$(".claim-row", claims).forEach((el) => {
+      const on = () => { lit = { start: +el.dataset.s, end: +el.dataset.e, warn: true }; paint(); };
+      const off = () => { lit = null; paint(); };
+      el.onmouseenter = on; el.onfocus = on; el.onmouseleave = off; el.onblur = off;
+      el.onclick = () => { textarea.focus(); textarea.setSelectionRange(+el.dataset.s, +el.dataset.e); };
+    });
+  };
+  const on = (el) => { const sp = match(evidence[+el.dataset.ev]); lit = sp ? { start: sp.start, end: sp.end } : null; items.forEach((x) => x.classList.toggle("lit", x === el)); paint(); };
+  const off = () => { lit = null; items.forEach((x) => x.classList.remove("lit")); paint(); };
   items.forEach((el) => { el.onmouseenter = () => on(el); el.onfocus = () => on(el); el.onmouseleave = off; el.onblur = off; });
-  label(); paint();
-  return { refresh() { label(); paint(); } };
+  label(); paint(); check();
+  let t; return { refresh() { label(); paint(); clearTimeout(t); t = setTimeout(check, 250); } };
 }
 
 // Moving through the queue should feel instant: while you read one draft, the next two are fetched in the background.
@@ -1762,40 +2301,45 @@ async function renderEditor(id, main, r) {
   { const ids = $$("#queue [data-q]").map((a) => +a.dataset.q), at = ids.indexOf(+id); prefetchDrafts([ids[at + 1], ids[at + 2]].filter((x) => x && !draftCache.get(x))); }
   const ct = d.contact || {};
   const isApproved = d.status === "approved";
-  const regenerating = { v: false };
-  $("#editor").innerHTML = `<div class="card email-card">
-    <div class="email-head"><span class="l">To</span><span class="row wrap">${ct.name ? `<b>${esc(ct.name)}</b> <span class="mono faint">&lt;${esc(ct.email)}&gt;</span> ${emailStatus(ct.email_status)}` : '<span class="error-text">No recipient — add a contact first</span>'}</span>
-      <span class="l">Company</span><span><a class="link" href="#/company/${d.company.id}">${esc(d.company.name)}</a> ${demoTag(d.company)} <span class="faint">· ${esc(ct.title || "")}</span></span>
-      <label class="l" for="subj">Subject</label><input id="subj" class="input email-subject" value="${esc(d.subject)}" aria-label="Subject"></div>
-    ${d.inbound ? `<div style="padding:12px 18px;border-bottom:1px solid var(--border);background:var(--surface-2)"><div class="faint small" style="margin-bottom:4px">In reply to · ${classPill(d.inbound.classification)}</div><div class="small pre muted">${esc(d.inbound.body)}</div></div>` : ""}
+  const regenerating = { v: false }, changed0 = d.body.trim() !== (d.original_body || d.body).trim() || d.subject.trim() !== (d.original_subject || d.subject).trim();
+  const okAddr = /verified|accept_all/.test((ct.email_status || "").replace("unverified", "")), fresh = state.openLetter !== d.id; state.openLetter = d.id;
+  $("#editor").innerHTML = `<div class="card email-card letter${fresh ? " rise" : ""}">
+    <div class="lt-h">${face({ name: ct.name || d.company.name }, "avatar")}<div class="lt-w">${ct.name ? `<b>${esc(ct.name)}</b><span>${ct.title ? `${esc(ct.title)}, ` : ""}<a class="link" href="#/company/${d.company.id}">${esc(d.company.name)}</a> ${demoTag(d.company)}</span><span class="lt-m">${esc(ct.email || "")}</span>`
+        : `<b>No recipient yet</b><span>Add a contact for <a class="link" href="#/company/${d.company.id}">${esc(d.company.name)}</a> first</span>`}</div>
+      ${pic(d.kind === "reply" ? "reply" : "mail", "", { size: "big" })}<span class="lt-k">${KIND_LABEL[d.kind]}</span></div>
+    ${d.inbound ? `<div class="lt-in"><small>They wrote ${classPill(d.inbound.classification)}</small><p class="pre">${esc(d.inbound.body)}</p></div>` : ""}
+    ${checkList(d.checks)}
+    <div class="lt-s"><label for="subj">Subject</label><input id="subj" class="input email-subject" value="${esc(d.subject)}"></div>
     <div class="hl-wrap"><div class="hl-back" aria-hidden="true"></div><textarea id="body" class="textarea email-body" aria-label="Email body" spellcheck="true">${esc(d.body)}</textarea></div>
-    ${d.preferences_applied?.length ? `<div style="padding:0 18px 12px" class="row wrap"><span class="faint small">From your preferences:</span>${d.preferences_applied.map((p) => `<span class="chip on">${esc(p)}</span>`).join("")}</div>` : ""}
-    <div class="email-foot"><div class="row">
-        ${d.kind === "initial" ? `<button class="btn" id="regen">${icon("wand")}Regenerate ${icon("chevron", "sm")}</button>` : ""}
-        <button class="btn danger" id="reject">Reject</button></div>
-      <div class="row"><span class="small faint" id="wc"></span><span class="kbd-hint" title="Ctrl+Enter approves & sends · J / K move through the queue"><kbd>Ctrl</kbd><kbd>Enter</kbd></span><button class="btn" id="save" disabled>Save</button>
-        ${isApproved ? `<button class="btn primary" id="send">${icon("send")}Send now</button>` : `<button class="btn" id="approve">Approve</button><button class="btn primary" id="approve-send" title="Ctrl+Enter">${icon("send")}Approve & send</button>`}</div></div></div>
-    ${isApproved ? `<div class="notice info" style="margin-top:12px">${icon("info")}<div>Approved ${relTime(d.approved_at)} but not sent. Editing it again revokes the approval.</div></div>` : ""}
-    ${d.company.is_demo ? `<p class="hint" style="margin-top:10px">${icon("info", "sm")} Demo company: sending is simulated and recorded in the outbox — no email leaves this machine.</p>` : ""}`;
+    <div class="field lt-why" id="why-ch"${changed0 ? "" : " hidden"}><label for="why-c">Why did you change it? (optional)</label><input id="why-c" class="input" maxlength="300" value="${esc(d.edit_reason || "")}" placeholder="e.g. Too formal for a small team"><span class="hint">The agent reads this before it writes a similar email.</span></div>
+    ${d.preferences_applied?.length ? `<div class="lt-pref"><span>Written your way:</span>${d.preferences_applied.map((p) => `<span class="chip on">${esc(p)}</span>`).join("")}</div>` : ""}
+    <div class="lights"><div class="light ${okAddr ? "l-ok" : ct.email ? "l-warn" : "l-bad"}"><i>${icon(okAddr ? "check" : "alert", "sm")}</i><span>${okAddr ? "Address confirmed" : ct.email ? "Address not confirmed" : "No address"}</span></div>
+      <div class="claims" id="claims" aria-live="polite"></div><div class="light l-info"><i>${icon("file", "sm")}</i><span id="wc"></span></div></div>
+    <div class="email-foot lt-f">${isApproved ? `<button class="btn primary big3d" id="send">${icon("send")}<span>Send now</span></button>` : `<button class="btn primary big3d" id="approve-send" title="Ctrl+Enter">${icon("send")}<span>Approve & send</span></button>`}
+      <div class="lt-b"><button class="btn k3" id="save" disabled>Save changes</button>${isApproved ? "" : '<button class="btn k3" id="approve">Approve, send later</button>'}
+        ${d.kind === "initial" ? `<button class="btn k3" id="regen">${icon("edit", "sm")}Write it again</button>` : ""}<button class="btn k3 danger" id="reject">${icon("x", "sm")}Reject</button></div></div></div>
+    <p class="fp-note ap-note">${icon("clock", "sm")}<span>${d.company.is_demo ? "Demo company: sending is simulated, no email leaves this machine." : "It leaves 10 seconds after you click, so you can still take it back."}${isApproved ? ` You approved this ${relTime(d.approved_at)}; editing it again needs a new approval.` : ""}</span></p>`;
 
-  const qual = d.qualification;
-  $("#why").innerHTML = `<div class="stack sticky">
-    <div class="card"><div class="card-head"><h3>Why this email</h3><span class="row">${engineTag(d.engine)}${d.confidence != null ? `<span class="meta">${pct(d.confidence)}</span>` : ""}</span></div>
-      <div class="card-body"><p class="muted small">${esc(d.rationale || "—")}</p>
-      ${d.meeting ? `<div class="notice ${d.meeting.status === "tentative" ? "warn" : "ok"}" style="margin-top:10px">${icon("calendar")}<div>${fmtIST(d.meeting.start_utc)} is held as <b>${esc(d.meeting.status)}</b>${d.meeting.simulated ? " on the demo calendar" : ""}. Sending this confirms it.</div></div>` : ""}</div>
-      ${d.evidence.length ? `<div class="evidence" style="border-top:1px solid var(--border)">${d.evidence.map((e, i) => `<div class="ev-item" tabindex="0" data-ev="${i}"><span class="ev-use small faint"></span><div class="row"><span class="tag ${e.kind}">${e.kind}</span><span class="small"><b>${esc(e.claim)}</b></span></div>${e.snippet ? `<blockquote class="small">“${esc(e.snippet)}”</blockquote>` : ""}<div class="meta">${e.source_url ? `<a class="link" href="${esc(e.source_url)}" target="_blank" rel="noopener">${esc(pagePath(e.source_url))}</a>` : ""}${e.origin === "demo" ? '<span class="tag demo">Demo</span>' : ""}</div></div>`).join("")}</div>` : ""}</div>
-    ${qual ? `<div class="card"><div class="card-head"><h3>ICP fit</h3><span class="row">${scoreCell(qual.score)}</span></div><div class="card-body"><p class="small muted">${esc(qual.rationale.split(". ")[0])}.</p>
-      <a class="link small" href="#/company/${d.company.id}" style="display:inline-block;margin-top:8px">See all ${qual.criteria.length} criteria</a></div></div>` : ""}
-    <details class="card versions"><summary class="card-head"><h3>Versions</h3><span class="meta">${d.versions.length}</span></summary><div class="list">${d.versions.slice().reverse().map((v) => `<div class="list-item"><div class="grow"><div class="title small">v${v.version} · ${v.author === "human" ? "You" : "Agent"}</div><div class="sub">${esc(v.note || "")}</div></div><span class="faint small">${relTime(v.created_at)}</span></div>`).join("")}</div></details></div>`;
+  const qual = d.qualification, host = (u) => { try { return pagePath(u).replace(/^www\./, ""); } catch { return u; } };
+  $("#why").innerHTML = `<div class="why3">
+      ${d.meeting ? `<div class="notice ${d.meeting.status === "tentative" ? "warn" : "ok"}">${icon("calendar")}<div>${fmtIST(d.meeting.start_utc)} is held as <b>${esc(d.meeting.status)}</b>${d.meeting.simulated ? " on the demo calendar" : ""}. Sending this confirms it.</div></div>` : ""}
+      ${d.evidence.length ? `<section><h3>Where each fact comes from</h3><div class="facts3">${d.evidence.map((e, i) => `<div class="ev-item fact3" tabindex="0" data-ev="${i}"><p class="ev-use"></p>
+          <div class="win"><div class="win-b"><i></i><i></i><i></i>${e.source_url ? `<a href="${esc(e.source_url)}" target="_blank" rel="noopener">${esc(host(e.source_url))}${icon("external", "sm")}</a>` : "<span>No link</span>"}</div>
+            <div class="win-x">${e.snippet ? `<blockquote>“${esc(e.snippet)}”</blockquote>` : ""}<small>${esc(e.claim)}${e.kind === "fact" ? "" : ". This is the agent's reading, not stated on the page"}${e.origin === "demo" ? " (demo page)" : ""}</small></div></div></div>`).join("")}</div></section>` : ""}
+      ${qual ? (() => { const th = +((qual.rationale || "").match(/(\d+) threshold/) || [])[1] || +state.meta?.icp_threshold || 65, ok = qual.score >= th; return `<section class="fit3">${ring(qual.score, th, qual.decision)}<div><h3>${ok ? "A good fit" : "Below your pass mark"}</h3><p>You asked for at least ${th}.</p>
+        <a class="link" href="#/company/${d.company.id}">See all ${qual.criteria.length} rules</a></div></section>`; })() : ""}
+      <details class="how3"><summary><span>How it was written</span>${icon("chevron", "sm")}</summary><div><p>${esc(d.rationale || "No notes for this one.")}</p>
+        <p>${d.engine === "rules" ? "Written by the built-in rules" : d.engine ? "Written by Groq" : "Written by the agent"}${d.confidence != null ? `, ${pct(d.confidence)} sure` : ""}.</p>
+        <ul>${d.versions.slice().reverse().map((v) => `<li><b>Version ${v.version}, ${v.author === "human" ? "you" : "the agent"}</b><span>${v.note ? `${esc(v.note)}, ` : ""}${relTime(v.created_at)}</span></li>`).join("")}</ul></div></details></div>`;
 
   const subj = $("#subj"), body = $("#body"), save = $("#save");
   const wc = () => {
     $("#wc").textContent = `${(body.value.match(/\b[\w'’-]+\b/g) || []).length} words`;
-    body.style.height = "auto"; body.style.height = `${Math.max(320, body.scrollHeight + 4)}px`;
+    body.style.height = "auto"; body.style.height = `${Math.max(240, body.scrollHeight + 4)}px`;
   };
   wc();
-  const evidenceLink = linkEvidence(body, d.evidence);
-  const markDirty = () => { state.dirty = subj.value !== d.subject || body.value !== d.body; save.disabled = !state.dirty; wc(); evidenceLink.refresh(); };
+  const evidenceLink = linkEvidence(body, d.evidence, d.company.name);
+  const markDirty = () => { state.dirty = subj.value !== d.subject || body.value !== d.body; save.disabled = !state.dirty; $("#why-ch").hidden = !(state.dirty || changed0); wc(); evidenceLink.refresh(); };
   subj.oninput = markDirty; body.oninput = markDirty;
   // Sending answers the click with a brief exit (the email lifts away, its queue row folds shut) and the next draft
   // appears at once. Rejecting drops the card instead. Kept short: this runs once per draft, dozens of times.
@@ -1803,7 +2347,7 @@ async function renderEditor(id, main, r) {
     state.dirty = false; draftCache.clear();
     state.review = state.review || { done: 0 }; state.review.done += 1; // progress shown in the queue header
     state.review[how] = (state.review[how] || 0) + 1;  // send / approve / discard, for the end-of-queue summary
-    await Promise.all([motionOut($("#editor > .card"), how === "send" ? "send-away" : "discard"), motionOut($("#queue .selected"), "leaving")]);
+    await Promise.all([motionOut($("#editor > .card"), "discard"), motionOut($("#queue .selected"), "env-away", 460)]);
     toast(msg, "ok", action);
     const kind = r.query.kind; history.replaceState(null, "", `#/approvals${kind ? `?kind=${kind}` : ""}`);
     await pageApprovals(main, { ...r, query: kind ? { kind } : {} });
@@ -1812,20 +2356,48 @@ async function renderEditor(id, main, r) {
   const sentMsg = (res) => `${d.kind === "reply" ? "Reply" : "Email"} sent to ${who}${res.delivery === "simulated" ? " (simulated: demo outbox)" : ""}. ${d.meeting ? "The meeting is confirmed." : "If they don't reply, a follow-up draft will appear here."}`;
   const convo = { label: "View conversation", href: `#/inbox?c=${d.company.id}` };
 
-  save.onclick = () => withBusy(save, async () => { await api("PUT", `/api/drafts/${id}`, { subject: subj.value, body: body.value }); state.dirty = false; draftCache.clear(); toast("Draft saved"); await renderEditor(id, main, r); });
+  save.onclick = () => withBusy(save, async () => { const said = why(); await api("PUT", `/api/drafts/${id}`, { subject: subj.value, body: body.value }); if (said.reason) await api("POST", `/api/drafts/${id}/edit-reason`, said); state.dirty = false; draftCache.clear(); toast("Draft saved"); await renderEditor(id, main, r); });
   // Sending can't be undone (the email has left), so the button confirms it plainly instead of offering Undo.
+  // Approve & send: the email enters the 10-second send window and the next draft opens straight away
+  const queueSend = async (btn, run) => {
+    const key = `d${id}`, payload = { subject: subj.value, body: body.value, ...why() };
+    await doneMorph(btn, "Sending in 10s");
+    scheduleSend({ key, who, run: () => run(payload),
+      onSent: (res) => d.meeting && d.meeting.status !== "cancelled"
+        ? celebrateBooking({ company: d.company.name, start: d.meeting.start_utc, meetingId: d.meeting.id, simulated: d.meeting.simulated, note: "Reply sent · intro call confirmed" })
+        : toast(sentMsg(res), "ok", convo),
+      onUndo: () => { if (state.review?.done) { state.review.done -= 1; state.review.send = Math.max(0, (state.review.send || 0) - 1); }
+        draftCache.clear(); if (location.hash.startsWith("#/approvals")) { const want = `#/approvals?draft=${id}`; if (location.hash === want) route(); else location.hash = want; } } });
+    state.dirty = false; draftCache.clear();
+    state.review = state.review || { done: 0 }; state.review.done += 1; state.review.send = (state.review.send || 0) + 1;
+    await mailAway();
+    const kind = r.query.kind; history.replaceState(null, "", `#/approvals${kind ? `?kind=${kind}` : ""}`);
+    await pageApprovals(main, { ...r, query: kind ? { kind } : {} });
+  };
+  const redraw = async () => { draftCache.clear(); await renderEditor(id, main, r); };
+  const why = () => { const v = $("#why-c")?.value.trim(); return v && !$("#why-ch").hidden ? { reason: v } : {}; };
+  const saveEdits = async () => { if (state.dirty) { await api("PUT", `/api/drafts/${id}`, { subject: subj.value, body: body.value }); state.dirty = false; draftCache.clear(); } };
+  $$("#editor [data-fix]").forEach((b) => b.onclick = () => withBusy(b, () => runFix(d, d.checks[+b.dataset.fix], { before: saveEdits, after: redraw })));
+  // the server refuses an email that fails a check, so say it now rather than after the countdown
+  const clear = async () => {
+    if (state.dirty) { await saveEdits(); d.checks = (await api("GET", `/api/drafts/${id}`)).checks; if (firstStop(d.checks)) await redraw(); }
+    const stop = firstStop(d.checks); if (!stop) return true;
+    toast(`${stop.title}. Fix it, then send.`, "error"); const box = $("#editor .checks"); box?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" }); $("[data-fix]", box || document)?.focus({ preventScroll: true });
+    return false;
+  };
   const approve = (send, btn) => async () => {
-    const res = await api("POST", `/api/drafts/${id}/approve`, { subject: subj.value, body: body.value, send });
-    await doneMorph(btn, send ? (res.delivery === "simulated" ? "Sent (demo)" : "Sent") : "Approved");
-    await after(send ? sentMsg(res) : `Approved. It stays in the queue until you send it.`, send ? "send" : "approve", send ? convo : null);
+    if (!(await clear())) return;
+    if (send) return queueSend(btn, (p) => api("POST", `/api/drafts/${id}/approve`, { ...p, send: true }));
+    await api("POST", `/api/drafts/${id}/approve`, { subject: subj.value, body: body.value, ...why(), send: false });
+    await doneMorph(btn, "Approved");
+    await after(`Approved. It stays in the queue until you send it.`, "approve", null);
   };
   $("#approve") && ($("#approve").onclick = (e) => withBusy(e.currentTarget, approve(false, e.currentTarget)));
   $("#approve-send") && ($("#approve-send").onclick = (e) => withBusy(e.currentTarget, approve(true, e.currentTarget)));
   $("#send") && ($("#send").onclick = (e) => { const btn = e.currentTarget; withBusy(btn, async () => {
     if (state.dirty) throw new Error("You edited this approved email. Approve the new version first, then send it.");
-    const res = await api("POST", `/api/drafts/${id}/send`);
-    await doneMorph(btn, res.delivery === "simulated" ? "Sent (demo)" : "Sent");
-    await after(sentMsg(res), "send", convo);
+    if (!(await clear())) return;
+    await queueSend(btn, () => api("POST", `/api/drafts/${id}/send`));
   }); });
   $("#reject").onclick = () => modal({ title: "Reject this draft?", desc: "It stays on record. You can regenerate a new version afterwards.", danger: true, confirm: "Reject",
     body: `<div class="field"><label for="why-r">Reason (optional)</label><input id="why-r" class="input" placeholder="e.g. Wrong angle for this company"></div>`,
@@ -1835,10 +2407,10 @@ async function renderEditor(id, main, r) {
         { label: "Open company", href: `#/company/${d.company.id}` }]); } });
   $("#regen")?.addEventListener("click", (e) => openMenu(e.currentTarget, [
     { hint: "Rewrite with an instruction (your learned preferences still apply)" },
-    ...[["shorter", "Make it shorter"], ["stronger", "Stronger personalization"], ["warmer", "Warmer tone"], ["formal", "More formal"], [null, "Just regenerate"]]
-      .map(([k, l]) => ({ label: l, icon: "wand", onClick: () => regenerate(k) }))]));
+    ...[["shorter", "Make it shorter", "shorter"], ["stronger", "Stronger personalization", "radar"], ["warmer", "Warmer tone", "warm"], ["formal", "More formal", "formal"], [null, "Just write it again", "refresh"]]
+      .map(([k, l, ic]) => ({ label: l, icon: ic, onClick: () => regenerate(k) }))]));
   async function regenerate(instruction) {
-    if (state.dirty && !confirm("Regenerating replaces your unsaved edits. Continue?")) return;
+    if (state.dirty && !(await ask("Replace your edits?", "A new version is written, and the edits you have not saved are lost.", "Write a new version"))) return;
     state.dirty = false; regenerating.v = true;
     $("#editor .card").style.opacity = ".55";
     try {
@@ -1848,9 +2420,10 @@ async function renderEditor(id, main, r) {
         const nd = await api("GET", `/api/drafts/${id}`);
         if (nd.versions.length > d.versions.length || nd.status !== d.status) { toast("New version ready"); return renderEditor(id, main, r); }
       }
-      toast("Still working — check back in a moment", "error");
+      toast("Still working. Check back in a moment", "error");
     } catch (e) { toast(e.message, "error"); $("#editor .card").style.opacity = "1"; }
   }
+  if (r.query.rewrite && $("#regen")) { r.query.rewrite = ""; history.replaceState(null, "", `#/approvals?draft=${id}`); setTimeout(() => $("#regen")?.click(), 60); }
   body.onkeydown = subj.onkeydown = (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); ($("#approve-send") || $("#send"))?.click(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!save.disabled) save.click(); }
@@ -1859,221 +2432,252 @@ async function renderEditor(id, main, r) {
 }
 
 // ------------------------------------------------------------------ Inbox
+// Inbox tabs follow what the prospect meant, so the replies worth acting on come first.
+const INBOX_TABS = [
+  ["needs", "Needs you", (it) => it.pending_drafts.length || (it.last_inbound?.needs_human && it.company.status === "replied") || it.company.status === "follow_up_due"],
+  ["interested", "Interested", (it) => ["interested", "meeting_requested", "meeting_proposed", "reschedule_requested"].includes(it.last_inbound?.classification)],
+  ["questions", "Questions & objections", (it) => ["objection", "product_question", "unclear"].includes(it.last_inbound?.classification)],
+  ["notnow", "Not now", (it) => ["not_interested", "out_of_office", "unsubscribe"].includes(it.last_inbound?.classification)],
+  ["awaiting", "Awaiting reply", (it) => !it.last_inbound],
+  ["all", "All", () => true],
+];
+const OLD_INBOX_TAB = { needs_action: "needs", replied: "interested" };
+// times the agent offered in a reply draft are its bullet lines ("• Tue 23 Dec, 11:00 AM IST")
+const offeredTimes = (body) => (body || "").split("\n").map((l) => l.trim()).filter((l) => l.startsWith("•")).map((l) => l.replace(/^•\s*/, ""));
+
+// An offered time ("Wed 23 Dec, 10:00 IST") as a small calendar page
+const timePage = (t, on = false) => { const m = t.match(/(\w{3})\w*,? (\d{1,2}) (\w{3})\w*,? (\d{1,2}:\d{2})/); return m ? `<span class="tp${on ? " on" : ""}" role="img" aria-label="${esc(t)}"><span class="calp"><i>${m[3]}</i><b>${m[2]}</b><small>${m[1]}</small></span><b>${m[4]}</b></span>` : `<span class="chip on">${icon("calendar", "sm")}${esc(t)}</span>`; };
+
 async function pageInbox(main, r) {
-  const filter = r.query.f || "all";
-  const items = await api("GET", `/api/inbox?filter=${filter === "all" ? "all" : filter}`);
+  const all = await api("GET", "/api/inbox?filter=all");
+  const counts = Object.fromEntries(INBOX_TABS.map(([k, , f]) => [k, all.filter(f).length]));
+  let filter = OLD_INBOX_TAB[r.query.f] || r.query.f || (counts.needs ? "needs" : "all");
+  if (!INBOX_TABS.some(([k]) => k === filter)) filter = "all";
+  const items = all.filter(INBOX_TABS.find(([k]) => k === filter)[2]);
   const sel = items.find((x) => x.company.id === +r.query.c) || items[0];
-  main.innerHTML = page(head("Inbox", "Conversations with contacted prospects. The agent classifies each reply and proposes the next step; you approve anything it sends."),
-    `<section class="card work"><div class="work-tabs" role="tablist">${[["all", "All"], ["needs_action", "Needs action"], ["replied", "Replied"], ["awaiting", "Awaiting reply"]].map(([k, l]) => `<button role="tab" class="${filter === k ? "active" : ""}" data-f="${k}">${l}</button>`).join("")}</div>
-    <div class="work-head"><h3>Conversations</h3><span class="faint small">${plural(items.length, "company")}</span></div>
-    ${items.length ? `<div class="split" style="padding:8px 16px 16px"><div class="wlist sticky">${items.map((it) => {
-      const last = it.messages[it.messages.length - 1];
-      return `<a class="witem ${sel && it.company.id === sel.company.id ? "selected" : ""}" href="#/inbox?f=${filter}&c=${it.company.id}">${face({ name: it.company.name }, "avatar")}<div style="min-width:0">
-        <div class="title">${esc(it.company.name)}</div>
-        <div class="sub">${last.direction === "out" ? "You: " : ""}${esc(last.body.replace(/\s+/g, " ").slice(0, 80))}</div>
-        <div class="row" style="margin-top:6px;gap:6px">${it.company.status === "meeting_booked" ? statusPill("meeting_booked", "Meeting booked") : it.company.opted_out ? statusPill("opted_out", "Opted out") : it.last_inbound ? classPill(it.last_inbound.classification) : '<span class="pill plain">Awaiting reply</span>'}${it.pending_drafts.length ? '<span class="pill accent">Draft ready</span>' : ""}${demoTag(it.company)}</div></div><span class="faint small nowrap" style="align-self:start">${relTime(last.created_at)}</span></a>`;
-    }).join("")}</div><div id="conv"></div></div></section>`
-      : `<div class="work-body single">${empty({ ic: "inbox", title: filter === "all" ? "No conversations yet" : "Nothing here", text: filter === "all" ? "Approved emails you send appear here, along with prospects' replies." : "Try another filter." })}</div></section>`}`);
+  const TRAY_IC = { needs: "mailalert", interested: "available", questions: "question", notnow: "clock", awaiting: "mailclock", all: "people" };
+const TRAY = { needs: "#e59a2c", interested: "#23a86f", questions: "#8468e0", notnow: "#7c90b5", awaiting: "#3f7df0", all: "#5b86c9" };
+  const stand = (it) => it.pending_drafts.length ? ["Answer ready for you", "#e59a2c"] : it.company.opted_out ? ["Opted out", "#7c90b5"] : it.company.status === "meeting_booked" ? ["Meeting booked", "#23a86f"]
+    : it.last_inbound ? [CLASS_LABEL[it.last_inbound.classification] || "Being read", "#8468e0"] : ["Waiting for their reply", "#3f7df0"];
+  main.innerHTML = page(head("Inbox", "Everyone you emailed, and what they said. The agent writes each answer; you decide what goes out."),
+    `<div class="trays" role="tablist" aria-label="Conversations">${INBOX_TABS.filter(([k]) => counts[k] || k === "all" || k === filter).map(([k, l]) => `<button type="button" role="tab" class="pl${filter === k ? " on" : ""}" aria-selected="${filter === k}" style="--t:${TRAY[k]}" data-f="${k}">${pic(TRAY_IC[k] || "mail", "", { size: "big" })}<b>${counts[k]}</b><span>${k === "awaiting" ? "Waiting for reply" : k === "all" ? "Everyone" : l}</span></button>`).join("")}</div>
+    ${items.length ? `<div class="ib${items.length > 1 ? "" : " one"}">${items.length > 1 ? `<nav class="dis" aria-label="Conversations">${items.map((it) => { const last = it.messages[it.messages.length - 1], [say, c] = stand(it), on = sel && it.company.id === sel.company.id;
+      return `<a class="di cv${on ? " selected" : ""}" href="#/inbox?f=${filter}&c=${it.company.id}"${on ? ' aria-current="true"' : ""}>${face({ name: it.company.name }, "avatar")}<span class="di-t"><b>${esc(it.company.name)}${it.company.is_demo ? ' <em class="tag demo">Demo</em>' : ""}</b><small>${last.direction === "out" ? "You: " : ""}${esc(last.body.replace(/\s+/g, " ").slice(0, 70))}</small><span class="cv-s" style="--q:${c}">${esc(say)}<time>${relTime(last.created_at)}</time></span></span></a>`;
+    }).join("")}</nav>` : ""}<div id="conv"></div></div>`
+      : `<section class="card"><div class="work-body single">${empty({ ic: "inbox", title: filter === "all" ? "No conversations yet" : "Nothing here", text: filter === "all" ? "Approved emails you send appear here, along with prospects' replies." : "Try another pile." })}</div></section>`}`);
   $$("[data-f]").forEach((b) => b.onclick = () => location.hash = `#/inbox?f=${b.dataset.f}`);
   if (!sel) { state.live = null; return; }
   const c = sel.company;
-  const reload = () => pageInbox(main, { ...r, query: { ...r.query, c: c.id } });
+  const reload = () => pageInbox(main, { ...r, query: { f: filter, c: c.id } });
   const canFollow = ["sent", "follow_up_due", "nurture"].includes(c.status) && !sel.pending_drafts.length;
-  $("#conv").innerHTML = `<div class="card"><div class="card-head"><div><h3><a href="#/company/${c.id}">${esc(c.name)}</a> ${demoTag(c)}</h3><div class="small muted">${c.contact ? `${esc(c.contact.name)} · ${esc(c.contact.title)}` : ""}</div></div>
-      <div class="row">${statusPill(c.status, c.status_label)}</div></div>
-    <div class="card-body"><div class="row between wrap conv-next"><span class="muted small">Next: <b style="color:var(--text)">${esc(c.next_action || "—")}</b>${c.follow_up_due ? ` · follow-up due ${relTime(c.follow_up_due)}` : ""}</span>
-      <div class="actions">${sel.pending_drafts.map((p) => `<a class="btn primary sm" href="#/approvals?draft=${p.id}">${icon("mailcheck", "sm")}Review ${KIND_LABEL[p.kind].toLowerCase()}</a>`).join("")}
-        ${canFollow ? '<button class="btn sm" id="fu">Draft follow-up</button>' : ""}${c.opted_out ? "" : `<button class="btn sm" id="sim">${icon("inbox", "sm")}Simulate reply</button>`}</div></div>
-      ${thread(sel.messages)}</div></div>`;
+  const li = sel.last_inbound, dr = sel.pending_drafts.find((p) => p.kind === "reply") || sel.pending_drafts[0];
+  const times = dr ? offeredTimes(dr.body) : [], held = dr?.meeting && dr.meeting.status !== "cancelled" ? dr.meeting : null;
+  const sending = dr && outbox.has(`d${dr.id}`);
+  // the conversation as three steps: what they said, your answer, and what happens after it
+  const step = (n, title, inner, side = "") => `<section class="fp-s"><span class="fp-no">${n}</span><div><div class="fp-h"><h4>${title}</h4>${side}</div>${inner}</div></section>`;
+  const lastIn = [...sel.messages].reverse().find((m) => m.direction === "in"), lastOut = [...sel.messages].reverse().find((m) => m.direction === "out");
+  const first = (c.contact?.name || "They").split(" ")[0], sureOf = li?.confidence != null ? `, ${pct(li.confidence)} sure` : "";
+  const quote = (m) => `<div class="say">${face({ name: m.direction === "in" ? c.contact?.name || c.name : "Alex Sprinto" }, "avatar")}<div class="say-b"><p class="pre">${esc(m.body)}</p><time>${fmtDateTime(m.created_at)}${m.delivery === "inbound-simulated" ? ", simulated reply" : m.delivery === "simulated" ? ", simulated send" : ""}</time></div></div>`;
+  const one = lastIn ? step(1, `${esc(first)} replied`, `${quote(lastIn)}${li?.classification ? `<p class="mean">${icon("check", "sm")}<span>The agent read this as <b>${esc((CLASS_LABEL[li.classification] || li.classification).toLowerCase())}</b>${sureOf}${li.why_words ? `, because they wrote “${esc(li.why_words)}”` : ""}</span></p>${li.doubt ? `<p class="mean pv-doubt">${icon("alert", "sm")}<span>It was not certain, so it left this to you: ${esc(li.doubt.charAt(0).toLowerCase() + li.doubt.slice(1))}</span></p>` : ""}` : '<p class="mean">The agent is reading this now</p>'}`)
+    : step(1, "You wrote first", `<p>${lastOut ? `“${esc(lastOut.subject || "Your email")}”, sent ${relTime(lastOut.created_at)}. No reply yet.` : "Nothing sent yet."}</p>`);
+  const two = dr ? step(2, dr.kind === "reply" ? "Your answer is ready" : "A follow-up is ready", `<div class="ans">
+      ${held ? `<div class="tps"><p>${held.status === "tentative" ? "This time is held until you send" : "This time is confirmed"}</p><div>${timePage(fmtIST(held.start_utc), true)}</div></div>` : times.length ? `<div class="tps"><p>${times.length > 1 ? `${esc(first)} picks one of these` : "The time you offer"}</p><div>${times.map((t) => timePage(t)).join("")}</div></div>` : ""}
+      <div class="ans-l pre">${esc(dr.body)}</div>
+      ${sending ? "" : checkList(dr.checks)}
+      ${sending ? `<p class="mean">${icon("send", "sm")}<span>Sending. You can still undo it in the corner for a few seconds.</span></p>`
+        : `<div class="ans-a"><button class="btn primary big3d" id="send-ans">${icon("send")}<span>${held && held.status === "tentative" ? `Send & book ${esc(fmtIST(held.start_utc).replace(" IST", ""))}` : `Send to ${esc(first)}`}</span></button><a class="btn k3" href="#/approvals?draft=${dr.id}">${icon("edit", "sm")}Edit first</a></div>`}</div>`)
+    : step(2, c.opted_out ? "They opted out" : canFollow ? "No answer yet" : "Nothing to answer", c.opted_out ? "<p>Nothing more will be sent to them.</p>" : canFollow ? `<p>Give them a gentle nudge. You review it before it goes.</p><button class="btn k3" id="fu">${icon("edit", "sm")}Draft a follow-up</button>` : "<p>You are up to date with this person.</p>");
+  const three = step(3, "What happens next", `<p><b>${esc(c.next_action || "Nothing planned")}</b>${c.follow_up_due ? `, follow-up due ${relTime(c.follow_up_due)}` : ""}</p><div class="next-a">${sel.pending_drafts.filter((p) => p !== dr).map((p) => `<a class="btn k3" href="#/approvals?draft=${p.id}">${icon("mailcheck", "sm")}Review ${KIND_LABEL[p.kind].toLowerCase()}</a>`).join("")}
+      ${c.opted_out ? "" : `<button class="btn k3" id="sim">${icon("inbox", "sm")}Simulate a reply</button>`}${c.is_demo ? `<button class="btn k3" id="again">${icon("refresh", "sm")}Start again</button>` : ""}</div>`);
+  $("#conv").innerHTML = `<section class="card cvx"><header class="cvx-h">${face({ name: c.contact?.name || c.name }, "avatar")}<div><h3>${esc(c.contact?.name || c.name)}</h3><p>${c.contact?.title ? `${esc(c.contact.title)}, ` : ""}<a class="link" href="#/company/${c.id}">${esc(c.name)}</a> ${demoTag(c)}</p></div>${c.status === "meeting_booked" ? '<span class="pill green">Meeting booked</span>' : ""}</header>
+    <div class="fp">${one}${two}${three}</div>
+    <details class="how3 convo"${state.convoOpen ? " open" : ""}><summary><span>Whole conversation <b class="n3">${sel.messages.length}</b></span>${icon("chevron", "sm")}</summary>${thread(sel.messages)}</details></section>`;
+  $(".convo").ontoggle = (e) => { state.convoOpen = e.currentTarget.open; };
+  const fixing = dr && { id: dr.id, contact_id: dr.contact_id, contact: c.contact, company: c };
+  $$(".ans [data-fix]").forEach((b) => b.onclick = () => withBusy(b, () => runFix(fixing, dr.checks[+b.dataset.fix], { after: reload })));
+  $("#send-ans")?.addEventListener("click", (e) => withBusy(e.currentTarget, async () => {
+    const stop = firstStop(dr.checks); if (stop) { toast(`${stop.title}. Fix it, then send.`, "error"); return; }
+    const who = c.contact?.name || c.name, key = `d${dr.id}`;
+    scheduleSend({ key, who, run: () => dr.status === "approved" ? api("POST", `/api/drafts/${dr.id}/send`) : api("POST", `/api/drafts/${dr.id}/approve`, { send: true }),
+      onSent: (res) => { if (held) celebrateBooking({ company: c.name, start: held.start_utc, meetingId: held.id, simulated: held.simulated, note: "Answer sent · intro call confirmed" });
+        else toast(`Answer sent to ${who}${res.delivery === "simulated" ? " (simulated: demo outbox)" : ""}.`); if (location.hash.startsWith("#/inbox")) reload(); },
+      onUndo: () => { if (location.hash.startsWith("#/inbox")) reload(); } });
+    reload();
+  }));
   $("#sim")?.addEventListener("click", () => simulateReplyModal(c, reload));
+  $("#again")?.addEventListener("click", () => restartPractice(c, () => { location.hash = "#/inbox?f=all"; }));
   $("#fu")?.addEventListener("click", (e) => withBusy(e.currentTarget, async () => { const res = await api("POST", `/api/companies/${c.id}/follow-up`); toast("Follow-up drafted"); location.hash = `#/approvals?draft=${res.draft_id}`; }));
   state.live = async () => { if (sel.messages.some((m) => m.direction === "in" && !m.classification) || agentsBusy()) await reload(); };
 }
 
 // ------------------------------------------------------------------ Meetings
-async function pageMeetings(main) {
+// A prep brief for an intro call. Nothing is invented: each line comes from the conversation, the research evidence or
+// the ICP check, and carries a chip naming its source. The agenda and questions are labelled as the agent's suggestions.
+const WHY_NOW_CATS = ["funding", "audit_prep", "hiring_sales", "expansion", "security_review", "hiring", "compliance"];
+async function openBrief(m) {
+  const d = await api("GET", `/api/companies/${m.company_id}`);
+  const c = d.company, q = d.qualification, ct = d.contacts.find((x) => x.is_primary) || d.contacts[0];
+  const src = (label, href) => href ? `<a class="src" href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>` : `<span class="src">${esc(label)}</span>`;
+  const firstIn = d.messages.find((x) => x.direction === "in");
+  const theirReply = [...d.messages].reverse().find((x) => x.direction === "in" && ["interested", "meeting_requested", "meeting_proposed", "reschedule_requested"].includes(x.classification)) || firstIn;
+  const opener = firstIn ? [...d.messages].filter((x) => x.direction === "out" && x.id < firstIn.id).pop() : d.messages.find((x) => x.direction === "out");
+  const snip = (t, n = 220) => { const x = (t || "").replace(/\s+/g, " ").trim(); return x.length > n ? x.slice(0, n).replace(/\s+\S*$/, "") : x; };
+  const signals = d.evidence.filter((e) => e.kind === "fact" && WHY_NOW_CATS.includes(e.category)).sort((a, b) => WHY_NOW_CATS.indexOf(a.category) - WHY_NOW_CATS.indexOf(b.category)).slice(0, 4);
+  const timing = signals.find((e) => !["funding", "compliance"].includes(e.category)) || signals[0];
+  const crit = q?.criteria || [];
+  const open = crit.filter((x) => x.status === "unknown" || x.status === "partial");
+  const objections = d.messages.filter((x) => x.direction === "in" && ["objection", "product_question"].includes(x.classification));
+  const day = (iso) => iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) : "";
+  const sec = (title, rows) => rows.length ? `<section class="brief-sec"><h4>${title}</h4><ul>${rows.join("")}</ul></section>` : "";
+  const li = (html, source) => `<li><span>${html}</span>${source || ""}</li>`;
+  const why = [
+    ...(opener ? [li(`You wrote: “${esc(snip(opener.body, 160))}”`, src(`Your email · ${day(opener.created_at)}`))] : []),
+    ...(theirReply ? [li(`They replied: “${esc(snip(theirReply.body))}”`, src(`Their reply · ${day(theirReply.created_at)}`))] : []),
+  ];
+  const who = ct ? [li(`<b>${esc(ct.name)}</b>, ${esc(ct.title || "")}${ct.email ? ` · <span class="mono">${esc(ct.email)}</span>` : ""}`, src(ct.source === "manual" ? "Added by you" : `Contact search · ${pct(ct.confidence)} sure`, ct.profile_url))] : [];
+  const account = [
+    ...(c.product ? [li(`What they sell: ${esc(c.product)}`, src("Research"))] : []),
+    ...(c.funding_stage && !signals.some((e) => e.category === "funding") ? [li(`Funding stage: <b>${esc(c.funding_stage)}</b>`, src("Research"))] : []),
+    ...signals.map((e) => li(e.claim.toLowerCase().startsWith((CAT_LABEL[e.category] || e.category).toLowerCase()) ? esc(e.claim) : `${esc(CAT_LABEL[e.category] || e.category)}: ${esc(e.claim)}`, src(`${pagePath(e.source_url) || "Their site"} · ${day(e.observed_at)}`, e.source_url))),
+    ...(q ? [li(`ICP score <b>${Math.round(q.score)}</b>: ${crit.filter((x) => x.status === "met").map((x) => esc(x.label)).join(", ") || "no criteria fully met"}`, src("ICP check"))] : []),
+  ];
+  const agenda = [
+    li(timing ? `Open on their timing: ${esc(timing.claim)}` : "Open on why they replied, in their words", src("Agent suggestion")),
+    li("Hear how they run compliance today: tools, people, the next audit date", src("Agent suggestion")),
+    li("Show the one part of Sprinto that matches what they asked about, then agree a next step", src("Agent suggestion")),
+  ];
+  const questions = open.slice(0, 4).map((x) => li(`${esc(x.label)}? ${x.status === "unknown" ? "Their website didn't say." : "Only partly clear from their website."}`, src("Gap in the ICP check")));
+  const risks = [
+    ...objections.map((x) => li(`They raised ${x.classification === "objection" ? "an objection" : "a question"}: “${esc(snip(x.body, 140))}”`, src(`Their reply · ${day(x.created_at)}`))),
+    ...(ct && !/verified/.test(ct.email_status || "") ? [li("Their email address isn't verified", src("Contact search"))] : []),
+    ...(q && q.decision !== "qualified" ? [li(`Fit is “${esc(q.decision.replace("_", " "))}”, not qualified`, src("ICP check"))] : []),
+  ];
+  modal({ title: `Prep brief: ${m.company}`, ic: "doc", wide: true, confirm: "", cancel: "Close",
+    desc: `${esc(fmtIST(m.start_utc))} · 30 min${m.contact_name ? ` · with ${esc(m.contact_name)}` : ""}. Every line names its source. Nothing here was sent to anyone.`,
+    body: `<div class="brief">${sec("Why they booked", why) || '<p class="muted small">No emails on record for this company yet.</p>'}${sec("Who you're meeting", who)}${sec("The account", account)}
+      ${sec("Suggested agenda", agenda)}${sec("Questions to ask", questions)}${sec("Watch out for", risks)}
+      <div class="dlg-pick"><a class="btn k3" href="#/company/${c.id}">Open company</a><a class="btn k3" href="#/inbox?c=${c.id}">Open conversation</a></div></div>` });
+}
+
+async function pageMeetings(main, r, again = false) {
   const [data, companies, busy] = await Promise.all([api("GET", "/api/meetings"), api("GET", "/api/companies?status=sent,replied,meeting_pending,meeting_booked,nurture,follow_up_due&sort=name"), api("GET", "/api/calendar/busy?days=9")]);
   const now = Date.now();
   const upcoming = data.meetings.filter((m) => m.status !== "cancelled" && new Date(m.end_utc).getTime() > now);
   const past = data.meetings.filter((m) => !upcoming.includes(m));
   const rules = data.rules;
-  const meetingRow = (m, actions = true) => `<div class="list-item"><div style="width:62px;text-align:center;border:1px solid var(--border);border-radius:8px;padding:4px 0;flex:none">
-      <div class="faint small">${new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", month: "short" }).format(new Date(m.start_utc))}</div><div style="font-size:18px;font-weight:600;line-height:1.1">${new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "numeric" }).format(new Date(m.start_utc))}</div></div>
-    <div class="grow"><div class="title"><a href="#/company/${m.company_id}">${esc(m.company)}</a> ${m.is_demo ? '<span class="tag demo">Demo</span>' : ""}</div>
-      <div class="sub">${fmtIST(m.start_utc)} · 30 min${m.contact_name ? ` · ${esc(m.contact_name)}, ${esc(m.contact_title || "")}` : ""}</div>
-      <div class="row" style="margin-top:6px;gap:6px"><span class="pill ${{ confirmed: "green", tentative: "amber", cancelled: "" }[m.status]}">${m.status === "tentative" ? "Tentative — awaiting confirmation email" : esc(MEETING_LABEL[m.status] || m.status)}</span>${m.simulated ? '<span class="tag sim" title="Booked on the demo calendar; no real calendar event was created">Simulated</span>' : '<span class="tag">Google Calendar</span>'}</div></div>
-    ${actions && m.status !== "cancelled" ? `<div class="row"><button class="btn sm" data-resched="${m.id}">Reschedule</button><button class="btn sm danger" data-cancelm="${m.id}">Cancel</button></div>` : ""}</div>`;
+  const calPage = (iso) => { const f = (o) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", ...o }).format(new Date(iso));
+    return `<span class="calp" aria-hidden="true"><i>${f({ month: "short" })}</i><b>${f({ day: "numeric" })}</b><small>${f({ weekday: "short" })}</small><span class="cp-f"></span></span>`; };
+  const hmIST = (iso) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+  const inDays = (iso) => { const n = Math.round((Date.parse(istOf(iso).day) - Date.parse(istOf(new Date().toISOString()).day)) / 86400000); return n < 0 ? "" : n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`; };
+  const meetingRow = (m, actions = true) => `<article class="call ${m.status}">${calPage(m.start_utc)}
+    <div class="call-x"><h4><a href="#/company/${m.company_id}">${esc(m.company)}</a><span class="pill ${{ confirmed: "green", tentative: "amber", cancelled: "" }[m.status]}">${m.status === "tentative" ? "Waiting for them to confirm" : esc(MEETING_LABEL[m.status] || m.status)}</span></h4>
+      <p class="call-t">${icon("calendar", "sm")}<span><b>${hmIST(m.start_utc)} to ${hmIST(m.end_utc)} IST</b>${actions && inDays(m.start_utc) ? `, ${inDays(m.start_utc)}` : ""}</span></p>
+      ${m.contact_name ? `<p>${icon("user", "sm")}<span>${esc(m.contact_name)}${m.contact_title ? `, ${esc(m.contact_title)}` : ""}</span></p>` : ""}
+      ${m.status !== "cancelled" ? `<p>${icon("check", "sm")}<span>${m.booked_by === "prospect" ? "They picked this time themselves" : "You booked this"}${m.invited_at ? ", invitation sent" : ""}</span></p>` : ""}${m.video_link && actions ? `<p>${icon("external", "sm")}<a class="link" href="${esc(m.video_link)}" target="_blank" rel="noopener">Join the video call</a></p>` : ""}
+      ${m.is_demo || m.simulated ? `<p class="call-d">${m.simulated ? "Demo calendar: no real invite was sent" : "Demo company"}</p>` : ""}</div>
+    ${actions && m.status !== "cancelled" ? `<div class="call-a"><button class="btn k3 primary" data-brief="${m.id}">${icon("file", "sm")}Prep brief</button><button class="btn k3" data-resched="${m.id}">${icon("clock", "sm")}Reschedule</button><button class="btn k3 danger" data-cancelm="${m.id}">${icon("x", "sm")}Cancel call</button></div>` : ""}</article>`;
   const mtab = state.mtTab === "past" && past.length ? "past" : "upcoming";
+  requestAnimationFrame(() => { if (!animateOK()) return; const io = new IntersectionObserver((es) => es.forEach((x, i) => { if (x.isIntersecting) { io.unobserve(x.target); setTimeout(() => x.target.classList.add("go"), i * 130 + 120); } }), { threshold: .8 }); $$(".call .calp", main).forEach((x) => io.observe(x)); });
+  const nextUp = upcoming.filter((m) => m.status !== "tentative").sort((a, b) => new Date(a.start_utc) - new Date(b.start_utc))[0];
+  const upNext = nextUp ? `<section class="card upnext" aria-label="Your next call"><div class="un-main"><div class="k">Up next</div>
+      <div class="un-who">${esc(nextUp.company)}${nextUp.is_demo ? ' <span class="tag demo">Demo</span>' : ""}</div>
+      <div class="un-when">${esc(fmtIST(nextUp.start_utc))} · 30 min${nextUp.contact_name ? ` · ${esc(nextUp.contact_name)}${nextUp.contact_title ? `, ${esc(nextUp.contact_title)}` : ""}` : ""}</div></div>
+    <div class="un-count" id="un-count" aria-live="off"></div>
+    <div class="un-act"><button class="btn primary" data-brief="${nextUp.id}">${icon("file")}Open prep brief</button><a class="btn" href="#/company/${nextUp.company_id}">Open company</a></div></section>` : "";
   main.innerHTML = page(head("Meetings", upcoming.length ? `Next intro call: ${esc(upcoming[0].company)}, ${fmtIST(upcoming[0].start_utc)}.` : "Intro calls the agent arranged. Every time is checked against your scheduling rules before anything is held."),
-    `<div class="summary">
-      <section class="card feature wk-card" aria-label="Your next five working days"><div class="feature-head"><div><div class="k">Your next 5 working days</div><div class="v">${upcoming.length} <small class="faint" style="font-size:14px;font-family:var(--font)">${upcoming.length === 1 ? "meeting" : "meetings"} booked</small></div>${upcoming.length ? '<div class="wk-count" id="wk-count" aria-live="off"></div>' : ""}</div>
-          <div class="legend"><span><i class="lg meet"></i>Meeting</span><span><i class="lg tent"></i>Tentative</span><span><i class="lg busy"></i>Busy</span></div></div>
+    `${upNext}<div class="summary">
+      <section class="card feature wk-card" aria-label="Your next five working days"><div class="feature-head"><div><div class="k">Your next 5 working days</div><div class="v">${upcoming.length} <small class="faint" style="font-size:14px;font-family:var(--font);letter-spacing:0">${upcoming.length === 1 ? "meeting" : "meetings"} booked</small></div></div>
+          <ul class="wk-lg" aria-label="What the colours mean"><li class="meet"><i></i>Meeting</li><li class="tent"><i></i>Tentative</li><li class="busy"><i></i>Busy</li><li class="free"><i></i>Free</li><li class="now"><i></i>Now</li></ul></div>
         <div id="week3d" class="wk-host"></div>
-        <p class="rules-line">30 min · Mon–Fri · 10:00–18:00 IST · ${rules.buffer_minutes}-min gap · ${rules.min_lead_hours} h notice · ${data.calendar.simulated ? "demo calendar" : esc(data.calendar.label)} · <a class="link" href="#/settings">Change rules</a></p></section>
-      <section class="card"><div class="card-head"><h3>Book a meeting</h3></div><div class="card-body" style="display:grid;gap:14px">
-        ${companies.length ? `<div class="field"><label for="bk-co">Prospect</label><select id="bk-co" class="select">${companies.filter((x) => !x.opted_out).map((x) => `<option value="${x.id}">${esc(x.name)}${x.is_demo ? " (demo)" : ""}</option>`).join("")}</select></div>
-        <div class="field"><span class="label">Free times that follow every rule</span><div class="slot-grid" id="bk-slots"><span class="hint">Finding free times…</span></div></div>
-        <div class="field"><label for="bk-custom">Or pick a time (IST)</label><input id="bk-custom" type="datetime-local" class="input" step="1800"></div>
-        <div id="bk-check"></div><div><button class="btn primary" id="bk-go" disabled>${icon("calendar")}Book meeting</button></div>`
+        ${upcoming.some((m) => m.status === "confirmed") ? '<p class="drag-hint small muted">Drag a green call to another time to move it. You confirm before anything changes.</p>' : ""}<p class="rules-line">30 min · Mon–Fri · 10:00–18:00 IST · ${rules.buffer_minutes}-min gap · ${rules.min_lead_hours} h notice · ${data.calendar.simulated ? "demo calendar" : esc(data.calendar.label)} · <a class="link" href="#/settings">Change rules</a></p></section>
+      <section class="card"><div class="card-head"><h3>Book a meeting</h3></div><div class="card-body bk">
+        ${companies.length ? `<div class="field"><label for="bk-co">Who is the call with?</label><select id="bk-co" class="select">${companies.filter((x) => !x.opted_out).map((x) => `<option value="${x.id}">${esc(x.name)}${x.is_demo ? " (demo)" : ""}</option>`).join("")}</select></div>
+        <div class="field"><span class="label" id="bk-dl">Pick a day</span><div class="bk-days" id="bk-days" role="group" aria-labelledby="bk-dl"><span class="hint">Finding free times</span></div></div>
+        <div class="field"><span class="label" id="bk-tl">Pick a time (IST)</span><div id="bk-times" role="group" aria-labelledby="bk-tl"></div>
+          <details class="bk-more"><summary>${icon("calendar", "sm")}Need a later date?</summary><input id="bk-custom" type="datetime-local" class="input" step="1800" aria-label="Another date and time, IST"></details></div>
+        <div id="bk-check" aria-live="polite"></div><button class="btn primary bk-go" id="bk-go">${icon("calendar")}<span>Book a call</span></button>`
         : '<p class="muted small">Meetings can be booked once you have contacted a prospect.</p>'}</div></section>
     </div>
     <section class="card work"><div class="work-tabs" role="tablist"><button role="tab" data-mt="upcoming" class="${mtab === "upcoming" ? "active" : ""}">Upcoming <span class="n">${upcoming.length}</span></button>${past.length ? `<button role="tab" data-mt="past" class="${mtab === "past" ? "active" : ""}">Past and cancelled <span class="n">${past.length}</span></button>` : ""}</div>
       <div class="work-head"><h3>${mtab === "upcoming" ? "Upcoming intro calls" : "Past and cancelled"}</h3></div>
-      <div class="list" style="padding:0 8px 8px">${(mtab === "upcoming" ? upcoming : past).map((m) => meetingRow(m, mtab === "upcoming")).join("") || empty({ ic: "calendar", title: "No upcoming meetings", text: "When a prospect agrees to talk, the agent proposes rule-checked times and holds the slot. Reply drafts with times appear in Approvals." , actions: '<a class="btn" href="#/inbox">Open inbox</a>' })}</div></section>`);
-  $$("[data-mt]").forEach((b) => b.onclick = () => { state.mtTab = b.dataset.mt; pageMeetings(main); });
+      <div class="calls">${(mtab === "upcoming" ? upcoming : past).map((m) => meetingRow(m, mtab === "upcoming")).join("") || empty({ ic: "calendar", title: "No upcoming meetings", text: "When a prospect agrees to talk, the agent proposes rule-checked times and holds the slot. Reply drafts with times appear in Approvals." , actions: '<a class="btn" href="#/inbox">Open inbox</a>' })}</div></section>`);
+  $$("[data-mt]").forEach((b) => b.onclick = () => { state.mtTab = b.dataset.mt; pageMeetings(main, null, true); });
+  $$("[data-brief]").forEach((b) => b.onclick = () => withBusy(b, () => openBrief(data.meetings.find((x) => x.id === +b.dataset.brief))));
   // drawn once with its free slots (loadSlots below) so the arrival plays cleanly; without a booking form, draw it now
-  if (!$("#bk-co")) mountWeek($("#week3d"), busy, upcoming, [], { company: () => null });
+  const reload = () => pageMeetings(main, null, true), draggable = () => weekDrag($("#week3d .wk3d"), upcoming, busy, rules, reload);
+  if (!$("#bk-co")) { mountWeek($("#week3d"), busy, upcoming, [], { company: () => null, leadHours: rules.min_lead_hours, quiet: again }); draggable(); }
   // a live countdown to the next call: the one thing this page should make you aware of
-  const nextUp = upcoming.filter((m) => m.status !== "tentative").sort((a, b) => new Date(a.start_utc) - new Date(b.start_utc))[0];
-  if (nextUp && $("#wk-count")) {
+  if (nextUp) {
     const tick = () => {
-      const el = $("#wk-count"); if (!el) { clearInterval(timer); return; }
-      const ms = new Date(nextUp.start_utc) - Date.now();
-      if (ms <= 0) { el.innerHTML = `<i class="wk-live"></i>${new Date(nextUp.end_utc) > new Date() ? "Happening now" : "Just ended"}: <b>${esc(nextUp.company)}</b>`; return; }
-      const dd = Math.floor(ms / 86400000), hh = Math.floor(ms / 3600000) % 24, mm = Math.floor(ms / 60000) % 60, ss = Math.floor(ms / 1000) % 60;
-      const parts = dd ? `${dd}d ${hh}h ${String(mm).padStart(2, "0")}m` : hh ? `${hh}h ${String(mm).padStart(2, "0")}m ${String(ss).padStart(2, "0")}s` : `${mm}m ${String(ss).padStart(2, "0")}s`;
-      el.innerHTML = `<i class="wk-live"></i>Next: <b>${esc(nextUp.company)}</b> in <span class="wk-t">${parts}</span>`;
+      const un = $("#un-count"); if (!un) { clearInterval(timer); return; }
+      const msLeft = new Date(nextUp.start_utc) - Date.now();
+      if (msLeft > 0) flipClock(un, msLeft, !again);
+      else { un.dataset.shape = ""; un.removeAttribute("aria-label"); un.innerHTML = `<b class="live">${new Date(nextUp.end_utc) > new Date() ? "Happening now" : "Just ended"}</b>`; }
+      $(".upnext")?.classList.toggle("soon", msLeft > 0 && msLeft < 900000);
     };
     const timer = setInterval(tick, 1000); tick();
   }
 
-  let chosen = null;
+  let chosen = null, freeDays = null, bkDay = null;
   // what the week board needs to answer "can I book this time?" and to book from its popup
   const weekCtx = {
+    leadHours: rules.min_lead_hours, quiet: again, freeDays: () => freeDays,
     company: () => $("#bk-co") ? { id: +$("#bk-co").value, name: ($("#bk-co").selectedOptions[0]?.textContent || "").replace(" (demo)", "") } : null,
     book: async (start) => {
       const co = weekCtx.company(), m = await api("POST", "/api/meetings", { company_id: co.id, start });
       state.justBooked = m.id;
-      toast(`Intro call with ${co.name} booked for ${fmtIST(m.start_utc || start)}${m.simulated ? " (demo calendar)" : ""}.`, "ok", { label: "Open company", href: `#/company/${co.id}` });
-      pageMeetings(main);
+      celebrateBooking({ company: co.name, start: m.start_utc || start, meetingId: m.id, simulated: m.simulated });
+      pageMeetings(main, null, true);
     },
   };
+  const who = () => weekCtx.company()?.name || "", dn = (k, o) => new Date(`${k}T12:00:00+05:30`).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", ...o });
+  const choose = (start, label) => { chosen = start; const go = $("#bk-go"); $("span", go).textContent = start ? `Book ${label} with ${who()}` : "Choose a time first"; go.classList.toggle("idle", !start); };
   const check = async (start) => {
-    chosen = null; $("#bk-go").disabled = true;
+    choose(null);
     const res = await api("POST", "/api/meetings/validate", { start, company_id: +$("#bk-co").value });
     $("#bk-check").innerHTML = res.valid ? `<div class="notice ok">${icon("check")}<div>${esc(res.label)} is free and follows every rule.</div></div>`
-      : `<div class="notice error">${icon("alert")}<div><b>${esc(res.label)} can't be booked:</b><ul style="margin:4px 0 0;padding-left:18px">${res.violations.map((v) => `<li>${esc(v)}</li>`).join("")}</ul></div></div>`;
-    if (res.valid) {
-      chosen = start; $("#bk-go").disabled = false;
-      const who = $("#bk-co").selectedOptions[0]?.textContent.replace(" (demo)", "") || "";
-      $("#bk-go").innerHTML = `${icon("calendar")}Book ${esc(res.label || state.bkLabel || "")}${who ? ` with ${esc(who)}` : ""}`;
-    } else { $("#bk-go").innerHTML = `${icon("calendar")}Book meeting`; }
+      : `<div class="notice error">${icon("alert")}<div><b>${esc(res.label)} can't be booked</b><div class="why-not">${res.violations.map((v) => `<span class="chip why-chip">${esc(v)}</span>`).join("")}</div><div class="small" style="margin-top:6px">Every time shown above already follows your rules.</div></div></div>`;
+    if (res.valid) choose(start, res.label);
+  };
+  // the board shows the first free time of each day as an outline, plus the one you picked
+  const board = () => {
+    const outlines = freeDays.flatMap((d) => d.times.filter((t, i) => !i || t.start === chosen));
+    mountWeek($("#week3d"), busy, upcoming, outlines.map((t) => ({ ...t, on: t.start === chosen })), weekCtx); draggable();
+    $("#week3d .wk3d")?.addEventListener("select", (e) => pickTime(e.detail, false));
+  };
+  const drawTimes = () => {
+    $("#bk-days").innerHTML = freeDays.map((d) => `<button type="button" class="key bk-d${d.day === bkDay ? " on" : ""}" data-bkday="${d.day}" aria-pressed="${d.day === bkDay}"${d.times.length ? "" : " disabled"}><i>${dn(d.day, { weekday: "short" })}</i><b>${dn(d.day, { day: "numeric" })}</b><small>${d.times.length ? `${d.times.length} free` : "Full"}</small></button>`).join("");
+    const ts = freeDays.find((d) => d.day === bkDay)?.times || [], part = (name, list) => list.length ? `<div class="bk-p"><span>${name}</span><div>${list.map((t) => `<button type="button" class="key bk-t${t.start === chosen ? " on" : ""}" data-bktime="${esc(t.start)}" aria-pressed="${t.start === chosen}">${esc(t.time)}</button>`).join("")}</div></div>` : "";
+    $("#bk-times").innerHTML = part("Morning", ts.filter((t) => t.time < "12:00")) + part("Afternoon", ts.filter((t) => t.time >= "12:00")) || '<span class="hint">No free times in the next eight working days. Pick a later date below.</span>';
+    $$("[data-bkday]").forEach((b) => b.onclick = () => { bkDay = b.dataset.bkday; pickTime(freeDays.find((d) => d.day === bkDay).times[0].start); $(`[data-bkday="${bkDay}"]`)?.focus({ preventScroll: true }); });
+    $$("[data-bktime]").forEach((b) => b.onclick = () => { pickTime(b.dataset.bktime); $(`[data-bktime="${CSS.escape(b.dataset.bktime)}"]`)?.focus({ preventScroll: true }); });
+  };
+  const pickTime = (start, redraw = true) => {
+    const d = freeDays.find((x) => x.times.some((t) => t.start === start)); if (!d) return;
+    bkDay = d.day; $("#bk-custom").value = ""; $("#bk-check").innerHTML = ""; choose(start, d.times.find((t) => t.start === start).label);
+    drawTimes(); if (redraw) board();
   };
   const loadSlots = async () => {
     if (!$("#bk-co")) return;
-    const slots = await api("GET", `/api/meetings/slots?company_id=${$("#bk-co").value}&n=6`);
-    // big tap targets: day on top, time below; picking one checks it immediately and names it on the Book button
-    $("#bk-slots").innerHTML = slots.map((s) => { const [day, time] = s.label.split(", ");
-      return `<button class="slot" data-slot="${esc(s.start)}" data-label="${esc(s.label)}"><span class="sd">${esc(day)}</span><span class="st">${esc(time || "")}</span><span class="sl">30 min</span></button>`; }).join("")
-      || '<span class="hint">No free slots in the next two weeks. Pick a time below or change your rules in Settings.</span>';
-    // the same free times stand on the 3D board as ghost blocks; clicking one there picks it here, and back
-    const board = (sel = null) => {
-      mountWeek($("#week3d"), busy, upcoming, slots.map((s) => ({ ...s, on: s.start === sel })), weekCtx);
-      $("#week3d .wk3d")?.addEventListener("select", (e) => {
-        const b = $(`[data-slot="${CSS.escape(e.detail)}"]`); if (!b) return;
-        $$("[data-slot]").forEach((x) => x.classList.remove("on")); b.classList.add("on"); $("#bk-custom").value = ""; state.bkLabel = b.dataset.label; check(b.dataset.slot);
-      });
-    };
-    $$("[data-slot]").forEach((b) => b.onclick = () => { $$("[data-slot]").forEach((x) => x.classList.remove("on")); b.classList.add("on"); $("#bk-custom").value = ""; state.bkLabel = b.dataset.label; check(b.dataset.slot); board(b.dataset.slot); });
-    board();
+    freeDays = await api("GET", `/api/meetings/free?company_id=${$("#bk-co").value}`);
+    if (!$("#bk-days")) return;
+    const first = freeDays.find((d) => d.times.length);
+    if (first) pickTime(first.times[0].start); else { choose(null); drawTimes(); board(); }
   };
   if ($("#bk-co")) {
     $("#bk-co").onchange = () => { $("#bk-check").innerHTML = ""; loadSlots(); };
-    $("#bk-custom").onchange = (e) => { $$("[data-slot]").forEach((x) => x.classList.remove("on")); if (e.target.value) check(e.target.value); };
-    $("#bk-go").onclick = (e) => withBusy(e.currentTarget, async () => {
-      const cid = +$("#bk-co").value, who = $("#bk-co").selectedOptions[0]?.textContent.replace(" (demo)", "") || "the prospect";
-      const m = await api("POST", "/api/meetings", { company_id: cid, start: chosen });
-      state.justBooked = m.id; // the new meeting rises out of the board on the next render
-      toast(`Intro call with ${who} booked for ${fmtIST(m.start_utc || chosen)}${m.simulated ? " (demo calendar)" : ""}.`, "ok", { label: "Open company", href: `#/company/${cid}` });
-      pageMeetings(main);
-    });
+    $("#bk-custom").onchange = (e) => { if (!e.target.value) return; $$("#bk-times .on").forEach((x) => x.classList.remove("on")); check(e.target.value); };
+    $("#bk-go").onclick = (e) => {
+      if (!chosen) { ($("#bk-times .key") || $("#bk-custom")).focus(); return; }
+      withBusy(e.currentTarget, () => weekCtx.book(chosen));
+    };
     loadSlots();
   }
   $$("[data-cancelm]").forEach((b) => b.onclick = () => modal({ title: "Cancel this meeting?", danger: true, confirm: "Cancel meeting", cancel: "Keep it",
     body: `<div class="field"><label for="cr">Reason (optional)</label><input id="cr" class="input"></div>`,
-    onConfirm: async (ov) => { await api("POST", `/api/meetings/${b.dataset.cancelm}/cancel`, { reason: $("#cr", ov).value }); toast("Meeting cancelled"); pageMeetings(main); } }));
-  $$("[data-resched]").forEach((b) => b.onclick = async () => {
-    const m = data.meetings.find((x) => x.id === +b.dataset.resched);
-    const slots = await api("GET", `/api/meetings/slots?company_id=${m.company_id}&n=6`);
-    let pick = null;
-    modal({ title: `Reschedule ${m.company}`, desc: `Currently ${fmtIST(m.start_utc)}.`, confirm: "Reschedule",
-      body: `<div class="row wrap" style="gap:6px">${slots.map((s) => `<button class="chip btnlike" data-s="${esc(s.start)}">${esc(s.label)}</button>`).join("")}</div>
-        <div class="field"><label for="rs">Or a specific time (IST)</label><input id="rs" type="datetime-local" class="input" step="1800"></div>`,
-      onOpen: (ov) => { $$("[data-s]", ov).forEach((x) => x.onclick = () => { $$("[data-s]", ov).forEach((y) => y.classList.remove("on")); x.classList.add("on"); pick = x.dataset.s; $("#rs", ov).value = ""; }); $("#rs", ov).oninput = (e) => { pick = e.target.value; $$("[data-s]", ov).forEach((y) => y.classList.remove("on")); }; },
-      onConfirm: async () => {
-        if (!pick) throw new Error("Choose a new time");
-        try { await api("POST", `/api/meetings/${m.id}/reschedule`, { start: pick }); }
-        catch (e) { throw new Error(e.data?.violations?.length ? e.data.violations.join(" · ") : e.message); }
-        toast("Meeting rescheduled"); pageMeetings(main);
-      } });
-  });
+    onConfirm: async (ov) => { await api("POST", `/api/meetings/${b.dataset.cancelm}/cancel`, { reason: $("#cr", ov).value }); toast("Meeting cancelled"); pageMeetings(main, null, true); } }));
+  $$("[data-resched]").forEach((b) => b.onclick = () => pickNewTime(data.meetings.find((x) => x.id === +b.dataset.resched), () => pageMeetings(main, null, true)));
   state.live = null;
-}
-
-// ------------------------------------------------------------------ Activity
-async function pageActivity(main, r) {
-  const tab = r.query.tab || "timeline";
-  const f = { agent: r.query.agent || "", kind: r.query.kind || "", status: r.query.status || "" };
-  main.innerHTML = page(head("Agent activity", "What each agent did, which tools it called, the decisions it made, and every approval, retry and error."),
-    `<section class="card work"><div class="work-tabs" role="tablist">${[["timeline", "Timeline"], ["tasks", "Tasks"], ["agents", "Agents"]].map(([k, l]) => `<button role="tab" class="${tab === k ? "active" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>
-      <div class="work-head"><h3>${{ timeline: "Everything the agents did", tasks: "Task queue", agents: "Agents: volume, latency, success" }[tab] || ""}</h3></div><div id="act" style="padding:4px 16px 16px"></div></section>`);
-  $$("[data-tab]").forEach((b) => b.onclick = () => location.hash = `#/activity?tab=${b.dataset.tab}`);
-  const el = $("#act");
-  const setQ = () => history.replaceState(null, "", `#/activity?${new URLSearchParams({ tab, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) })}`);
-  if (tab === "timeline") {
-    const agents = Object.entries(state.meta?.agent_labels || {});
-    const KINDS = [["", "Everything"], ["decision", "Decisions"], ["tool", "Tool calls"], ["transition", "State changes"], ["approval", "Approvals"], ["gate", "Blocked actions"], ["learning", "Learning"], ["retry", "Retries"], ["warning", "Warnings"], ["error", "Errors"], ["run", "Runs"]];
-    let stats = []; try { stats = await api("GET", "/api/agents"); } catch { /* cards just won't show numbers */ }
-    const byAgent = Object.fromEntries(stats.map((a) => [a.agent, a]));
-    // one card per agent: how much it did and how often it succeeded; clicking one narrows the timeline to it
-    el.innerHTML = `<div class="agent-cards" role="group" aria-label="Filter by agent">${[["", "All agents"], ...agents].map(([k, l]) => { const a = byAgent[k] || {}, s = a.succeeded || 0, fl = a.failed || 0, done = s + fl;
-        return `<button class="agc ${f.agent === k ? "on" : ""}" data-ag="${k}" aria-pressed="${f.agent === k}"><span class="agc-l">${esc(l)}</span>${k ? `<span class="agc-n">${done}</span><span class="agc-bar" title="${done ? `${Math.round((100 * s) / done)}% succeeded` : "No runs yet"}"><i style="width:${done ? (100 * s) / done : 0}%"></i></span>` : `<span class="agc-n">${stats.reduce((t, a) => t + (a.succeeded || 0) + (a.failed || 0), 0)}</span><span class="agc-sub">tasks run</span>`}</button>`; }).join("")}</div>
-      <div class="kind-chips" role="group" aria-label="Filter by event type">${KINDS.map(([k, l]) => `<button class="chip btnlike ${f.kind === k ? "on" : ""}" data-kd="${k}" aria-pressed="${f.kind === k}">${l}</button>`).join("")}</div>
-      <div class="card"><div class="timeline" id="tl"></div><div class="card-body hide" id="more-wrap" style="text-align:center"><button class="btn sm" id="more">Load older</button></div></div>`;
-    let last = null;
-    // consecutive events about the same company fold into one group, so a company's run reads as one story
-    const grouped = (rows) => { const out = []; for (const e of rows) { const g = out[out.length - 1]; if (g && e.company && g.company === e.company) g.items.push(e); else out.push({ company: e.company, items: [e] }); } return out; };
-    const render = (rows) => grouped(rows).map((g) => g.items.length < 3 || !g.company ? g.items.map((e) => eventRow(e)).join("")
-      : `<details class="tl-group" open><summary><b>${esc(g.company)}</b><span class="faint small">${plural(g.items.length, "event")} · ${relTime(g.items[g.items.length - 1].ts)} to ${relTime(g.items[0].ts)}</span></summary>${g.items.map((e) => eventRow(e)).join("")}</details>`).join("");
-    const load = async (append) => {
-      const p = new URLSearchParams({ limit: 60 }); if (f.agent) p.set("agent", f.agent); if (f.kind) p.set("kind", f.kind); if (append && last) p.set("before", last);
-      const rows = await api("GET", `/api/activity?${p}`);
-      if (rows.length) last = rows[rows.length - 1].id;
-      const html = render(rows);
-      if (append) $("#tl").insertAdjacentHTML("beforeend", html); else $("#tl").innerHTML = html || empty({ ic: "activity", title: "Nothing here", text: f.agent || f.kind ? "No events match these filters. Try another agent or type." : "Agent actions will appear here as they happen." });
-      $("#more-wrap").classList.toggle("hide", rows.length < 60);
-    };
-    $$("[data-ag]", el).forEach((b) => b.onclick = () => { f.agent = b.dataset.ag; $$("[data-ag]", el).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); setQ(); last = null; load(false); });
-    $$("[data-kd]", el).forEach((b) => b.onclick = () => { f.kind = b.dataset.kd; $$("[data-kd]", el).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); setQ(); last = null; load(false); });
-    $("#more").onclick = (e) => withBusy(e.currentTarget, () => load(true));
-    await load(false);
-    state.live = async () => { if (window.scrollY < 200 && agentsBusy()) { last = null; await load(false); } };
-  } else if (tab === "tasks") {
-    el.innerHTML = `<div class="row" style="margin-bottom:14px"><select id="fs" class="select inline">${[["", "All statuses"], ["running", "Running"], ["queued", "Queued"], ["failed", "Failed"], ["cancelled", "Cancelled"], ["succeeded", "Succeeded"]].map(([k, l]) => `<option value="${k}" ${f.status === k ? "selected" : ""}>${l}</option>`).join("")}</select></div><div class="card"><div class="table-wrap" id="tt"></div></div>`;
-    const load = async () => {
-      const rows = await api("GET", `/api/tasks?limit=150${f.status ? `&status=${f.status}` : ""}`);
-      $("#tt").innerHTML = rows.length ? `<table class="table"><thead><tr><th>#</th><th>Agent</th><th>Company</th><th>Status</th><th>Attempts</th><th>Result</th><th>Created</th><th></th></tr></thead><tbody>
-        ${rows.map((t) => `<tr><td class="faint">${t.id}</td><td>${esc(agentLabel(t.agent))}</td><td>${t.company ? `<a class="link" href="#/company/${t.company_id}">${esc(t.company)}</a>` : "—"}</td><td>${taskPill(t.status)}</td><td>${t.attempts}/${t.max_attempts}</td>
-          <td class="small" style="max-width:320px">${t.error ? `<span style="color:var(--red)">${esc(t.error)}</span>` : esc(t.summary || "")}</td><td class="faint small nowrap">${relTime(t.created_at)}</td>
-          <td>${["failed", "cancelled"].includes(t.status) ? `<button class="btn sm" data-retry="${t.id}">${icon("refresh", "sm")}Retry</button>` : ""}</td></tr>`).join("")}</tbody></table>` : empty({ title: "No tasks", text: "Nothing matches this filter." });
-      $$("[data-retry]").forEach((b) => b.onclick = () => withBusy(b, async () => { await api("POST", `/api/tasks/${b.dataset.retry}/retry`); toast("Retry queued"); load(); }));
-    };
-    $("#fs").onchange = (e) => { f.status = e.target.value; setQ(); load(); };
-    await load();
-    state.live = async () => { if (agentsBusy()) await load(); };
-  } else {
-    const rows = await api("GET", "/api/agents");
-    el.innerHTML = `<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Agent</th><th class="right">Succeeded</th><th class="right">Failed</th><th class="right col-opt">Running</th><th class="right col-opt">Queued</th><th class="right col-opt">Cancelled</th><th class="right" title="Median time per task">Latency p50</th><th class="right" title="90th percentile time per task">p90</th><th>Success rate</th></tr></thead><tbody>
-      ${rows.map((a) => { const s = a.succeeded || 0, fl = a.failed || 0; return `<tr><td class="primary-cell nowrap"><a href="#/activity?tab=timeline&agent=${a.agent}">${esc(a.label)}</a></td><td class="right">${s}</td><td class="right" ${fl ? 'style="color:var(--red)"' : ""}>${fl}</td><td class="right col-opt">${a.running || 0}</td><td class="right col-opt">${a.queued || 0}</td><td class="right col-opt">${a.cancelled || 0}</td><td class="right nowrap">${fmtMs(a.p50_ms)}</td><td class="right nowrap faint">${fmtMs(a.p90_ms)}</td><td>${s + fl ? scoreCell(100 * s / (s + fl)) : "—"}</td></tr>`; }).join("") || `<tr><td colspan="9">${empty({ title: "No agent runs yet" })}</td></tr>`}</tbody></table></div></div>`;
-    state.live = null;
-  }
-}
-
-// ------------------------------------------------------------------ Learning
-// A row of steps on one line (same look as the Overview outreach strip), each with a one-line explanation on hover.
-function flowStrip(title, sub, steps) {
-  return `<div class="reach loop-strip" role="group" aria-label="${esc(title)}"><div class="reach-head"><span class="k">${esc(title)}</span><span class="small faint">${esc(sub)}</span></div>
-    <ol class="reach-steps">${steps.map(([label, n, hint]) => `<li><span class="flow-step" title="${esc(hint || "")}"><b>${n}</b><span>${esc(label)}</span>${hint ? `<em>${esc(hint)}</em>` : ""}</span></li>`).join("")}</ol></div>`;
 }
 
 // Word-level changes between two texts: removed words struck through, added words highlighted.
@@ -2093,222 +2697,8 @@ function wordDiff(a, b) {
   return out.replace(/<\/del>(\s*)<del>/g, "$1").replace(/<\/ins>(\s*)<ins>/g, "$1");
 }
 
-// Learning: pick a waiting first email and switch preferences on or off; the email shows exactly what they change.
-async function learnPreview(box, prefs) {
-  if (!box) return;
-  const usable = prefs.filter((p) => p.status !== "removed");
-  if (!usable.length) { box.innerHTML = `<p class="muted small" style="margin:0">Add or learn a preference, then preview here what it would change in a real draft.</p>`; return; }
-  let drafts = [];
-  try { drafts = (await api("GET", "/api/drafts?status=draft")).filter((x) => x.kind === "initial"); } catch { /* shown below */ }
-  if (!drafts.length) { box.innerHTML = `<p class="muted small" style="margin:0">No first emails are waiting right now. The preview uses a real draft, so it appears once the agent writes one.</p>`; return; }
-  const on = new Set(usable.filter((p) => p.status !== "disabled").map((p) => p.id));
-  box.innerHTML = `<div class="field"><label for="lp-d">Draft</label><select id="lp-d" class="select">${drafts.slice(0, 40).map((x) => `<option value="${x.id}">${esc(x.company.name)}: ${esc(x.subject)}</option>`).join("")}</select></div>
-    <div class="lp-toggles" role="group" aria-label="Preferences to apply">${usable.map((p) => `<button class="chip btnlike ${on.has(p.id) ? "on" : ""}" data-lp="${p.id}" aria-pressed="${on.has(p.id)}">${esc(p.label)}: ${esc(p.kind === "max_words" ? `≤ ${p.value} words` : p.value)}</button>`).join("")}</div>
-    <div id="lp-out" class="lp-out" aria-live="polite"></div>`;
-  let seq = 0;
-  const run = async () => {
-    const mine = ++seq, out = $("#lp-out", box);
-    try {
-      const r = await api("POST", "/api/learning/preview", { draft_id: +$("#lp-d", box).value, pref_ids: [...on] });
-      if (mine !== seq) return;
-      const changed = r.after.trim() !== r.before.trim() || r.subject_after !== r.subject_before;
-      out.innerHTML = `<div class="lp-meta"><span>${changed ? `<b>${r.words_before} → ${r.words_after}</b> words` : "<b>No change</b> to this draft"}</span>${r.applied.map((a) => `<span class="chip on">${esc(a)}</span>`).join("")}</div>
-        ${r.subject_after !== r.subject_before ? `<div class="lp-subj small"><span class="faint">Subject</span> ${wordDiff(r.subject_before, r.subject_after)}</div>` : ""}
-        <div class="diff-body lp-body">${changed ? wordDiff(r.before, r.after) : esc(r.before)}</div>
-        <div class="diff-key small"><span><del>removed by a preference</del></span><span><ins>added by a preference</ins></span></div>`;
-    } catch (e) { if (mine === seq) out.innerHTML = `<p class="error-text small">${esc(e.message)}</p>`; }
-  };
-  $("#lp-d", box).onchange = run;
-  $$("[data-lp]", box).forEach((b) => b.onclick = () => { const id = +b.dataset.lp; on.has(id) ? on.delete(id) : on.add(id); b.classList.toggle("on", on.has(id)); b.setAttribute("aria-pressed", on.has(id)); run(); });
-  run();
-}
-
-async function pageLearning(main) {
-  const d = await api("GET", "/api/learning");
-  const st = d.stats;
-  const need = d.min_support, prefs = d.preferences;
-  const active = prefs.filter((p) => p.status === "active").length, candidates = prefs.filter((p) => p.status === "candidate").length;
-  const companyOf = Object.fromEntries(d.history.map((h) => [h.id, h.company]));
-  // the loop the page is about: your approvals → your edits → patterns → rules
-  const loop = flowStrip("How the agent learns", `An edit becomes a rule after you make it ${need} times, so one-off changes never stick`, [
-    ["Drafts you approved", st.approved, "Every approved first email is compared with the agent's version"],
-    ["Edited before approving", st.edited, "The edits are where the agent learns"],
-    ["Patterns spotted", st.observations, "Changes the agent could describe, like a removed phrase"],
-    ["Rules in use", active, candidates ? `${plural(candidates, "candidate")} waiting for one more matching edit` : "Applied to every new first email"]]);
-  const dots = (p) => p.status === "active" ? `<span class="pdots done" aria-label="Active rule">${"<i></i>".repeat(need)}</span>`
-    : `<span class="pdots" aria-label="${p.support} of ${need} matching edits">${Array.from({ length: need }, (_, k) => `<i class="${k < p.support ? "on" : ""}"></i>`).join("")}</span>`;
-  const stateLine = (p) => p.status === "active" ? (p.source === "manual" ? "Added by you · applied to every new first email" : "Active · applied to every new first email")
-    : p.status === "candidate" ? `${need - p.support === 1 ? "One more edit like this" : `${need - p.support} more edits like this`} and it becomes a rule` : "Switched off · not applied";
-  const prefCard = (p) => `<div class="pref ${p.status}" data-pref="${p.id}">
-      <div class="pref-top"><span class="pref-kind">${esc(p.label)}</span>${dots(p)}</div>
-      <div class="pref-val">${esc(p.kind === "max_words" ? `Keep emails under ${p.value} words` : p.kind === "subject_case" ? "Lowercase subject lines" : `“${p.value}”`)}</div>
-      <div class="pref-state">${stateLine(p)}</div>
-      ${p.evidence?.draft_ids?.length ? `<div class="pref-ev small faint">Seen in: ${p.evidence.draft_ids.map((id) => esc(companyOf[id] || `draft #${id}`)).join(", ")}</div>` : p.source === "manual" ? '<div class="pref-ev small faint">Added manually</div>' : ""}
-      <div class="pref-act"><button class="btn sm ghost icon" data-edit="${p.id}" aria-label="Edit">${icon("edit", "sm")}</button>
-        ${p.status === "disabled" ? `<button class="btn sm" data-st="${p.id}" data-v="active">Switch on</button>` : `<button class="btn sm" data-st="${p.id}" data-v="disabled">Switch off</button>`}
-        <button class="btn sm ghost icon danger" data-del="${p.id}" aria-label="Remove">${icon("trash", "sm")}</button></div></div>`;
-  main.innerHTML = page(head("Learning & memory", "What the agent has learned from the edits you make before approving.",
-    `<button class="btn" id="add-pref">${icon("plus")}Add preference</button><button class="btn danger" id="reset">Reset memory</button>`),
-    `<div class="card">${loop}</div>
-    <div class="learn-grid">
-      <section class="card" aria-label="Preferences"><div class="card-head"><h3>What it remembers</h3><span class="meta">${plural(prefs.length, "preference")}</span></div>
-        ${prefs.length ? `<div class="pref-list">${prefs.map(prefCard).join("")}</div>`
-          : empty({ ic: "memory", title: "Nothing learned yet", text: `Edit drafts before approving them. When you make the same kind of change ${need} times (shorter emails, a different greeting, a removed sentence) it becomes a rule here. Or add one yourself.` })}</section>
-      <section class="card" aria-label="Try it on a draft"><div class="card-head"><h3>Try it on a draft</h3><span class="meta">Preview only · nothing is saved</span></div>
-        <div class="card-body" id="lp"></div></section>
-    </div>
-    <div class="card" style="margin-top:16px"><div class="card-head"><h3>Your recent edits</h3><span class="meta">Latest approvals</span></div>
-      <div class="list">${d.history.map((h, i) => `<div class="list-item" style="display:block"><div class="row between"><div><b>${esc(h.company)}</b> <span class="faint small">· ${relTime(h.approved_at)}</span></div>
-        <div class="row">${h.edited ? `<span class="small muted">${h.words_before} → ${h.words_after} words</span><button class="btn sm" data-diff="${i}" aria-expanded="false">Show changes</button>` : '<span class="pill plain">Approved unchanged</span>'}</div></div>
-        ${h.observations.length ? `<div class="row wrap" style="margin-top:8px;gap:6px">${h.observations.map((o) => `<span class="chip" title="${esc(o.value)}">${esc(d.kinds[o.kind] || o.kind)}${o.kind === "max_words" ? `: ${esc(o.value)} words` : o.kind === "avoid_phrase" ? `: “${esc(o.value)}”` : ""}</span>`).join("")}</div>` : ""}
-        <div class="diff hide" id="diff-${i}"><div class="diff-key small"><span><del>removed</del></span><span><ins>added</ins></span></div><div class="diff-body">${h.edited ? wordDiff(h.original_body, h.body) : ""}</div></div></div>`).join("") || '<div class="card-body muted">No approved drafts yet.</div>'}</div></div>`);
-  $$("[data-diff]").forEach((b) => b.onclick = () => { const open = $(`#diff-${b.dataset.diff}`).classList.toggle("hide") === false; b.setAttribute("aria-expanded", open); b.textContent = open ? "Hide changes" : "Show changes"; });
-  learnPreview($("#lp"), prefs);
-  const setPref = (pid, status) => api("PUT", `/api/preferences/${pid}`, { status });
-  $$("[data-st]").forEach((b) => b.onclick = () => withBusy(b, async () => {
-    const pid = b.dataset.st, v = b.dataset.v, back = v === "active" ? "disabled" : "active";
-    await setPref(pid, v); pageLearning(main);
-    toast(v === "active" ? "Preference switched on" : "Preference switched off", "ok",
-      { label: "Undo", undo: async () => { await setPref(pid, back); toast(back === "active" ? "Switched back on" : "Switched back off"); pageLearning(main); } });
-  }));
-  $$("[data-del]").forEach((b) => b.onclick = () => modal({ title: "Remove this preference?", desc: "The agent stops applying it and won't re-learn it from past edits. You can undo this right after.", danger: true, confirm: "Remove",
-    onConfirm: async () => {
-      const pid = +b.dataset.del, was = d.preferences.find((x) => x.id === pid)?.status === "disabled" ? "disabled" : "active";
-      await api("DELETE", `/api/preferences/${pid}`); pageLearning(main);
-      toast("Preference removed", "ok", { label: "Undo", undo: async () => { await setPref(pid, was); toast("Preference restored"); pageLearning(main); } });
-    } }));
-  $$("[data-edit]").forEach((b) => b.onclick = () => {
-    const p = d.preferences.find((x) => x.id === +b.dataset.edit);
-    modal({ title: `Correct: ${p.label}`, desc: "Your correction replaces what the agent inferred.", confirm: "Save",
-      body: `<div class="field"><label for="pv">${p.kind === "max_words" ? "Maximum words" : "Value"}</label>${p.kind === "sign_off" ? `<textarea id="pv" class="textarea" rows="3">${esc(p.value)}</textarea>` : `<input id="pv" class="input" value="${esc(p.value)}">`}<span class="hint">Use {first} for the recipient's first name and {sender} for your name.</span></div>`,
-      onConfirm: async (ov) => { await api("PUT", `/api/preferences/${p.id}`, { value: $("#pv", ov).value }); toast("Preference updated"); pageLearning(main); } });
-  });
-  $("#add-pref").onclick = () => modal({ title: "Add a preference", desc: "Manual preferences are active immediately.", confirm: "Add",
-    body: `<div class="field"><label for="pk">Type</label><select id="pk" class="select">${[["greeting", "Greeting (e.g. Hey {first},)"], ["sign_off", "Sign-off"], ["cta", "Call to action"], ["max_words", "Maximum words"], ["avoid_phrase", "Phrase to avoid"], ["subject_case", "Lowercase subjects (value: lowercase)"]].map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
-      <div class="field"><label for="pv2">Value</label><input id="pv2" class="input"></div>`,
-    onConfirm: async (ov) => { await api("POST", "/api/preferences", { kind: $("#pk", ov).value, value: $("#pv2", ov).value }); toast("Preference added"); pageLearning(main); } });
-  $("#reset").onclick = () => modal({ title: "Reset learning memory?", desc: "Deletes every learned and manual preference and all edit observations. Drafts and sent emails are not affected. This can't be undone.", danger: true, confirm: "Reset memory",
-    onConfirm: async () => { await api("POST", "/api/learning/reset"); toast("Memory reset"); pageLearning(main); } });
-  state.live = null;
-}
-
-// ------------------------------------------------------------------ Integrations
-async function pageIntegrations(main) {
-  const d = await api("GET", "/api/integrations");
-  const tone = { connected: ["green", "Connected"], simulated: ["blue", "Simulated"], local_only: ["", "Local only"], not_configured: ["", "Not configured"], disabled: ["amber", "Disabled"] };
-  main.innerHTML = page(head("Integrations", "Which services the agent is using right now. Anything not connected runs in a clearly labelled demo or local mode — never presented as a real external action."),
-    `<div class="notice info" style="margin-bottom:16px">${icon("shield")}<div>Credentials are read from environment variables (or a <span class="mono">.env</span> file) on the server. They are never sent to the browser. Restart the server after changing them.</div></div>
-    <div class="int-grid">${(() => { const live = d.items.filter((it) => it.status === "connected").length, sim = d.items.filter((it) => it.status === "simulated").length;
-      return `<div class="int-sum int-card"><div class="int-ring" style="--p:${(100 * live) / d.items.length}"><b>${live}</b><span>of ${d.items.length}</span></div>
-        <div><div class="int-sum-t">${live} of ${d.items.length} services connected live</div><div class="small muted">${sim ? `${sim} run in a labelled simulated mode, ` : ""}${d.items.length - live - sim} not connected. Nothing simulated is ever shown as a real external action.</div></div></div>`; })()}${d.items.map((it) => `<article class="int-card s-${it.status}"><header><b>${esc(it.name)}</b><span class="pill ${tone[it.status]?.[0] || ""}">${tone[it.status]?.[1] || it.status}</span></header>
-      <p class="int-purpose">${esc(it.purpose)}</p><div class="int-mode small"><span class="faint">Now:</span> ${esc(it.mode)}</div>
-      <p class="small muted int-note">${esc(it.note)}</p>${it.failure ? `<div class="notice error">${icon("alert")}<div>Last failure ${relTime(it.failure.at)}: ${esc(it.failure.detail)}</div></div>` : ""}
-      ${it.env.length ? `<footer>${it.env.map((e) => `<span class="chip mono">${esc(e)}</span>`).join("")}</footer>` : ""}</article>`).join("")}</div>
-    <div class="card" style="margin-top:16px"><div class="card-head"><h3>Recent errors</h3></div><div class="timeline">${d.recent_errors.map((e) => eventRow({ ...e, kind: "error" }, { showCompany: false })).join("") || '<div class="card-body muted small">No errors recorded.</div>'}</div></div>`);
-  state.live = null;
-}
-
-// ------------------------------------------------------------------ Settings
-async function pageSettings(main) {
-  const s = await api("GET", "/api/settings");
-  const rubric = JSON.parse(JSON.stringify(s.rubric));
-  const cats = s.signal_categories;
-  // Live impact: a bar of how the weight is shared, and what this draft rubric would decide for the companies
-  // already researched (rules engine, nothing saved). Redrawn as you type; the server call waits for a pause.
-  let impactTimer = null, impactSeq = 0;
-  const impact = () => {
-    const box = $("#rb-impact"); if (!box) return;
-    const crit = rubric.criteria.filter((c) => +c.weight > 0), total = crit.reduce((a, c) => a + +c.weight, 0) || 1;
-    // One row per criterion, in the table's order: name, a bar on a shared baseline, and its share in plain text.
-    // The heaviest criterion is green, the lightest blue, the rest neutral grey (dataviz: emphasise, grey the rest);
-    // a "Highest" / "Lowest" tag says it in words too, so colour is never the only cue. Ties share the tag; if every
-    // weight is equal nothing is highlighted. Bars glide to their new length when a weight changes (settleMotion).
-    const share = (c) => Math.round((100 * c.weight) / total), shares = crit.map(share), top = Math.max(1, ...shares);
-    const hi = Math.max(...shares), lo = Math.min(...shares), spread = hi !== lo;
-    const bar = `<div class="wbars" role="list" aria-label="How the score is shared between criteria">${crit.map((c) => { const s = share(c), k = spread && s === hi ? "hi" : spread && s === lo ? "lo" : "";
-        return `<div class="wrow ${k}" role="listitem" title="${esc(c.label)}: ${s}% of the score${c.required ? " · required" : ""}${k === "hi" ? " · highest weight" : k === "lo" ? " · lowest weight" : ""}">
-        <span class="wname">${esc(c.label)}${c.required ? '<em>required</em>' : ""}</span>
-        <span class="wtrack" aria-hidden="true" data-k="w-${esc(c.id)}" style="--v:${((100 * s) / top).toFixed(1)}"><i class="w-fill"></i></span>
-        <span class="wpct">${k ? `<span class="wtag">${k === "hi" ? "Highest" : "Lowest"}</span>` : ""}<b>${s}%</b></span></div>`; }).join("")}</div>`;
-    const prev = $(".rb-verdict", box)?.outerHTML || `<div class="rb-verdict"><span class="faint small">Working out what this rubric would decide…</span></div>`;
-    box.innerHTML = bar + prev;
-    clearTimeout(impactTimer);
-    impactTimer = setTimeout(async () => {
-      const seq = ++impactSeq;
-      const draft = { ...rubric, threshold: +$("#thr").value, review_unknown_share: +$("#unk").value };
-      let out = "";
-      try {
-        const p = await api("POST", "/api/settings/rubric/preview", { rubric: draft });
-        const diff = p.qualified - p.current_qualified;
-        out = `<div class="rb-verdict"><div class="rb-big"><b>${p.qualified}</b> of ${p.researched} researched companies would qualify
-            <span class="rb-delta ${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${diff === 0 ? "same as now" : `${diff > 0 ? "+" : ""}${diff} vs now (${p.current_qualified})`}</span></div>
-          <div class="small muted">${p.needs_review} would go to review · ${p.disqualified} not a fit${p.changes ? ` · ${plural(p.changes, "company")} would change decision` : ""}. Estimated with the rules engine; nothing is saved until you press Save.</div>
-          ${p.examples.length ? `<div class="rb-ex">${p.examples.map((x) => `<a href="#/company/${x.id}">${esc(x.name)} <span class="faint">${esc({ qualified: "Qualified", disqualified: "Not a fit", needs_review: "Review" }[x.from])} → </span><b>${esc({ qualified: "Qualified", disqualified: "Not a fit", needs_review: "Review" }[x.to])}</b></a>`).join("")}</div>` : ""}</div>`;
-      } catch (err) { out = `<div class="rb-verdict"><span class="error-text small">${esc(err.message)}</span></div>`; }
-      if (seq === impactSeq && $(".rb-verdict", box)) $(".rb-verdict", box).outerHTML = out;
-    }, 300);
-  };
-  main.innerHTML = page(head("Settings", "Tune the ICP rubric, your sender name and the scheduling rules the agent must follow."),
-    `<div class="card"><div class="card-head"><h3>ICP rubric</h3><div class="actions"><button class="btn sm" id="rb-reset">Reset to default</button></div></div><div class="card-body">
-      <div class="form-row" style="max-width:520px"><div class="field"><label for="thr">Qualify at score ≥</label><input id="thr" class="input" type="number" min="0" max="100" value="${rubric.threshold}"></div>
-        <div class="field"><label for="unk">Send to review when unknown weight ≥</label><input id="unk" class="input" type="number" min="0" max="1" step="0.05" value="${rubric.review_unknown_share ?? 0.4}"></div></div>
-      <div id="rb-impact" class="rb-impact" aria-live="polite"></div>
-      <div id="crit" style="margin-top:16px"></div><button class="btn sm" id="add-crit" style="margin-top:10px">${icon("plus", "sm")}Add criterion</button>
-      <div class="hint" style="margin-top:12px">Each criterion is scored from the evidence categories you tick. "Required" criteria that are clearly not met disqualify a company regardless of score. Re-qualify a company to apply changes.</div>
-      <div class="row" style="margin-top:16px"><button class="btn primary" id="rb-save">Save rubric</button><span class="error-text" id="rb-err"></span></div></div></div>
-    <div class="grid-3 fit" style="margin-top:16px">
-      <div class="card"><div class="card-head"><h3>Sender</h3></div><div class="card-body"><div class="field"><label for="sn">Name used in sign-offs</label><input id="sn" class="input" value="${esc(s.sender_name)}"></div><button class="btn" style="margin-top:12px" data-save="sender">Save</button></div></div>
-      <div class="card"><div class="card-head"><h3>Scheduling</h3></div><div class="card-body" style="display:grid;gap:10px">
-        <div class="field"><label for="buf">Minimum gap between meetings (min)</label><input id="buf" class="input" type="number" min="0" max="120" value="${s.scheduling.buffer_minutes}"></div>
-        <div class="field"><label for="lead">Minimum notice (hours)</label><input id="lead" class="input" type="number" min="0" max="72" value="${s.scheduling.min_lead_hours}"></div>
-        <div class="field"><label for="hz">Look ahead (days)</label><input id="hz" class="input" type="number" min="1" max="60" value="${s.scheduling.horizon_days}"></div>
-        <p class="hint">30-minute meetings, weekdays, 10:00–18:00 IST are fixed rules.</p><button class="btn" data-save="sched">Save</button></div></div>
-      <div class="card"><div class="card-head"><h3>Follow-ups</h3></div><div class="card-body" style="display:grid;gap:10px">
-        <div class="field"><label for="fud">Follow up after (business days)</label><input id="fud" class="input" type="number" min="1" max="30" value="${s.follow_ups.business_days}"></div>
-        <div class="field"><label for="fum">Maximum follow-ups</label><input id="fum" class="input" type="number" min="0" max="5" value="${s.follow_ups.max_follow_ups}"></div><button class="btn" data-save="fu">Save</button></div></div>
-    </div>`);
-  const renderCrit = () => {
-    $("#crit").innerHTML = `<div class="table-wrap"><table class="table"><thead><tr><th style="min-width:220px">Criterion</th><th style="width:90px">Weight</th><th style="width:90px">Required</th><th>Evidence categories</th><th></th></tr></thead><tbody>
-      ${rubric.criteria.map((c, i) => `<tr><td><input class="input" data-i="${i}" data-k="label" value="${esc(c.label)}" aria-label="Label">${c.stages ? `<input class="input" style="margin-top:6px" data-i="${i}" data-k="stages" value="${esc(c.stages.join(", "))}" aria-label="Target stages" title="Target funding stages">` : ""}</td>
-        <td><input class="input" type="number" min="0" data-i="${i}" data-k="weight" value="${c.weight}" aria-label="Weight"></td>
-        <td><label class="check"><input type="checkbox" data-i="${i}" data-k="required" ${c.required ? "checked" : ""}>Yes</label></td>
-        <td><div class="row wrap" style="gap:4px">${(c.signals || []).filter((k) => cats[k]).map((k) => `<button class="chip btnlike on" data-i="${i}" data-sig="${k}" title="Remove">${esc(cats[k])} <span aria-hidden="true">×</span></button>`).join("")}
-          ${c.stages ? '<span class="faint small">Uses the funding stage found by research</span>' : `<button class="chip btnlike add" data-i="${i}" data-add-sig>${icon("plus", "sm")}Add signal</button>`}</div></td>
-        <td><button class="btn sm ghost icon" data-rm="${i}" aria-label="Remove criterion">${icon("trash", "sm")}</button></td></tr>`).join("")}</tbody></table></div>`;
-    $$("#crit input[data-k]").forEach((inp) => inp.oninput = inp.onchange = () => {
-      const c = rubric.criteria[+inp.dataset.i], k = inp.dataset.k;
-      c[k] = k === "weight" ? +inp.value : k === "required" ? inp.checked : k === "stages" ? inp.value.split(",").map((x) => x.trim()).filter(Boolean) : inp.value;
-      impact();
-    });
-    impact();
-    $$("#crit [data-sig]").forEach((b) => b.onclick = () => { const c = rubric.criteria[+b.dataset.i]; c.signals = c.signals || []; const k = b.dataset.sig; c.signals = c.signals.includes(k) ? c.signals.filter((x) => x !== k) : [...c.signals, k]; renderCrit(); });
-    $$("#crit [data-add-sig]").forEach((b) => b.onclick = () => {
-      const c = rubric.criteria[+b.dataset.i]; c.signals = c.signals || [];
-      const free = Object.entries(cats).filter(([k]) => k !== "product" && !c.signals.includes(k));
-      openMenu(b, [{ hint: "Evidence that supports this criterion" }, ...free.map(([k, l]) => ({ label: l, onClick: () => { c.signals.push(k); renderCrit(); } }))]);
-    });
-    $$("#crit [data-rm]").forEach((b) => b.onclick = () => { rubric.criteria.splice(+b.dataset.rm, 1); renderCrit(); });
-  };
-  $("#thr").oninput = $("#unk").oninput = () => impact();
-  renderCrit();
-  $("#add-crit").onclick = () => { rubric.criteria.push({ id: `custom_${Date.now() % 100000}`, label: "New criterion", weight: 10, required: false, signals: [] }); renderCrit(); };
-  $("#rb-save").onclick = (e) => withBusy(e.currentTarget, async () => {
-    rubric.threshold = +$("#thr").value; rubric.review_unknown_share = +$("#unk").value; $("#rb-err").textContent = "";
-    try { await api("PUT", "/api/settings", { rubric }); toast("Rubric saved — re-qualify companies to apply it"); }
-    catch (err) { $("#rb-err").textContent = err.message; throw err; }
-  });
-  $("#rb-reset").onclick = () => modal({ title: "Reset the rubric to Sprinto's default?", confirm: "Reset", danger: true, onConfirm: async () => { await api("POST", "/api/settings/rubric/reset"); toast("Rubric reset"); pageSettings(main); } });
-  $$("[data-save]").forEach((b) => b.onclick = () => withBusy(b, async () => {
-    const k = b.dataset.save;
-    const body = k === "sender" ? { sender_name: $("#sn").value } : k === "sched" ? { scheduling: { buffer_minutes: +$("#buf").value, min_lead_hours: +$("#lead").value, horizon_days: +$("#hz").value } }
-      : { follow_ups: { business_days: +$("#fud").value, max_follow_ups: +$("#fum").value } };
-    await api("PUT", "/api/settings", body); toast("Saved");
-  }));
-  state.live = null;
-}
-
 // ------------------------------------------------------------------ boot
 const PAGES = { overview: pageOverview, discovery: pageDiscovery, pipeline: pagePipeline, company: pageCompany, approvals: pageApprovals, inbox: pageInbox, meetings: pageMeetings, activity: pageActivity, learning: pageLearning, integrations: pageIntegrations, settings: pageSettings };
 window.addEventListener("hashchange", route);
-window.addEventListener("beforeunload", (e) => { if (state.dirty) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", (e) => { if (state.dirty || outbox.size) { e.preventDefault(); e.returnValue = ""; } });
 (async () => { syncDrawerMode(); await refreshMeta(); await route(); })();

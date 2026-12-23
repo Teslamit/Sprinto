@@ -20,7 +20,7 @@ python -m uvicorn app.main:app --port 8000
 
 Open http://localhost:8000 and click **Load demo companies** to see the whole workflow on ten fictional companies.
 
-Optional: copy `.env.example` to `.env` and add credentials (Claude, Hunter.io, SMTP, Google Calendar, HubSpot).
+Optional: copy `.env.example` to `.env` and add credentials (Groq, Hunter.io, SMTP, Google Calendar, HubSpot).
 Anything not configured runs in a clearly labelled demo, local or rules mode. Nothing simulated is ever presented
 as real.
 
@@ -37,7 +37,7 @@ The repo deploys as-is: Vercel finds the FastAPI app in `app/main.py`, installs 
 from `.python-version`, and serves `static/` from its CDN. `vercel.json` sets a 60 s function limit.
 
 1. Import the GitHub repo in Vercel (no build settings to change).
-2. Add the keys you use under **Settings → Environment Variables**: `HUNTER_API_KEY`, `ANTHROPIC_API_KEY`,
+2. Add the keys you use under **Settings → Environment Variables**: `HUNTER_API_KEY`, `GROQ_API_KEY`,
    and the SMTP, Google Calendar and HubSpot values from `.env.example`. `.env` is never uploaded.
 3. Deploy and open the site. Click **Load demo companies** or import your own list.
 
@@ -75,7 +75,7 @@ python scripts/bench_http.py
 | `app/orchestrator.py` | Persistent task queue and state machine: retries with backoff, cancellation, resume after restart, enforced status transitions |
 | `app/agents/` | One module per agent: discovery, research, qualification, contacts, personalization, approval/outreach, replies, scheduling, CRM, learning, follow-ups |
 | `app/integrations/` | Adapters: website fetch, Hunter.io, SMTP, Google Calendar, HubSpot, plus demo equivalents |
-| `app/llm.py` | Claude through the Anthropic SDK with structured (JSON-schema) outputs. Without a key, agents use their deterministic rules engines and label their output `rules` |
+| `app/llm.py` | Groq through its HTTP API with structured (JSON-schema) outputs. Without a key, agents use their deterministic rules engines and label their output `rules` |
 | `app/db.py` | SQLite (WAL) database: companies, evidence, qualifications, contacts, drafts, versions, messages, meetings, CRM syncs, preferences, events |
 | `static/` | Dependency-free single-page UI with its own design system (`styles.css`) |
 

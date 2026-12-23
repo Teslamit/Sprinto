@@ -19,11 +19,12 @@ import re
 import threading
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import quote_plus
 
 import httpx
 
-from app import db
+from app import db, problems
 from app.agents import discovery, qualification
 
 UA = "SprintoGrowthAgent/1.0 (+company discovery from public news feeds)"
@@ -59,7 +60,11 @@ def target_stages(rubric: dict) -> list[str]:
 VERTICALS = ["fintech", "cybersecurity", "HR tech", "developer tools", "AI agents", "healthcare", "data infrastructure",
              "marketing", "sales", "legal tech", "supply chain", "insurance", "customer support", "cloud infrastructure",
              "e-commerce", "real estate", "education", "analytics", "payments", "productivity"]
-MAX_ROUNDS = 6
+MAX_ROUNDS = 8  # one round is one week of news: this week first, then one week further back each time
+RETRY_DAYS = 14  # a company put on hold because its website could not be confirmed is tried again after this long
+COMPETITORS = ["Vanta", "Drata", "Secureframe", "Thoropass", "Scrut", "Delve", "Scytale", "Sprinto", "Hyperproof", "OneTrust", "AuditBoard", "Tugboat Logic", "Strike Graph"]
+RIVAL_RE = re.compile(r"\b(automat\w+|streamlin\w+|simplif\w+)\b[^.<>]{0,50}\b(compliance|soc ?2|iso ?27001|audit readiness)\b|\b(compliance|soc ?2|grc) (automation|platform|software)\b", re.I)
+MAX_KEEP = 50  # the most companies one search may keep; each one kept costs a contact lookup
 
 
 def build_queries(rubric: dict, round_no: int = 0) -> list[str]:
@@ -81,11 +86,28 @@ def build_queries(rubric: dict, round_no: int = 0) -> list[str]:
     return queries[:7]
 
 
+def competitors() -> list[str]:
+    return db.get_setting("competitors", COMPETITORS)
+
+
+def save_competitors(names: list[str]) -> list[str]:
+    clean = list(dict.fromkeys(n.strip()[:60] for n in names if n and n.strip()))[:100]
+    db.set_setting("competitors", clean)
+    db.log_event("discovery", "decision", f"Growth Lead updated the competitor list ({len(clean)} names)")
+    return clean
+
+
+def week_window(round_no: int, today: date | None = None) -> str:
+    """The Google News dates for one round: the last seven days, then the seven days before that, and so on."""
+    end = (today or datetime.now(timezone.utc).date()) - timedelta(days=7 * round_no)
+    return f" after:{(end - timedelta(days=7)).isoformat()} before:{(end + timedelta(days=1)).isoformat()}"
+
+
 def techcrunch_urls(round_no: int) -> list[str]:
     """Round 0 reads the newest fundraising headlines; later rounds read older pages and the venture and startups feeds."""
     fund, ven, st = (f"https://techcrunch.com/category/{c}/feed/" for c in ("fundraising", "venture", "startups"))
     plan = [[fund], [f"{fund}?paged=2", ven], [f"{fund}?paged=3", st], [f"{ven}?paged=2", f"{st}?paged=2"],
-            [f"{ven}?paged=3", f"{st}?paged=3"], [f"{fund}?paged=4", f"{ven}?paged=4"]]
+            [f"{ven}?paged=3", f"{st}?paged=3"], [f"{fund}?paged=4", f"{ven}?paged=4"], [f"{fund}?paged=5"], [f"{fund}?paged=6"]]
     return plan[min(round_no, len(plan) - 1)]
 
 
@@ -117,9 +139,9 @@ def parse_items(content: bytes, source: str) -> list[dict]:
     return out
 
 
-def fetch_headlines(client: httpx.Client, queries: list[str], tc_urls: list[str] | None = None) -> tuple[list[dict], dict, list[str]]:
+def fetch_headlines(client: httpx.Client, queries: list[str], tc_urls: list[str] | None = None, window: str = "") -> tuple[list[dict], dict, list[str]]:
     """Read every feed at the same time (they are independent), keeping a stable order: TechCrunch first."""
-    jobs = [("techcrunch", u) for u in (tc_urls or [TECHCRUNCH])] + [("google_news", GOOGLE_NEWS.format(q=quote_plus(q))) for q in queries]
+    jobs = [("techcrunch", u) for u in (tc_urls or [TECHCRUNCH])] + [("google_news", GOOGLE_NEWS.format(q=quote_plus(q + window))) for q in queries]
 
     def one(job):
         source, url = job
@@ -199,7 +221,9 @@ def verify_homepage(client: httpx.Client, domain: str, name: str, headline: str 
         return None  # the headline says what the company does and this homepage never mentions it: wrong company
     if not words and len(slug(name)) < 9:
         return None  # the headline gives nothing to check a short or common name against
-    return {"domain": _registrable(final.domain), "evidence": hits}
+    pitch = " ".join([title.group(1) if title else ""] + re.findall(r"""<meta[^>]+(?:name|property)=["'](?:og:)?description["'][^>]*content=["']([^"']+)""", text, re.I)
+                     + [re.sub(r"<[^>]+>", " ", h) for h in re.findall(r"<h1[^>]*>(.*?)</h1>", text, re.I | re.S)[:2]])
+    return {"domain": _registrable(final.domain), "evidence": hits, "rival": bool(RIVAL_RE.search(pitch))}
 
 
 def resolve_domain(client: httpx.Client, name: str, headline: str = "") -> dict | None:
@@ -208,6 +232,28 @@ def resolve_domain(client: httpx.Client, name: str, headline: str = "") -> dict 
     with ThreadPoolExecutor(max_workers=len(domains)) as pool:
         results = list(pool.map(lambda d: verify_homepage(client, d, name, headline), domains))
     return next((r for r in results if r), None)
+
+
+# ---------------------------------------------------------------- what every article led to
+
+def remember(run_id: int, it: dict, outcome: str, reason: str, company_id: int | None = None) -> None:
+    """Keep what became of this company, so the next search starts where this one stopped."""
+    row = {"name": it["name"][:120], "headline": it["headline"][:300], "link": it.get("link"), "source": it["source"], "published": it.get("published"),
+           "outcome": outcome, "reason": reason[:300], "company_id": company_id, "run_id": run_id}
+    key = slug(it["name"])
+    have = db.one("SELECT id FROM articles WHERE name_key = ?", (key,))
+    if have:
+        db.update("articles", have["id"], {**row, "created_at": db.now_iso()})
+    else:
+        db.insert("articles", {"name_key": key, **row, "created_at": db.now_iso()})
+
+
+def already_read() -> dict[str, dict]:
+    """Companies earlier searches settled. Those on hold come back: at once if there was simply no room for them,
+    after two weeks if their website could not be confirmed."""
+    retry = (datetime.now(timezone.utc) - timedelta(days=RETRY_DAYS)).isoformat()
+    return {r["name_key"]: r for r in db.q("SELECT name_key, name, outcome, reason, company_id, created_at FROM articles")
+            if not (r["outcome"] == "on_hold" and (r["reason"].startswith("Enough") or r["created_at"] < retry))}
 
 
 # ---------------------------------------------------------------- the run
@@ -266,7 +312,10 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
     wait = wait or _wait_for_scoring
     client = http or httpx.Client(follow_redirects=True, headers={"User-Agent": UA})
     totals = {"headlines": 0, "candidates": 0, "resolved": 0, "created": 0}
-    skipped = {"outside_stage": 0, "already_known": 0, "unresolved": 0, "duplicate_headline": 0}
+    skipped = {"outside_stage": 0, "already_known": 0, "unresolved": 0, "duplicate_headline": 0, "competitor": 0, "already_read": 0}
+    known: list[dict] = []      # already in Sprinto or settled by an earlier search, with where
+    rivals = {slug(n) for n in competitors()}
+    read_before = already_read()
     seen: set[str] = set()      # company names already handled in this run, so each round brings new ones
     errors: list[str] = []
     rounds = 0
@@ -281,11 +330,16 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
                 break
             queries = build_queries(rubric, rnd)
             rounds = rnd + 1
-            _note(run_id, phase=f"Round {rounds}: reading TechCrunch and Google News", round=rounds, queries=queries)
-            items, counts, errs = (prefetch.pop(rnd).result() if rnd in prefetch else fetch_headlines(client, queries, techcrunch_urls(rnd)))
+            _note(run_id, phase=("Reading this week's funding news" if not rnd else f"Reading funding news from {rnd} week{'s' if rnd > 1 else ''} earlier"),
+                  round=rounds, queries=queries, weeks_back=rnd)
+            items, counts, errs = (prefetch.pop(rnd).result() if rnd in prefetch else fetch_headlines(client, queries, techcrunch_urls(rnd), week_window(rnd)))
             errors += errs
+            if errs and not items:
+                problems.record("news", "connection", "; ".join(errs[:2]), "discovery")
+            elif items:
+                problems.ok("news")
             totals["headlines"] += len(items)
-            known_names = {slug(r["name"]) for r in db.q("SELECT name FROM companies")}
+            known_names = {slug(r["name"]): r["id"] for r in db.q("SELECT id, name FROM companies")}
             picks: list[dict] = []
             for it in items:
                 key = slug(it["name"])
@@ -295,19 +349,31 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
                 seen.add(key)
                 if key in known_names:
                     skipped["already_known"] += 1
+                    known.append({"name": it["name"], "reason": "Already in Sprinto", "company_id": known_names[key]})
+                    continue
+                if key in read_before:
+                    skipped["already_read"] += 1
+                    known.append({"name": it["name"], "reason": f"Read in an earlier search. {read_before[key]['reason']}", "company_id": read_before[key]["company_id"]})
+                    continue
+                if key in rivals:
+                    skipped["competitor"] += 1
+                    remember(run_id, it, "rejected", "On your list of competitors")
                     continue
                 if stages and it["stage"] and it["stage"] not in stages:
                     skipped["outside_stage"] += 1
+                    remember(run_id, it, "rejected", f"{it['stage']}: outside the funding stages you target")
                     continue
                 picks.append(it)
+            for it in picks[max_resolve:]:
+                remember(run_id, it, "on_hold", "Enough companies this time. First in line for the next search")
             picks = picks[:max_resolve]
             totals["candidates"] += len(picks)
-            _note(run_id, phase=f"Round {rounds}: finding websites for {len(picks)} companies", skipped=skipped, errors=errors[-3:], **{k: totals[k] for k in ("headlines", "candidates")})
+            _note(run_id, known=known[:60], phase=f"Finding websites for {len(picks)} companies", skipped=skipped, errors=errors[-3:], **{k: totals[k] for k in ("headlines", "candidates")})
             if not picks:
-                if rnd and not items:
+                if rnd and not items and errs:
                     stopped = "no more headlines"
                     break
-                continue
+                continue  # nothing new this week: look one week further back
 
             def work(it):
                 c = http or httpx.Client(follow_redirects=True, headers={"User-Agent": UA})
@@ -320,19 +386,25 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
             resolved: list[tuple[dict, str, list[str]]] = []
             with ThreadPoolExecutor(max_workers=8) as pool:
                 for it, found in pool.map(work, picks):
-                    if found:
+                    if found and found.get("rival"):
+                        skipped["competitor"] += 1
+                        remember(run_id, it, "rejected", "Its website sells compliance automation, so it competes with you")
+                    elif found:
                         resolved.append((it, found["domain"], found["evidence"]))
                     else:
                         skipped["unresolved"] += 1
+                        remember(run_id, it, "on_hold", "No website could be confirmed as theirs. Tried again in two weeks")
             totals["resolved"] += len(resolved)
             _note(run_id, skipped=skipped, resolved=totals["resolved"])
             if resolved:
                 # research only about as many as are needed (about a third qualify), so no time or Hunter lookups are wasted
                 need = max(limit - _qualified(run_id), 1)
                 take = resolved[: max(6, min(40, need * 3))]
-                _note(run_id, phase=f"Round {rounds}: researching and scoring {len(take)} companies against your rubric")
+                for it, _, _ in resolved[len(take):]:
+                    remember(run_id, it, "on_hold", "Enough companies this time. First in line for the next search")
+                _note(run_id, phase=f"Researching and scoring {len(take)} companies")
                 if rnd + 1 < max_rounds:
-                    prefetch[rnd + 1] = feeder.submit(fetch_headlines, client, build_queries(rubric, rnd + 1), techcrunch_urls(rnd + 1))
+                    prefetch[rnd + 1] = feeder.submit(fetch_headlines, client, build_queries(rubric, rnd + 1), techcrunch_urls(rnd + 1), week_window(rnd + 1))
                 result = discovery.import_entries([{"value": d, "name": it["name"]} for it, d, _ in take], "finder",
                                                   "Found from funding news", run_id=run_id)
                 by_domain = {d: (it, ev) for it, d, ev in take}
@@ -344,6 +416,12 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
                         how = f"homepage names the company and mentions {', '.join(ev)}" if ev else "homepage names the company"
                         db.update("companies", c["company_id"], {
                             "source_detail": f"{label}: “{it['headline'][:140]}”. Website matched because the {how}. Check it is the right company."})
+                        remember(run_id, it, "new", f"Added from {label}", c["company_id"])
+                for dup in result["duplicates"]:
+                    hit = by_domain.get(dup["domain"])
+                    if hit:
+                        skipped["already_known"] += 1
+                        remember(run_id, hit[0], "known", "Its website is already in Sprinto", dup.get("company_id"))
                 totals["created"] += len(result["created"])
                 _note(run_id, created=totals["created"])
                 wait(run_id)
@@ -358,9 +436,9 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
         if have:
             _note(run_id, phase=f"Finding emails for the best {min(have, limit)}", qualified=have)
             shortlist = release_shortlist(run_id, limit)
-        if not totals["created"]:
-            raise RuntimeError("No company website could be matched to its headline name. " + ("; ".join(errors) if errors else "Try again later or upload a CSV."))
-        _note(run_id, searching=False, phase="Done" if have >= limit else f"Stopped after {rounds} rounds", qualified=have, rounds=rounds, stopped=stopped,
+        if not totals["created"] and not (known or skipped["duplicate_headline"] or db.scalar("SELECT COUNT(*) FROM articles WHERE run_id = ?", (run_id,))):
+            raise RuntimeError("The news sources returned nothing to read. " + ("; ".join(errors[-3:]) if errors else "Try again later or upload a CSV."))
+        _note(run_id, searching=False, known=known[:60], phase="Done" if have >= limit else f"Read {rounds} week{'s' if rounds != 1 else ''} of news", qualified=have, rounds=rounds, stopped=stopped,
               reached=have >= limit, shortlisted=len(shortlist))
         if (db.one("SELECT status FROM runs WHERE id = ?", (run_id,)) or {}).get("status") == "running" and not db.scalar(
                 "SELECT COUNT(*) FROM tasks WHERE run_id = ? AND status IN ('queued','running')", (run_id,)):
@@ -379,7 +457,7 @@ def find_companies(limit: int = 10, *, run_id: int, http: httpx.Client | None = 
 
 def start(limit: int = 10) -> int:
     """Create the run and do the search in a background thread, so the request returns at once."""
-    limit = max(1, min(20, int(limit)))
+    limit = max(1, min(MAX_KEEP, int(limit)))
     run_id = orch.create_run("discovery", "finder", {"phase": "Starting", "limit": limit, "sources": SOURCES})
     db.log_event("discovery", "run", f"Company finder started: best {limit} companies from TechCrunch and Google News",
                  run_id=run_id)
@@ -392,6 +470,30 @@ def start(limit: int = 10) -> int:
 
     threading.Thread(target=target, name=f"finder-{run_id}", daemon=True).start()
     return run_id
+
+
+def report(run_id: int) -> dict:
+    """The plain summary of one search: how many were new, already known, rejected or on hold, and why, for every company."""
+    run = db.one("SELECT * FROM runs WHERE id = ?", (run_id,))
+    if not run:
+        raise LookupError("Run not found")
+    summary = db.loads(run["summary_json"], {}) or {}
+    groups: dict[str, list[dict]] = {"new": [], "known": [], "rejected": [], "on_hold": []}
+    for r in db.q("SELECT a.name, a.outcome, a.reason, a.headline, a.link, a.source, a.company_id, c.name AS company, c.status, c.icp_score, c.icp_decision "
+                  "FROM articles a LEFT JOIN companies c ON c.id = a.company_id WHERE a.run_id = ? ORDER BY a.id", (run_id,)):
+        group, reason = r["outcome"], r["reason"]
+        if group == "new" and r["icp_decision"] == "disqualified":
+            group, reason = "rejected", f"Score {r['icp_score']:g}: too low to be a fit"
+        elif group == "new" and r["icp_decision"] == "qualified":
+            reason = f"Score {r['icp_score']:g}: a fit"
+        elif group == "new" and r["icp_decision"] == "needs_review":
+            group, reason = "on_hold", f"Score {r['icp_score']:g}: you decide if it fits"
+        elif group == "new" and r["status"] == "failed":
+            group, reason = "on_hold", "Its website could not be read"
+        groups[group].append({"name": r["company"] or r["name"], "reason": reason, "company_id": r["company_id"], "headline": r["headline"], "link": r["link"]})
+    groups["known"] += summary.get("known", [])
+    return {"run_id": run_id, "status": run["status"], "at": run["created_at"], "weeks": summary.get("rounds"), "phase": summary.get("phase"),
+            "counts": {k: len(v) for k, v in groups.items()}, "groups": groups}
 
 
 def results(run_id: int) -> dict:
@@ -410,7 +512,8 @@ def results(run_id: int) -> dict:
     active = db.scalar("SELECT COUNT(*) FROM tasks WHERE run_id = ? AND status IN ('queued','running')", (run_id,)) or 0
     limit = int(summary.get("limit") or 10)
     companies = [{**r, "status_label": _orch.STATUS_LABELS.get(r["status"], r["status"])} for r in rows]
-    return {"run_id": run_id, "status": run["status"], "summary": summary, "limit": limit,
+    listed = bool(summary.get("known")) or bool(db.scalar("SELECT COUNT(*) FROM articles WHERE run_id = ?", (run_id,)))
+    return {"run_id": run_id, "status": run["status"], "summary": summary, "limit": limit, "has_report": listed,
             "tasks_total": total, "tasks_active": active, "companies": companies,
             "top": [c for c in companies if c["icp_decision"] == "qualified"][:limit],
             "emails": sum(1 for c in companies if c["id"] in {r["company_id"] for r in db.q("SELECT company_id FROM contacts WHERE email IS NOT NULL AND company_id IN (%s)" % ",".join(str(x["id"]) for x in companies))}) if companies else 0,
