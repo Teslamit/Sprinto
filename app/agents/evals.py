@@ -6,9 +6,8 @@ stopping for good) when it should not have, so that is counted on its own and mu
 from __future__ import annotations
 
 import time
-from concurrent.futures import ThreadPoolExecutor
 
-from app import db
+from app import db, problems
 from app.agents import replies
 from app.llm import get_llm
 
@@ -69,40 +68,79 @@ UNASKED = {"stop", "close"}  # what the agent does by itself; everything else wa
 class _Quiet:
     """Stands in for the task log, so a test leaves no trace in the activity list."""
 
+    said = ""
+
     def tool(self, _name, fn, _describe=None):
         return fn()
 
-    def log(self, *_a, **_k):
-        return None
+    def log(self, _level="", message="", *_a, **_k):
+        self.said = str(message)
 
 
-def run() -> dict:
+PROGRESS = "eval_progress"
+STEP_SECONDS = 22.0  # the host stops a request after 60 seconds, and Groq allows about ten replies a minute
+
+
+def _read(case: tuple, rules: dict) -> tuple[dict, str]:
+    """One practice reply: (what the agent did with it, why Groq gave no answer)."""
+    text, kind, right = case
+    quiet = _Quiet()
+    r = replies.read(text, ctx=quiet, company={"name": "Example Co"}, history=[], rules_=rules)
+    good = r["action"] in right
+    return {"reply": text, "kind": kind, "label": replies.LABELS[r["label"]], "certainty": round(r["confidence"] * 100), "doubt": r["doubt"],
+            "did": r["action"], "did_label": replies.ACTIONS[r["action"]], "should": right[0], "should_label": replies.ACTIONS[right[0]],
+            "ok": good, "unasked": r["action"] in UNASKED and not good, "engine": r["engine"]}, quiet.said
+
+
+def _progress(rules: dict, model: str) -> dict:
+    p = db.get_setting(PROGRESS) or {}
+    same = p.get("rules") == rules and p.get("model") == model and p.get("cases") == len(CASES)
+    return p if same else {"rules": rules, "model": model, "cases": len(CASES), "rows": [], "ms": 0, "misses": 0}
+
+
+def run(budget: float = STEP_SECONDS) -> dict:
+    """Read the practice replies. With Groq this does one part and says how far it is; call it again to carry on.
+
+    Every reply is saved as soon as it is read, so a cut-off costs nothing. A reply Groq was too busy to read is tried
+    again later: it is never quietly read by the built-in rules and shown as Groq's work.
+    """
     rules, llm = replies.reading_rules(), get_llm()
     t0 = time.perf_counter()
+    if not llm.available:
+        return _finish([_read(c, rules)[0] for c in CASES], rules, "rules", int((time.perf_counter() - t0) * 1000))
+    p = _progress(rules, llm.name)
+    before = p["ms"]
+    while len(p["rows"]) < len(CASES) and time.perf_counter() - t0 < budget:
+        row, said = _read(CASES[len(p["rows"])], rules)
+        if row["engine"] == "rules":
+            problem = problems.open_for("llm")
+            if problem and problem["kind"] != "bad_data":
+                return _part(p, stopped=problems.BROKE.get(("llm", problem["kind"]), "Groq is not answering right now."))
+            if "busy" in said:
+                return _part(p, wait=15)
+            p["misses"] += 1
+            if p["misses"] < 2:  # one unusable answer: ask once more, then record what the agent really does, which is use its rules
+                continue
+        p["rows"].append(row)
+        p["misses"], p["ms"] = 0, before + int((time.perf_counter() - t0) * 1000)
+        db.set_setting(PROGRESS, p)
+    if len(p["rows"]) < len(CASES):
+        return _part(p)
+    out = _finish(p["rows"], rules, llm.name, p["ms"])
+    db.delete_setting(PROGRESS)
+    return out
 
-    def one(case):
-        text, kind, right = case
-        try:
-            r = replies.read(text, ctx=_Quiet(), company={"name": "Example Co"}, history=[], rules_=rules)
-        finally:
-            if llm.available:
-                db.close_thread_connection()
-        good = r["action"] in right
-        return {"reply": text, "kind": kind, "label": replies.LABELS[r["label"]], "certainty": round(r["confidence"] * 100), "doubt": r["doubt"],
-                "did": r["action"], "did_label": replies.ACTIONS[r["action"]], "should": right[0], "should_label": replies.ACTIONS[right[0]],
-                "ok": good, "unasked": r["action"] in UNASKED and not good, "engine": r["engine"]}
 
-    if llm.available:  # one call to Groq per reply, two at a time to stay within its limits per minute
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            rows = list(pool.map(one, CASES))
-    else:
-        rows = [one(c) for c in CASES]
-    engine = llm.name if llm.available and any(r["engine"] == llm.name for r in rows) else "rules"
+def _part(p: dict, wait: int = 0, stopped: str | None = None) -> dict:
+    return {"finished": False, "done": len(p["rows"]), "total": len(CASES), "wait": wait, "stopped": stopped}
+
+
+def _finish(rows: list[dict], rules: dict, engine: str, ms: int) -> dict:
     rid = db.insert("eval_runs", {"engine": engine, "instructions": db.dumps(rules), "total": len(rows), "correct": sum(r["ok"] for r in rows),
-                                  "wrong_unasked": sum(r["unasked"] for r in rows), "duration_ms": int((time.perf_counter() - t0) * 1000),
+                                  "wrong_unasked": sum(r["unasked"] for r in rows), "duration_ms": ms,
                                   "results_json": db.dumps(rows), "created_at": db.now_iso()})
     db.log_event("reply", "decision", f"Reading test: {sum(r['ok'] for r in rows)} of {len(rows)} replies read right")
-    return detail(rid)
+    return {"finished": True, **detail(rid)}
 
 
 def _row(r: dict) -> dict:
@@ -121,12 +159,14 @@ def detail(run_id: int) -> dict:
         was = before.get(x["reply"])
         x["change"] = None if not was or was["ok"] == x["ok"] else ("better" if x["ok"] else "worse")
     rules, old = db.loads(r["instructions"], {}) or {}, (db.loads(prev["instructions"], {}) or {}) if prev else {}
-    return {**_row(r), "results": rows, "previous": _row(prev) if prev else None, "rules_changed": bool(prev) and rules != old}
+    return {**_row(r), "by_rules": sum(x["engine"] == "rules" for x in rows) if r["engine"] != "rules" else 0, "results": rows, "previous": _row(prev) if prev else None, "rules_changed": bool(prev) and rules != old}
 
 
 def overview() -> dict:
     last = db.one("SELECT id FROM eval_runs ORDER BY id DESC LIMIT 1")
-    return {"cases": len(CASES), "model": get_llm().available, "latest": detail(last["id"]) if last else None,
+    llm = get_llm()
+    done = len(_progress(replies.reading_rules(), llm.name)["rows"]) if llm.available else 0
+    return {"cases": len(CASES), "model": llm.available, "progress": done, "latest": detail(last["id"]) if last else None,
             "history": [_row(r) for r in db.q("SELECT * FROM eval_runs ORDER BY id DESC LIMIT 12")], "rules": replies.reading_rules(),
             "labels": replies.LABELS}
 

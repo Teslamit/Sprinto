@@ -232,3 +232,55 @@ def test_live_and_settings_answer_with_everything_the_screens_use(client, demo):
     live, s = client.get("/api/live").json(), client.get("/api/settings").json()
     assert {"counters", "reply_time", "fits", "draft", "last_reply", "log", "calls"} <= set(live)
     assert {"controls", "competitors", "product_facts", "morning_ready"} <= set(s) and s["morning_ready"]
+
+
+class _FakeGroq:
+    """Answers like the model; `script` decides, call by call, what goes wrong."""
+    available, name = True, "openai/gpt-oss-120b"
+
+    def __init__(self, script):
+        self.script, self.calls = script, 0
+
+    def json(self, **_):
+        from app.llm import LLMError
+        self.calls += 1
+        wrong = self.script(self.calls)
+        if wrong:
+            raise LLMError(wrong)
+        return {"classification": "unclear", "confidence": 0.5, "intent_summary": "", "suggested_reply": "", "proposed_time_ist": None, "doubt": "Not sure"}
+
+
+def _with_groq(script):
+    from app import llm
+    fake = _FakeGroq(script)
+    llm.set_llm(fake)
+    return fake
+
+
+def test_a_busy_groq_pauses_the_reply_test_and_nothing_is_read_twice(client):
+    fake = _with_groq(lambda n: "Groq is busy for a moment" if n == 11 else None)
+    part = client.post("/api/evals/run").json()
+    assert part == {"finished": False, "done": 10, "total": len(evals.CASES), "wait": 15, "stopped": None}
+    assert client.get("/api/evals").json()["progress"] == 10 and client.get("/api/evals").json()["latest"] is None
+    out = client.post("/api/evals/run").json()
+    assert out["finished"] and out["total"] == len(evals.CASES) and out["engine"] == fake.name and out["by_rules"] == 0
+    assert client.get("/api/evals").json()["progress"] == 0
+    phrases = sum(r["engine"] != fake.name for r in out["results"])
+    assert phrases == 0 and fake.calls == len(evals.CASES) + 1
+
+
+def test_a_reply_test_goes_in_parts_and_says_which_answers_were_not_groqs(client):
+    fake = _with_groq(lambda n: "Model returned invalid JSON" if n in (3, 4) else None)
+    assert evals.run(budget=0)["done"] == 0 and fake.calls == 0  # out of time: stop at once, keep what is there
+    out = client.post("/api/evals/run").json()
+    assert out["finished"] and out["by_rules"] == 1 and out["results"][2]["engine"] == "rules"
+
+
+def test_a_used_up_allowance_stops_the_reply_test_and_keeps_what_is_done(client):
+    def script(n):
+        if n == 6:
+            problems.record("llm", "limit", "The Groq allowance is used up for now", "reply")
+            return "The Groq allowance is used up for now"
+    _with_groq(script)
+    part = client.post("/api/evals/run").json()
+    assert part["done"] == 5 and "no credit or requests left" in part["stopped"] and not part["finished"]
